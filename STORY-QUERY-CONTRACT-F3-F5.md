@@ -31,7 +31,11 @@ The above JSON is inside the standard result's `text` field. Actual card fields 
 
 ## Launching and updating a story
 
-There is **no public `fun_story_start` tool** in this contract. The supported explicit start in this build is the story panel operation `start`, with the current status `startStamp`, `packId`, and current `revision`. The panel rechecks those conditions before starting; ordinary `fun_go` is not a request to launch a particular story. Manual story actions use the panel's current `tripId`, `stamp` and current choice/step. Fish must never forge an owner action or interpret an owner turn as consent. A host integrator should not invent a different launch endpoint.
+The supported explicit start on the panel is the **Outing** panel operation `start`, with the current status `startStamp`, `packId`, and current `revision`; the panel rechecks those conditions before starting. Ordinary `fun_go` is not a request to launch a particular story.
+
+Starting and advancing from a text channel exists while the world's "play stories from text" switch (`worlds.fun.funStoryTextOn`) is on (it is on by default; with it off, chat keeps only the candidate and detail queries): `fun_story_start {packId, revision, startStamp, confirm}` rechecks the same conditions, and `fun_story_act {tripId, stamp, intent, say}` advances the current trip. Option packs answer a first `say` with `needConfirm` + `proposalId` unless the words exactly match an option label or an explicit ordinal; only a second call with `proposalId` and `optionId` commits. On an owner turn the assistant may submit from the user's own words and the log records `owner`; on a fish turn it submits as `fish`. Free-mode scene packs (`version 3`, user switch `funStoryFree`) commit one turn per `say`. Closing requires `intent: "close"` with `confirm: true`.
+
+A World cannot see which channel invoked it, so the switch is a single "text channels allowed" gate, never QQ-only. When the tools are absent or report themselves disabled, fall back to the panel. Fish must never invent an owner decision, but relaying the user's explicit instruction is not invention — keep the user's words and record them. A host integrator should not invent a different launch endpoint.
 
 `fun_story` is an author-management tool, not a public query. It supports local list/template/validate/preview/playtest/export/import/enable/disable/remove actions and can write story definitions. Do not use it for read-only candidate lookup.
 
@@ -47,7 +51,7 @@ Version 2 may include up to 24 optional references in the author's advanced JSON
 
 A reference is eligible only when that exact pack/revision has actually triggered `afterNode`, the run is currently in the reference's `area`, and (if provided) the player actually selected `afterChoice`. At most six eligible entries for one audience are passed at once. Unlocks are derived from this run's persisted story progress and choices; not from node count, guessed future state, or a separate World file.
 
-- `player`: rendered as plain text in the current story panel only; never put into public candidate/detail/current/recap/schedule tool responses.
+- `player`: rendered as plain text in the current **Outing** panel only; never put into public candidate/detail/current/recap/schedule tool responses.
 - `fish`: added to fish's current cognition request only; fish proposals must still select an offered option and cannot progress owner/joint actions. Where private references were supplied, the public choice reason is replaced with a fixed, non-sensitive reason.
 - `dm`: added only to the current optional DM request; DM must propose a current option for owner approval, and private-reference narration is replaced in the public pending proposal with a fixed neutral explanation.
 - A different audience, area, node or unselected choice remains unavailable. The underlying public query does not return reference definitions or trigger conditions. Disabling DM or lacking a cognition interface leaves fixed/manual play available.

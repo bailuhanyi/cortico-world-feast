@@ -161,7 +161,7 @@ test('写日程和重写按当前配置独立联动小世界与娱乐时间', as
     const first = lifeEvents(EVENT_LIFE_PLAN)[0];
     assert.match(first.text, /map_places.*map_look.*location/);
     assert.match(first.text, /fun_places.*营业时间.*activity \/ detail/);
-    assert.match(first.text, /map_look 提到娱乐时间里相近的场所，先用 fun_places 核对/);
+    assert.match(first.text, /map_look 提到从0开始的肥鱼大冒险里相近的场所，先用 fun_places 核对/);
     assert.match(first.text, /真要出发时再用 fun_go/);
 
     const plan = await tools.feast_life_plan(planPayload('tomorrow'));

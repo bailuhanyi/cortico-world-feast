@@ -83,7 +83,7 @@ test('计划、到点、工具、面板只邀请，重复 tick 不重发或登�
     assert.ok((await panel('freeStart')).ok); assert.equal(ofType(EVENT_LIFE_FREE).length, 1); assert.equal(await readPlay(dataDir, DAY), null);
     await tick('21:02'); await tick('21:03'); await tick('21:10'); assert.equal(ofType(EVENT_LIFE_PLAN).length, 1);
     const free = ofType(EVENT_LIFE_FREE); assert.equal(free.length, 2); assert.equal(free[1].meta.slot, '21:00');
-    for (const { text } of [...free, tool]) { assert.match(text, /邀请.{0,10}不代表出发或游玩/); assert.match(text, /用户.{0,10}故事面板确认开始/); assert.match(text, /用户明确要记生活时.{0,12}feast_life_play/); assert.match(text, /仅保存成功回执才说记下/); assert.match(text, /重复提交没有 sourceRef 幂等/); }
+    for (const { text } of [...free, tool]) { assert.match(text, /邀请.{0,10}不代表出发或游玩/); assert.match(text, /「出游」面板由用户确认开始/); assert.match(text, /用户明确要记生活时.{0,12}feast_life_play/); assert.match(text, /仅保存成功回执才说记下/); assert.match(text, /重复提交没有 sourceRef 幂等/); }
     const play = await readPlay(dataDir, DAY); assert.ok(play.fired['21:00']); assert.deepEqual(play.done, []);
     assert.equal(await readPlay(dataDir, TOMORROW), null); assert.deepEqual(await readDay(dataDir, DAY), today); assert.deepEqual(await readDay(dataDir, TOMORROW), pending);
   });
@@ -123,7 +123,7 @@ test('故事提示只在邀请中，envPromptVars 不随故事开关变化', asy
 test('实际无业务工具的宿主仍给条件降级指引，不推断查询或完成', async () => {
   await withWorld({}, async ({ tools }) => {
     const reply = await tools.feast_life_start({}); assert.ok(!reply.failed);
-    for (const marker of ['ok===true','enabled===true 且 available===true','已知存档异常','failed:true','ok:false','缺失/畸形 text','权限不明','无候选','过期不可用','普通生活邀请','时长就说明未知','不按节点推算时长','没有 fun_story_start','fun_story 是管理工具','none/active/draft','取消、未出发、暂停、草稿、未完成和试玩','复制摘要不等于同步']) assert.ok(reply.text.includes(marker), marker);
+    for (const marker of ['ok===true','enabled===true 且 available===true','已知存档异常','failed:true','ok:false','缺失/畸形 text','权限不明','无候选','过期不可用','普通生活邀请','时长就说明未知','不按节点推算时长','「文字通道也能玩故事」默认开启','fun_story 是管理工具','none/active/draft','取消、未出发、暂停、草稿、未完成和试玩','复制摘要不等于同步']) assert.ok(reply.text.includes(marker), marker);
   });
 });
 test('新路径三个自由入口保留菜单首尾空白原文', async () => {

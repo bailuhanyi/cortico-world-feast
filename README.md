@@ -2,7 +2,7 @@
 
 先给她一天，再给她一桌饭。
 
-当前发布版本为 `0.13.0`（待发）：D1 的联动配置读取与候选说明、D2 的「明确选择娱乐时间为地点和故事来源」（新增 `lifeStoryOn`，默认关闭），连同未单独发布的 `0.12.1` 三项界面修复一起发布，详见 [CHANGELOG.md](CHANGELOG.md)。此前 `0.12.0` 加入生活回顾、手动标题与文字纪念卡、菜单快捷入口和尝鲜推荐、可预览确认的生活提醒预设，以及首页视觉与键盘交互整理。
+当前发布版本为 `0.13.0`（待发）：D1 的联动配置读取与候选说明、D2 的「明确选择从0开始的肥鱼大冒险为地点和故事来源」（新增 `lifeStoryOn`，默认关闭），连同未单独发布的 `0.12.1` 三项界面修复一起发布，详见 [CHANGELOG.md](CHANGELOG.md)。此前 `0.12.0` 加入生活回顾、手动标题与文字纪念卡、菜单快捷入口和尝鲜推荐、可预览确认的生活提醒预设，以及首页视觉与键盘交互整理。
 
 新增两条工具：`feast_life_journal` 按日期回看实际记录、设手动标题、从实际 ID 保存或导出文字卡；`feast_life_style` 列出/预览/按用户明确要求应用三套提醒预设。面板与工具共用实现。记录与日程始终分开，不自动生成纪念卡、完成小事或调用模型；预设只改七项已有提醒设置。当前为 20 个工具、7 个事件、43 项配置（默认值含 `enabled` 共 44 键），面板数量不变，详细操作见使用指南。
 
@@ -22,19 +22,19 @@
 | 扩展 | 联动内容 | 开关 |
 | --- | --- | --- |
 | 「生图工作室」`cortico-world-imggen` | 写日程时列出衣柜/场景，发图时穿着、地点对得上 | `lifeWardrobeOn` |
-| 「娱乐时间」`cortico-world-fun` | 保留旧出游提示；主动选择 D2 后，按需查询合并后的地点与故事 | `lifeFreeFunOn`、`lifeStoryOn` |
+| 「从0开始的肥鱼大冒险」`cortico-world-fun` | 保留旧出游提示；主动选择 D2 后，按需查询合并后的地点与故事 | `lifeFreeFunOn`、`lifeStoryOn` |
 | 「鱼的小世界」`cortico-world-map` | 旧路径按需查登记地点；D2 生效时仅省略自动行 | `lifeFreeMapOn` |
 | 「鱼的每一天」（别的扩展反过来用它） | 可在 `lifeFreeMenu` 里手写自由时间的例子 | — |
 
-鱼的小世界已停止独立维护，地点、住所、画风、封面和浏览能力将并入娱乐时间。`lifeStoryOn` 默认 `false`，需由用户明确选择娱乐时间作为地点与故事来源；生效还要求 `lifeFreeFunOn !== false` 与 `worlds.fun.enabled === true`。开关、启用字段和包版本都不证明当前会话有工具或权限。D2 仅省略自动生成的旧 fun/map 行，保留用户候选、菜单、排序与两个独立开关；关闭后回到原有追加与去重路径。两边仍是独立来源，不自动合并两个“家”或迁移住所。
+鱼的小世界已停止独立维护，地点、住所、画风、封面和浏览能力将并入从0开始的肥鱼大冒险。`lifeStoryOn` 默认 `false`，需由用户明确选择从0开始的肥鱼大冒险作为地点与故事来源；生效还要求 `lifeFreeFunOn !== false` 与 `worlds.fun.enabled === true`。开关、启用字段和包版本都不证明当前会话有工具或权限。D2 仅省略自动生成的旧 fun/map 行，保留用户候选、菜单、排序与两个独立开关；关闭后回到原有追加与去重路径。两边仍是独立来源，不自动合并两个“家”或迁移住所。
 
-旧用户无需卸载小世界，新用户无需为迁移额外安装旧插件。指定故事只能由用户在娱乐时间故事面板确认开始；计划、到点和普通 `fun_go` 都不等于指定故事开局。用户明确选择记生活后，才用 `feast_life_play(activity,note)` 留下实际摘要；保存成功才算记下。暂停、试玩、未完成不自动完成或记账，复制摘要不等于同步，也没有 `sourceRef` 幂等保证。操作见[使用指南](GUIDE.md#从计划到游玩记录)，准确接口见[D2 开发说明](#d2-故事查询契约开发说明)。
+旧用户无需卸载小世界，新用户无需为迁移额外安装旧插件。指定故事有两处入口：用户在从0开始的肥鱼大冒险「出游」面板确认开始，或直接在聊天里用 `fun_story_start` / `fun_story_act`（「文字通道也能玩故事」默认开启，关掉后聊天里只剩候选与详情）；会话里没有这两个工具或它们报未开启时，回到「出游」面板。你明确说选哪个时，她可以按你的原话（含序号）以你的名义提交并记为 owner；含糊的话只给待确认提议；轮到鱼时以 fish 身份提交；结束仍要你确认。计划、到点和普通 `fun_go` 都不等于指定故事开局。用户明确选择记生活后，才用 `feast_life_play(activity,note)` 留下实际摘要；保存成功才算记下。暂停、试玩、未完成不自动完成或记账，复制摘要不等于同步，也没有 `sourceRef` 幂等保证。操作见[使用指南](GUIDE.md#从计划到游玩记录)，准确接口见[D2 开发说明](#d2-故事查询契约开发说明)。
 
 ### D2 migration (English)
 
-`worlds.feast.lifeStoryOn` defaults to `false`. Opt in to choose Fun Time for places and stories; this also requires `lifeFreeFunOn !== false` and `worlds.fun.enabled === true`. Switches and package versions do not prove tool access in the current session. Only generated legacy fun/map hints are omitted: your text, order and both independent switches remain. Turn D2 off to restore the legacy hint path. The two place sources remain separate; their homes are never merged automatically.
+`worlds.feast.lifeStoryOn` defaults to `false`. Opt in to choose Adventures of Fat Fish from Scratch for places and stories; this also requires `lifeFreeFunOn !== false` and `worlds.fun.enabled === true`. Switches and package versions do not prove tool access in the current session. Only generated legacy fun/map hints are omitted: your text, order and both independent switches remain. Turn D2 off to restore the legacy hint path. The two place sources remain separate; their homes are never merged automatically.
 
-A specific story starts only after you confirm it in Fun Time's story panel. `fun_go` does not launch a specified story; there is no `fun_story_start`, and the management tool `fun_story` is not a query or launch substitute. Match a saved recap to the target trip ID or run ID; the most recent saved recap may be about an earlier trip. A free-time invitation is not consent to record. Record actual play only when you explicitly choose to, using `feast_life_play(activity,note)`. Its receipt is plain `text`; claim success only after saving succeeds. Paused, unfinished and playtest runs are never automatically completed or recorded. Copying a recap is not a sync, and repeated writes have no `sourceRef` idempotency guarantee. See the [developer contract notes](#d2-故事查询契约开发说明) for exact tools and version evidence.
+A specific story starts either after you confirm it in the Outing panel of Adventures of Fat Fish from Scratch, or directly from the conversation through `fun_story_start` / `fun_story_act` ("play stories from text" is on by default; with it off, chat keeps only the candidate and detail queries). If those tools are absent or report themselves disabled, go back to the Outing panel. When you explicitly say which option to take, the assistant may submit it on your behalf from your own words (including ordinals) and the receipt records `owner`; vague words only produce a proposal to confirm. On the fish's own turn it submits as `fish`, and closing still needs your confirmation. `fun_go` does not launch a specified story, and the management tool `fun_story` is not a query or launch substitute. Match a saved recap to the target trip ID or run ID; the most recent saved recap may be about an earlier trip. A free-time invitation is not consent to record. Record actual play only when you explicitly choose to, using `feast_life_play(activity,note)`. Its receipt is plain `text`; claim success only after saving succeeds. Paused, unfinished and playtest runs are never automatically completed or recorded. Copying a recap is not a sync, and repeated writes have no `sourceRef` idempotency guarantee. See the [developer contract notes](#d2-故事查询契约开发说明) for exact tools and version evidence.
 
 桌上是 824 道菜（28 个菜系组），每道都有九维口味分值、上桌的样子、香气、口感、余韵，和一段 40-400 字的实吃描写。她能自己按菜系挑着吃，主人也能从面板把一道菜端到她面前，或者整桌端过去；还能**和她一起吃一顿**——邀请她、互相喂一口，你吃了什么她也知道。**同一道菜每次吃到的都不一样**——温度、状态、配的那口都会变，所以连着吃三次不会说三遍同一句话。吃过什么、对什么反应、攒出来的口味画像跨天留着。饭点提醒默认开着，可以在配置里一键关掉。
 
@@ -278,9 +278,9 @@ Cortico 的 `envPromptVars()` **只在前缀重建时重算**，不是每轮请�
 - 发一条空间动态（qq_qzone action=post）
 ```
 
-### 和「娱乐时间」联动（0.7.4，旧路径）
+### 和「从0开始的肥鱼大冒险」联动（0.7.4，旧路径）
 
-未选择 D2 或其前提不满足时，「娱乐时间」（`cortico-world-fun`）的 `worlds.fun.enabled` 为 `true` 且 `lifeFreeFunOn` 未关闭，例子末尾可追加原有提示：
+未选择 D2 或其前提不满足时，「从0开始的肥鱼大冒险」（`cortico-world-fun`）的 `worlds.fun.enabled` 为 `true` 且 `lifeFreeFunOn` 未关闭，例子末尾可追加原有提示：
 
 ```
 - 出门去逛逛：fun_places 看今天能去哪 → fun_go 进门 → fun_wander 逛一处 → fun_home 收摊
@@ -296,7 +296,7 @@ D2 未生效时，旧的「鱼的小世界」（`cortico-world-map`）的 `world
 - 看看周围、去个常去的地方：map_places 看有哪些地方 → map_look 看这一处长什么样
 ```
 
-菜单已提到 `map_*` 时跳过追加。两行可并存，娱乐时间在前。开关各自控制对应的自动提示，工具能否调用以当前会话为准。
+菜单已提到 `map_*` 时跳过追加。两行可并存，从0开始的肥鱼大冒险在前。开关各自控制对应的自动提示，工具能否调用以当前会话为准。
 
 
 **记账单独存一份** `<数据目录>/feast/life/play-YYYY-MM-DD.json`，不写进日程：`feast_life_plan` 会整个重写一天，记进去她下次交回就覆盖了。计划和事实的生命周期不同，就该分开存。
@@ -444,9 +444,9 @@ D2 未生效时，旧的「鱼的小世界」（`cortico-world-map`）的 `world
 | `lifeFreeBusyCall` | `false` | **忙着的时候也叫**（0.8.0）。开=上班/通勤/开会那几档照样叫，但换成报备措辞；关=不叫、面板留痕。睡觉永远不叫 |
 | `lifeFreeMenu` | 4 条通用说法 | 叫醒时贴给她的菜单。**默认不点名任何别的扩展的工具**；要用具体工具自己填 |
 | `lifeFreeAskReport` | `true` | 做完要不要提醒她跟主人说一句 |
-| `lifeFreeFunOn` | `true` | **出门逛逛那一行**。旧路径中，娱乐时间配置启用且菜单未提到 `fun_*` 时追加旧提示；D2 同样要求此项未设为 `false`。关闭不删手写内容，配置启用不证明工具能力 |
+| `lifeFreeFunOn` | `true` | **出门逛逛那一行**。旧路径中，从0开始的肥鱼大冒险配置启用且菜单未提到 `fun_*` 时追加旧提示；D2 同样要求此项未设为 `false`。关闭不删手写内容，配置启用不证明工具能力 |
 | `lifeFreeMapOn` | `true` | **看看周围那一行**。旧路径中，旧小世界配置启用且菜单未提到 `map_*` 时追加旧提示；D2 生效时省略自动行，但保留开关值与手写内容 |
-| `lifeStoryOn` | `false` | **用娱乐时间的地点和故事**。用户明确选择新来源；还需 `lifeFreeFunOn !== false` 和 `worlds.fun.enabled === true`。仅省略自动旧 fun/map 行，保留文本、排序和独立开关；关闭回旧路径，开关与版本不证明会话能力 |
+| `lifeStoryOn` | `false` | **用「从0开始的肥鱼大冒险」的地点和故事**。用户明确选择新来源；还需 `lifeFreeFunOn !== false` 和 `worlds.fun.enabled === true`。仅省略自动旧 fun/map 行，保留文本、排序和独立开关；关闭回旧路径，开关与版本不证明会话能力 |
 | `lifeWardrobeOn` | `true` | **生图联动总开关**：扫素材库、列给她、自动补穿着、提示词互指 |
 | `lifeWardrobeDir` | 空 | 素材库目录。留空自动跟 imggen 的 `libraryRoot`，再降级到 `<数据目录>/imggen-library`。配置页上有原生选目录按钮 |
 | `lifeWardrobeAutoOutfit` | `true` | 自动补 outfit（情境穿搭 > 情境默认 > 延续上一段 > 场景默认 > 默认服饰） |
@@ -511,7 +511,7 @@ Remove-Item "$ext\vendor\cortico-world-feast" -Recurse -Force
 
 ### D2 故事查询契约（开发说明）
 
-本票采用的独立 [F3–F5 契约](STORY-QUERY-CONTRACT-F3-F5.md) 将最低支持构建明确为 `cortico-world-fun@0.3.2-story.2`，六个公开方法均声明 `read,snapshot`。本票另获提供的 Fun Time 源码快照，其包版本是 `0.3.2`、锁文件版本为 `0.3.2-story.2`；没有提供原验收 tgz，不能证明与验收包相同。不能用快照版本替代独立契约的最低版本，也不能据任一材料宣称宿主已安装或本次已验证可用。使用前仍需核对当前会话的实际工具声明与权限。
+本票采用的独立 [F3–F5 契约](STORY-QUERY-CONTRACT-F3-F5.md) 将最低支持构建明确为 `cortico-world-fun@0.3.2-story.2`，六个公开方法均声明 `read,snapshot`。本票另获提供的 Adventures of Fat Fish from Scratch 源码快照，其包版本是 `0.3.2`、锁文件版本为 `0.3.2-story.2`；没有提供原验收 tgz，不能证明与验收包相同。不能用快照版本替代独立契约的最低版本，也不能据任一材料宣称宿主已安装或本次已验证可用。使用前仍需核对当前会话的实际工具声明与权限。
 
 | 只读工具 | 参数 | 用途 |
 | --- | --- | --- |
@@ -524,7 +524,7 @@ Remove-Item "$ext\vendor\cortico-world-feast" -Recurse -Force
 
 查询按需由宿主主会话模型调用；每一天代码不调用 fun 工具、不读对方业务文件、不加载整库或增加轮询。标准回执为 `{text:"JSON", failed?:true}`，解析外层 `text` 获取 JSON；其中 schedule 的 `text` 仍只是候选。先检查外层 `failed`，且仅 `ok === true` 视为查询成功；故事卡还要同时 `enabled === true`、`available === true` 才视为当前可用。`failed:true`、`ok:false`、缺失/畸形 `text`、无候选、过期或权限不明都不能推断成功，可重新读取或退回通用邀请。已知存档异常时，其他成功查询不代表可出发。缺版本、作者、条件或时长就说明未知，不从节点数估时，不补未来剧情或私有资料；当前可用不保证目标时段可用。
 
-指定故事仅支持用户在故事面板确认 `start`，面板复核当前 `startStamp`、`packId`、`revision`。普通 `fun_go` 不是指定故事开局，没有 `fun_story_start`；管理工具 `fun_story` 不用于查询或替代开局，鱼不替用户完成 owner 或 joint 中的用户份额。目标行程的已存回顾带目标行程 ID 或 run ID，并核对 `memory.id`/`memory.runId`；无 ID 的回顾只指最近一次已存行程，不可据此推断本局结果。生活记录另行明确选择，沿用 `feast_life_play(activity,note)` 的普通 `text` 回执，保存成功才记账；没有 `sourceRef` 幂等或跨日防重保证。
+指定故事可在从0开始的肥鱼大冒险「出游」面板由用户确认 `start`，面板复核当前 `startStamp`、`packId`、`revision`；聊天里也能用 `fun_story_start` / `fun_story_act`（「文字通道也能玩故事」默认开启，关掉后只剩候选与详情）。普通 `fun_go` 不是指定故事开局；管理工具 `fun_story` 不用于查询或替代开局，鱼不替用户编选择或补 owner / joint 中的用户份额。目标行程的已存回顾带目标行程 ID 或 run ID，并核对 `memory.id`/`memory.runId`；无 ID 的回顾只指最近一次已存行程，不可据此推断本局结果。生活记录另行明确选择，沿用 `feast_life_play(activity,note)` 的普通 `text` 回执，保存成功才记账；没有 `sourceRef` 幂等或跨日防重保证。
 
 下面是项目原有开发命令，不代表本轮已执行：
 
