@@ -1293,7 +1293,7 @@ test('自由时间：清「她的一天」把记录一起清掉，但不碰吃�
 });
 
 // --------------------------------------------------------------------------
-// 生图工作室联动（0.7.1）：World 接缝
+// 鱼的生图包联动（0.7.1）：World 接缝
 // --------------------------------------------------------------------------
 
 /** 在 dataDir 下建一个迷你 imggen-library：1 人物（带情境穿搭 + 默认服饰）、2 衣服、1 场景。 */
@@ -1314,13 +1314,13 @@ async function makeImggenLib(dataDir) {
   await mk('scenes', '卧室', { name: '卧室', aliases: [], tags: [] });
 }
 
-test('联动：库非空时 envPromptVars 带指向生图工作室的一句', async () => {
+test('联动：库非空时 envPromptVars 带指向鱼的生图包的一句', async () => {
   clearWardrobeCache();
   const { world, runTick } = await makeWorld();
   await makeImggenLib(world.dataDir);
   await runTick(); // 拨一拍让 #lifeEnsure 刷新 wardrobe 快照（envPromptVars 同步读它）
   const vars = world.envPromptVars();
-  assert.ok(vars.feast_life_block.includes('生图工作室'), '前缀里要有指向句');
+  assert.ok(vars.feast_life_block.includes('鱼的生图包'), '前缀里要有指向句');
   assert.ok(vars.feast_life_block.includes('青'), '指向句带人物名');
   await world.stop();
 });
@@ -1376,7 +1376,7 @@ test('联动：关掉 lifeWardrobeOn 时不补、不注入、plan 不带库', as
   await makeImggenLib(dataDir);
   await runTick();
   const vars = world.envPromptVars();
-  assert.ok(!vars.feast_life_block.includes('生图工作室'), '关掉后前缀不带指向句');
+  assert.ok(!vars.feast_life_block.includes('鱼的生图包'), '关掉后前缀不带指向句');
   const plan = lifeEvents(EVENT_LIFE_PLAN).at(-1);
   assert.ok(plan);
   assert.ok(!plan.text.includes('睡衣'), '关掉后 plan 不列库');
@@ -1398,7 +1398,7 @@ test('联动：库读不到时静默降级，日程照常、前缀不炸', async
   const { world, tools, dataDir, runTick } = await makeWorld(); // 不建 imggen-library
   await runTick();
   const vars = world.envPromptVars();
-  assert.ok(!vars.feast_life_block.includes('生图工作室'), '没库不带指向句');
+  assert.ok(!vars.feast_life_block.includes('鱼的生图包'), '没库不带指向句');
   assert.ok(vars.feast_life_block.length > 0, '前缀照常有（她的一天还在）');
   // 交回日程不补，但正常落盘
   const tomorrow = addDays(DAY, 1);
@@ -1441,7 +1441,7 @@ test('联动：imggen 改了 libraryRoot，feast 自动跟上（不靠默认路�
   const { world, runTick } = await makeWorld({ dataDir });
   await runTick();
   const vars = world.envPromptVars();
-  assert.ok(vars.feast_life_block.includes('生图工作室'), '库在自定义路径下也读到了 → 前缀带指向句');
+  assert.ok(vars.feast_life_block.includes('鱼的生图包'), '库在自定义路径下也读到了 → 前缀带指向句');
   assert.ok(vars.feast_life_block.includes('青'), '指向句带人物名');
   await world.stop();
 });

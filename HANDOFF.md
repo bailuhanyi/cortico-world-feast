@@ -2,7 +2,7 @@
 
 更新时间：2026-11-20（Asia/Shanghai）
 
-**当前发布版本：0.13.0（待发）。** D1（联动配置读取与候选说明）与 D2（新增 `lifeStoryOn`，默认关闭，明确选择娱乐时间为地点和故事来源）已并入工作区；未单独发布的 0.12.1 三项界面修复随本版一起发布。实现与边界见 [HANDOFF-D1.md](HANDOFF-D1.md)，发布步骤见 [PUBLISHING.md](PUBLISHING.md) 与根目录《发布操作单-鱼的每一天-0.13.0.md》。npm 官方 registry 的 `latest` 仍为 `0.12.0`，`0.13.0` 未被占用；本机未执行安装、`npm publish` 或 `git push`。
+**当前发布版本：0.13.1（待发）。** `0.13.0` 已于 2026-11-23 发布到 npm：D1（联动配置读取与候选说明）与 D2（新增 `lifeStoryOn`，默认关闭）连同未单独发布的 0.12.1 三项界面修复一起发出。`0.13.1` 只含文案对齐「从0开始的肥鱼大冒险」0.7.5、跟随上游改名（前称「娱乐时间」）与新图标，不改逻辑与配置键。实现与边界见 [HANDOFF-D1.md](HANDOFF-D1.md)，发布步骤见 [PUBLISHING.md](PUBLISHING.md)。本机未执行安装、`npm publish` 或 `git push`。
 
 本机复核（2026-11-21）：`npm test` 22 个文件 **651/651** 通过；`verify-spec`、`make-describe --check`（20 工具 / 7 事件）、`node --check dist/webui.js`、824 道菜校验、`selfcheck`（12 项）、`check-install`（44/44）、`git diff --check` 全部通过；`publish-check --online` 18 项通过、3 条提示（工具数/token 黄档、无截图、解包约 2.3MB），发布清单 69 个文件。真实 Coo GUI 与真实模型仍未验收。
 

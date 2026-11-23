@@ -1,6 +1,6 @@
 # 发布到 Coo 扩展市场
 
-> **当前发布版本：0.13.0（待发）**。D1（联动配置读取与候选说明）与 D2（新增 `lifeStoryOn`，明确选择从0开始的肥鱼大冒险为地点和故事来源，默认关闭）已并入工作区；未单独发布的 0.12.1 三项界面修复随本版一起发布。2026-11-21 实时查询 npm 官方 registry：`latest` 为 `0.12.0`，`0.13.0` 未被占用。此前 `.tmp/release/0.12.1-final/` 只含三项界面修复，不含 D1/D2，不能用旧归档或旧校验结果代表当前源码。本机准备阶段只跑离线检查与在线版本占用查询，不含安装或发布；`npm publish` 与 `git push` 由维护者本人执行。
+> **当前发布版本：0.13.1（待发）**。`0.13.0` 已于 2026-11-23 发布到 npm（`latest`），内容为 D1 联动配置读取与候选说明 + D2（新增 `lifeStoryOn`，明确选择世界为地点和故事来源，默认关闭）+ 未单独发布的 0.12.1 三项界面修复。0.13.1 只含文案对齐「从0开始的肥鱼大冒险」0.7.5 与跟随上游改名（前称「娱乐时间」），不改逻辑、配置键、工具数或数据格式。正式发布前仍须实时查询 npm registry 确认 `0.13.1` 未被占用；已存在的版本不能覆盖，网络错误也不能当作版本空缺。本机准备阶段只跑离线检查与在线版本占用查询，不含安装或发布；`npm publish` 与 `git push` 由维护者本人执行。
 
 D2 新增 `lifeStoryOn`，默认 `false`；配置卡当前 43 项，默认值含宿主管理的 `enabled` 共 44 键。用户明确选择后还需 `lifeFreeFunOn !== false` 与 `worlds.fun.enabled === true`，只省略自动旧 fun/map 行，保留手写内容、排序与独立开关，关闭后回旧路径；不自动合并两处住所。指定故事可在从0开始的肥鱼大冒险「出游」面板由用户确认，聊天里也能用 `fun_story_start` / `fun_story_act`（「文字通道也能玩故事」默认开启），生活记录另行选择且保存成功才算记账，无 `sourceRef` 幂等保证。
 
@@ -18,7 +18,7 @@ D2 新增 `lifeStoryOn`，默认 `false`；配置卡当前 43 项，默认值含
 
 ## 发布前检查
 
-版本已在 [package.json](package.json) 和更新日志中同步为 0.13.0。正式发布前仍须查询 npm 官方 registry；已存在的版本不能覆盖，网络错误也不能当作版本空缺。
+版本已在 [package.json](package.json) 和更新日志中同步为 0.13.1。正式发布前仍须查询 npm 官方 registry；已存在的版本不能覆盖，网络错误也不能当作版本空缺。
 
 ```powershell
 Set-Location 'E:\deep seek\feed-world'
@@ -36,8 +36,8 @@ git diff --check
 ## 打包核对
 
 ```powershell
-New-Item -ItemType Directory -Force '.tmp/release/0.13.0-final' | Out-Null
-npm.cmd pack --json --pack-destination .tmp/release/0.13.0-final --cache=.tmp/npm-release-cache
+New-Item -ItemType Directory -Force '.tmp/release/0.13.1-final' | Out-Null
+npm.cmd pack --json --pack-destination .tmp/release/0.13.1-final --cache=.tmp/npm-release-cache
 ```
 
 应包含运行源码、面板、图标、用户文档、自描述和 28 份菜品数据。不应包含测试、工具、运行记录、备份、凭据或 `.tmp`。按实际包清单及 integrity 核对，不复用旧版本归档。
@@ -64,10 +64,10 @@ npm.cmd publish --access public --tag latest --registry=https://registry.npmjs.o
 ## 发布后核对
 
 ```powershell
-npm.cmd view cortico-world-feast@0.13.0 version dist.integrity --json --registry=https://registry.npmjs.org
+npm.cmd view cortico-world-feast@0.13.1 version dist.integrity --json --registry=https://registry.npmjs.org
 npm.cmd view cortico-world-feast dist-tags --json --registry=https://registry.npmjs.org
 ```
 
-核对实际发布版本、`latest` 和归档 integrity。正常提交并推送相关 Git 改动，不强制覆盖远端；npm 发布核对成功后才创建和推送 `v0.13.0` 标签。npm 发布成功不代表 Coo 市场索引已更新。
+核对实际发布版本、`latest` 和归档 integrity。正常提交并推送相关 Git 改动，不强制覆盖远端；npm 发布核对成功后才创建和推送 `v0.13.1` 标签。npm 发布成功不代表 Coo 市场索引已更新。
 
-在 Coo 中更新后完全退出再重新打开，使进程加载新面板资源。除 0.12.1 的三项界面修复外，重点看 D2：默认 `lifeStoryOn` 关闭时行为与旧版一致；打开后「写明天」和自由时间邀请改用从0开始的肥鱼大冒险的地点与故事提示，手写的菜单/候选/排序不丢，关闭后回旧路径；故事可在从0开始的肥鱼大冒险「出游」面板开始，也能在聊天里用 `fun_story_start` / `fun_story_act`（「文字通道也能玩故事」默认开启），生活记录仍需另行确认且成功回执才显示记下。
+在 Coo 中更新后完全退出再重新打开，使进程加载新面板资源。0.13.1 只改文案与图标：重点看两处——**图标**是否换成新的「天青色瞪鱼」，以及菜单/邀请里说的是不是「从0开始的肥鱼大冒险『出游』面板」，不再出现「没有 fun_story_start」。0.13.0 的 D2 行为复核照旧：默认 `lifeStoryOn` 关闭时与旧版一致；打开后「写明天」和自由时间邀请改用从0开始的肥鱼大冒险的地点与故事提示，手写的菜单/候选/排序不丢，关闭后回旧路径；故事可在从0开始的肥鱼大冒险「出游」面板开始，也能在聊天里用 `fun_story_start` / `fun_story_act`（「文字通道也能玩故事」默认开启），生活记录仍需另行确认且成功回执才显示记下。

@@ -311,11 +311,11 @@ test('wardrobeText：库非空列出人物/衣柜/场景/道具 + 情境穿搭',
   assert.ok(t.includes('平时穿：女仆裙'), '列出默认服饰');
 });
 
-test('wardrobeHintLine：指向生图工作室 + 人物名', async () => {
+test('wardrobeHintLine：指向鱼的生图包 + 人物名', async () => {
   clearWardrobeCache();
   const lib = await libFor(await makeLib());
   const line = wardrobeHintLine(lib);
-  assert.ok(line.includes('生图工作室'));
+  assert.ok(line.includes('鱼的生图包'));
   assert.ok(line.includes('青'));
   assert.ok(line.includes('imggen_draw'));
 });

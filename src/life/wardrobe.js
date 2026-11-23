@@ -445,5 +445,5 @@ export function wardrobeText(lib) {
 export function wardrobeHintLine(lib) {
   if (lib?.empty !== false) return '';
   const names = lib.characters.map((c) => c.name).join('、') || '';
-  return `（生图工作室的素材库在同一个数据目录下。想发图时，穿着、地点、情境按你日程里写的来——${names ? `尤其是 ${names} ` : ''}的穿搭习惯。imggen_draw 的 outfits / scene / props / situation 填你日程里写的名字就行。）`;
+  return `（鱼的生图包的素材库在同一个数据目录下。想发图时，穿着、地点、情境按你日程里写的来——${names ? `尤其是 ${names} ` : ''}的穿搭习惯。imggen_draw 的 outfits / scene / props / situation 填你日程里写的名字就行。）`;
 }
