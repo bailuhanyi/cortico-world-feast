@@ -106,7 +106,7 @@ export function momentLine({ today, cfg = {}, tz = 'Asia/Shanghai', nowMs = Date
   const next = today.items.slice(i + 1, i + 1 + upcoming).map((it) => it.activity).join('、');
   const head = `【鱼的每一天 · 她的一天】${t ? `${t}，` : ''}你这会儿在${cur.activity}${placeOf(cur)}`;
   const tail = next ? `；待会儿想${next}` : '';
-  return safe(`${head}${tail}。（这是你自己的日子，不用特意跟主人汇报，聊到时自然带一句就好。）`);
+  return safe(`${head}${tail}。（不用回这条。）`);
 }
 
 /** 时段标识：跨段就变，用来避免同一段里反复推事件。 */

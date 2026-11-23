@@ -198,8 +198,8 @@ export function freeEventText({
   const logged = play?.done?.length ?? 0;
   const askReport = cfg?.lifeFreeAskReport !== false;
   const nowLine = (freeNow) => (freeNow
-    ? `（现在 ${nowHm}。这是你自己的时间，做不做、做什么都由你，聊到时自然带一句就好。）`
-    : `（现在 ${nowHm}。手头这点空档，做不做都由你，聊到时自然带一句就好。）`);
+    ? `（现在 ${nowHm}。这是你自己的时间，做不做、做什么都由你。）`
+    : `（现在 ${nowHm}。手头这点空档，做不做都由你。）`);
 
   // 被占着（上班/通勤/开会）：不假装这是她的时间，也不给「出去转转」这种例子。
   if (kind === 'busy') {

@@ -2203,7 +2203,7 @@ export class FeastWorld {
     if (day.mealSlots.length) notes.push(`饭点 ${day.mealSlots.join('、')}`);
     if (!isWorkDayType(day.dayType)) notes.push('这天按不上班过');
     return {
-      text: `记好了，${dateLabel(day.date)}这一天是你自己想过的样子${notes.length ? `（${notes.join('；')}）` : ''}。不用跟主人复述，聊到的时候自然带一句就行。`,
+      text: `记好了，${dateLabel(day.date)}这一天是你自己想过的样子${notes.length ? `（${notes.join('；')}）` : ''}。不用跟主人复述。`,
     };
   }
 
