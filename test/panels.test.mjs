@@ -811,109 +811,31 @@ function herTool(world, args) {
   return t.handler(args);
 }
 
-test('菜单面板：没在一起吃时只有一个小按钮，点它就去邀请她', async () => {
-  const { mount, invocations, world, panels } = await mountPanels();
-  try {
-    const root = await mount('menu');
-    const bar = root.querySelector('.feast-together');
-    assert.ok(bar, '菜单面板顶部该有会话条');
-    assert.ok(!bar.textContent.includes('散桌'), '还没开席，不该有散桌');
-    assert.ok(!root.findByText('好，一起吃'), '没邀请时不该有「好，一起吃」');
-
-    const ask = root.findByText('🍽 一起吃');
-    assert.ok(ask, `会话条上该有邀请按钮：${bar.textContent}`);
-    assert.ok(!root.querySelector('.feast-invite-note'), '菜单顶部不再放邀请输入框（在「一起吃饭」页）');
-    ask.fire('click');
-    await waitFor(() => root.textContent.includes('正一起吃'), '开席后显示正一起吃');
-    assert.ok(invocations.some((i) => i.method === 'invite'), '没调 invite');
-  } finally {
-    panels.lastHandle?.dispose?.();
-  }
-  await world.stop();
-});
-
-test('菜单面板：正一起吃时只留一行状态，操作都在「一起吃饭」页', async () => {
-  const { mount, invocations, world, panels } = await mountPanels();
+test('菜单面板不再有一起吃饭的会话条：入口只在「一起吃饭」页签', async () => {
+  const { mount, world, panels } = await mountPanels();
   try {
     await world.inviteTogether();
-    await world.biteTogether(lib.dishes[0].id);
-    await herTool(world, { action: 'feed', dish: lib.dishes[1].id });
-
     const root = await mount('menu');
-    const bar = root.querySelector('.feast-together');
-    assert.ok(bar.textContent.includes('正一起吃'), `会话条该写着在吃：${bar.textContent}`);
-    assert.ok(bar.textContent.includes('完整操作在'), `该指向一起吃饭页：${bar.textContent}`);
-    assert.ok(!root.findByText('散桌'), '菜单顶部不再放散桌，避免和页面重复');
-    assert.ok(!root.findByText('接过来'), '回喂也只在页面里处理');
-
-    const page = await mount('together');
-    assert.ok(page.textContent.includes('正一起吃'), page.textContent.slice(0, 120));
-    assert.ok(page.findByText('散桌'), '页面里能散桌');
-    assert.ok(page.findByText('接过来'), '页面里能接住她分的一口');
-
-    page.findByText('接过来').fire('click');
-    await waitFor(() => invocations.some((i) => i.method === 'reply'), '调 reply');
-    const call = invocations.filter((i) => i.method === 'reply').pop();
-    assert.equal(call.args[0].ok, true, '接过来就是 ok:true');
-
-    page.findByText('散桌').fire('click');
-    await waitFor(() => invocations.some((i) => i.method === 'end'), '调 end');
+    assert.equal(root.querySelector('.feast-together'), null, '菜单顶部不该再有会话条');
+    assert.equal(root.querySelector('.feast-invite-note'), null, '菜单顶部不该再有邀请输入框');
+    assert.ok(!root.findByText('散桌'), '菜单顶部不该再有散桌');
+    assert.ok(!root.findByText('喂她一口'), '菜品详情里也不放一起吃饭的按钮');
   } finally {
     panels.lastHandle?.dispose?.();
   }
   await world.stop();
 });
 
-test('菜单面板：她挂着邀请时给出「好，一起吃」和「今天不了」', async () => {
+test('一起吃饭页：她挂着邀请时给出「好，一起吃」和「今天不了」', async () => {
   const { mount, invocations, world, panels } = await mountPanels();
   try {
     await herTool(world, { action: 'invite' });
-    const root = await mount('menu');
-    const bar = root.querySelector('.feast-together');
-    assert.ok(bar.textContent.includes('想和你一起'), `会话条该说她想一起吃：${bar.textContent}`);
+    const root = await mount('together');
+    assert.ok(root.textContent.includes('想和你一起'), `页面该说她想一起吃：${root.textContent.slice(0, 120)}`);
 
     root.findByText('好，一起吃').fire('click');
     await waitFor(() => invocations.some((i) => i.method === 'accept'), '调 accept');
     await waitFor(() => root.textContent.includes('正一起吃'), '接住之后就在一起吃');
-  } finally {
-    panels.lastHandle?.dispose?.();
-  }
-  await world.stop();
-});
-
-test('菜单面板：自己走表只拉「一起吃饭」这一条，结构没变就不重画卡片', async () => {
-  const { mount, invocations, world, panels, intervals } = await mountPanels();
-  try {
-    await world.inviteTogether();
-    const root = await mount('menu');
-    const cardsBefore = root.querySelectorAll('.feast-card').length;
-
-    const ticker = intervals.find((e) => e.ms === 30_000);
-    assert.ok(ticker, '菜单面板该登记一个 30 秒的表');
-    const listsBefore = invocations.filter((i) => i.method === 'list').length;
-    ticker.fn();
-    await waitFor(() => invocations.some((i) => i.method === 'together'), '走表时拉一起吃饭');
-    // 结构没变（还是同一顿、没人再喂）：不该重画 701 张卡。
-    assert.equal(invocations.filter((i) => i.method === 'list').length, listsBefore,
-      '结构没变时不该整块重拉');
-    assert.equal(root.querySelectorAll('.feast-card').length, cardsBefore);
-  } finally {
-    panels.lastHandle?.dispose?.();
-  }
-  await world.stop();
-});
-
-test('菜单面板：她那边先收了这顿，走表一拍之后会话条跟着收掉', async () => {
-  const { mount, world, panels, intervals } = await mountPanels();
-  try {
-    await world.inviteTogether();
-    const root = await mount('menu');
-    assert.ok(root.textContent.includes('正一起吃'), '先得在吃');
-
-    await herTool(world, { action: 'end' });
-    const ticker = intervals.find((e) => e.ms === 30_000);
-    ticker.fn();
-    await waitFor(() => !root.textContent.includes('正一起吃'), '她收摊后面板跟着收起会话条');
   } finally {
     panels.lastHandle?.dispose?.();
   }
@@ -974,34 +896,21 @@ test('一起吃饭页：她那份吃完后不立刻收桌，页面给出加菜�
   await world.stop();
 });
 
-test('菜单面板：菜品详情里能「喂她一口」和「我也吃这道」，不在席上都不显示', async () => {
-  const { mount, invocations, world, panels } = await mountPanels();
+test('菜单面板：菜品详情里不再放「喂她一口」和「我也吃这道」（都在一起吃饭页）', async () => {
+  const { mount, world, panels } = await mountPanels();
   try {
     const root = await mount('menu');
     await openDishCard(root, '麻婆豆腐');
     await waitFor(() => root.querySelector('.feast-detail'), '详情画出来');
-    assert.ok(!root.findByText('我也吃这道'), '没在吃的时候不该有「我也吃这道」');
-    assert.ok(!root.findByText('喂她一口'), '没在吃的时候不该有「喂她一口」');
+    assert.ok(!root.findByText('我也吃这道'));
+    assert.ok(!root.findByText('喂她一口'));
 
     await world.inviteTogether();
     await mount('menu');
     await openDishCard(root, '麻婆豆腐');
     await waitFor(() => root.querySelector('.feast-detail'), '详情又画出来');
-
-    // 喂她一口：主人的投喂动作，走 bite（进她的吃过记录，但不算吃掉一道）
-    const bite = root.findByText('喂她一口');
-    assert.ok(bite, '正一起吃时详情里该有「喂她一口」');
-    bite.fire('click');
-    await waitFor(() => invocations.some((i) => i.method === 'bite'), '调 bite');
-    assert.equal(invocations.filter((i) => i.method === 'bite').pop().args[0], 'mapo-tofu',
-      '喂的是点开的那道');
-
-    const mine = root.findByText('我也吃这道');
-    assert.ok(mine, '正一起吃时详情里该有「我也吃这道」');
-    mine.fire('click');
-    await waitFor(() => invocations.some((i) => i.method === 'take'), '调 take');
-    const call = invocations.filter((i) => i.method === 'take').pop();
-    assert.equal(call.args[0].id, 'mapo-tofu', '该把这一道报过去');
+    assert.ok(!root.findByText('喂她一口'), '正一起吃时也只在页面里喂');
+    assert.ok(!root.findByText('我也吃这道'), '记我在吃也只在页面里');
   } finally {
     panels.lastHandle?.dispose?.();
   }

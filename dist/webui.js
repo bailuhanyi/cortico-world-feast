@@ -920,11 +920,9 @@ const menuPanel = {
     let listSeq = 0;
     let detailSeq = 0;
     let recommendSeq = 0;
-    let togetherSeq = 0;
     let searchTimer = null;
     let composing = false;
     let pendingBox = null;
-    let togetherBox = null;
     const alive = () => !disposed && !ctx.signal?.aborted;
     const feedback = el('div', 'feast-note');
     const updating = el('div', 'feast-note');
@@ -932,9 +930,7 @@ const menuPanel = {
     root.appendChild(feedback);
     root.appendChild(updating);
     const wrap = el('div');
-    const togetherHost = el('div');
     const view = el('div');
-    wrap.appendChild(togetherHost);
     wrap.appendChild(view);
     root.appendChild(wrap);
 
@@ -1029,15 +1025,12 @@ const menuPanel = {
       return leftMs <= 0 ? 0 : Math.ceil(leftMs / 60_000);
     }
 
-    /** 写入与刷新分开判定：刷新失败不能把已完成的动作说成失败。 */
+    /** 详情里的两个动作（喂一口 / 我也吃这道）共用：成功就报一句，失败如实说。 */
     async function act(method, args = [], button = null) {
       if (!alive() || button?.disabled) return false;
       const snapshot = args.map((arg) => arg && typeof arg === 'object' ? { ...arg } : arg);
-      const draftKey = method === 'invite' ? 'inviteDraft' : method === 'take' && snapshot[0]?.note !== undefined ? 'noteDraft' : null;
-      const submitted = draftKey ? drafts[draftKey] : null;
       if (button) button.disabled = true;
       let result;
-      ++togetherSeq; // 使写入前发出的后台读失效。
       try {
         result = await ctx.invoke(method, snapshot);
         if (result?.ok !== true) {
@@ -1050,120 +1043,9 @@ const menuPanel = {
       } finally {
         if (alive() && button) button.disabled = false;
       }
-      // 只清本次确实提交过、且等待期间未继续编辑的那份草稿。
-      if (draftKey && drafts[draftKey] === submitted) {
-        drafts[draftKey] = '';
-        if (alive()) {
-          const node = draftKey === 'noteDraft' ? noteNode : inviteNode;
-          if (node) node.value = '';
-        }
-      }
       if (!alive()) return true;
-      if (result?.together) updateTogether(result.together);
-      report(method === 'invite' ? t.uiInviteSent : result?.message ?? t.sayOk);
-      const refreshed = await refreshTogether();
-      if (alive() && !refreshed) report(t.uiSavedRefreshFailed, true, () => refreshTogether());
+      report(result?.message ?? t.sayOk);
       return true;
-    }
-
-    /** 散桌的四种说法。 */
-    function endWhy(why) {
-      if (why === 'finished') return t.togetherEndWhyFinished;
-      if (why === 'ttl') return t.togetherEndWhyTtl;
-      if (why === 'her') return t.togetherEndWhyHer;
-      return t.togetherEndWhyOwner;
-    }
-
-    /**
-     * 一起吃饭那条。三种样子：正一起吃 / 她挂着邀请 / 都没有（只有一个小按钮）。
-     *
-     * 动作做完就整块重拉；但**自走表那一路只拉这一条、只改那几个字**（见 refreshTogether）：
-     * 701 张卡每 30 秒重建一次既费，也会把搜索框的焦点和滚动位置弄丢。
-     */
-    function togetherBar(tg) {
-      const box = el('div', 'feast-together');
-
-      // 0.16.0：菜单顶部只留一个入口/状态，完整操作搬去了「一起吃饭」页。
-      if (tg.active) {
-        const head = el('div', 'feast-together-h');
-        const title = el('b', null, `🍽 ${t.togetherNow(tg.elapsedMin)}`);
-        head.appendChild(title);
-        head.appendChild(el('span', 'feast-dim', t.togetherGoPage));
-        box.appendChild(head);
-        togetherBox = { title, tg };
-        return box;
-      }
-
-      if (tg.invite) {
-        const head = el('div', 'feast-together-h');
-        const left = el('b', null, t.togetherHerAsk(tg.invite.leftMin));
-        head.appendChild(left);
-        box.appendChild(head);
-        togetherBox = { invite: left, tg };
-
-        const bar = el('div', 'feast-together-bar');
-        const yes = el('button', 'feast-btn-primary', t.togetherAccept);
-        yes.onclick = () => void act('accept', [], yes);
-        const no = el('button', null, t.togetherDecline);
-        no.onclick = () => void act('decline', [], no);
-        bar.appendChild(yes);
-        bar.appendChild(no);
-        box.appendChild(bar);
-        return box;
-      }
-
-      const bar = el('div', 'feast-together-bar');
-      const ask = el('button', null, t.togetherInvite);
-      ask.onclick = () => void act('invite', [], ask);
-      bar.appendChild(ask);
-      if (tg.lastEnd) {
-        bar.appendChild(el('span', 'feast-dim', t.togetherLastEnd(endWhy(tg.lastEnd.why))));
-      }
-      box.appendChild(bar);
-      return box;
-    }
-
-    /** 会话条的"结构签名"：只有它变了才值得重画整块；分钟数变了只改那几个字。 */
-    function togetherSig(v) {
-      if (!v) return '';
-      return JSON.stringify({
-        active: v.active,
-        at: v.at,
-        invite: v.invite ? v.invite.at : 0,
-        lastEnd: v.lastEnd ? v.lastEnd.at : 0,
-        bites: [v.biteCount, v.bites ?? []],
-        owner: v.ownerAte ?? [],
-        back: (v.back ?? []).map((g) => [g.id, g.name, g.ok]),
-      });
-    }
-
-    /** 后台读只更新所属条，详情、菜卡和列表滚动都保持原节点。 */
-    function updateTogether(next) {
-      if (!alive()) return;
-      const changed = togetherSig(next) !== togetherSig(state.together) || !togetherHost.childNodes.length;
-      state.together = next;
-      if (changed) {
-        saveFocus();
-        togetherBox = null;
-        noteNode = null;
-        inviteNode = null;
-        togetherHost.replaceChildren(...(next ? [togetherBar(next)] : []));
-        loadFocus();
-      } else {
-        if (togetherBox?.title) togetherBox.title.textContent = `🍽 ${t.togetherNow(next.elapsedMin)}`;
-        if (togetherBox?.invite && next.invite) togetherBox.invite.textContent = t.togetherHerAsk(next.invite.leftMin);
-      }
-    }
-    async function refreshTogether() {
-      if (!alive()) return false;
-      const seq = ++togetherSeq;
-      try {
-        const result = await ctx.invoke('together', []);
-        if (!alive() || seq !== togetherSeq) return false;
-        if (result?.ok === false) return false;
-        updateTogether(result?.together ?? null);
-        return true;
-      } catch { return false; }
     }
 
     function changeFilter() {
@@ -1184,7 +1066,6 @@ const menuPanel = {
       const seq = ++listSeq;
       const filterSnapshot = { ...state.filter };
       const filterKey = JSON.stringify(filterSnapshot);
-      const tgSeq = togetherSeq;
       busy(true);
       if (!state.last && !state.detail) view.replaceChildren(el('div', 'feast-empty', t.loading));
       try {
@@ -1196,7 +1077,6 @@ const menuPanel = {
         state.categories = data.categories ?? [];
         state.categoryCuisines = data.categoryCuisines ?? {};
         state.pending = data.pending ?? null;
-        if (tgSeq === togetherSeq) updateTogether(data.together ?? null);
         state.last = data;
         if (!state.detail && !composing) render(data, { focusCard: opts.focusCard });
         persist();
@@ -1517,16 +1397,6 @@ const menuPanel = {
         if (alive() && !refreshed) report(t.uiSavedRefreshFailed, true, () => load());
       };
       head.appendChild(serve);
-      // 正一起吃的时候，才谈得上"喂她一口"和"我也吃这道"——不在席上没这个上下文。
-      if (state.together?.active) {
-        const bite = el('button', null, t.togetherBiteThis);
-        bite.onclick = () => void act('bite', [d.id], bite);
-        head.appendChild(bite);
-
-        const mine = el('button', null, t.togetherTakeThis);
-        mine.onclick = () => void act('take', [{ id: d.id }], mine);
-        head.appendChild(mine);
-      }
       box.appendChild(head);
 
       if (d.serving) box.appendChild(block(t.servingLabel, d.serving));
@@ -1571,7 +1441,6 @@ const menuPanel = {
           void load();
         }
       }
-      void refreshTogether();
     }, 30_000) : null;
 
     return { dispose() {
@@ -1582,7 +1451,6 @@ const menuPanel = {
       ++listSeq;
       ++detailSeq;
       ++recommendSeq;
-      ++togetherSeq;
       clearTimeout(searchTimer);
       searchTimer = null;
       ticker?.dispose?.();
