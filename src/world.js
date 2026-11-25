@@ -60,7 +60,8 @@ import {
   servedRemaining, servedStillFresh, setServed, skipToday, statusLine,
 } from './state.js';
 import {
-  addBack, addBite, answerBack, biteCount, clearInvite, dropStaleInvite, finishTogether,
+  addBack, addBite, answerBack, biteCount, clearInvite, clearTableEmpty, dropStaleInvite, finishTogether,
+  markTableEmpty,
   inviteLeftMin, isTogether, lastOwnerAte, makeInvite, pendingBack, setOwnerAte, startTogether,
   togetherView, togetherWhy,
 } from './together.js';
@@ -1335,6 +1336,11 @@ export class FeastWorld {
     return this.#cfgNumber('togetherMaxInvites', 0, 5);
   }
 
+  /** 空桌之后还留多久等她/主人加菜；0 = 空了就收（旧行为）。 */
+  #togetherEmptyGraceMin() {
+    return this.#cfgNumber('togetherEmptyGraceMin', 0, 240);
+  }
+
   /**
    * 惰性收摊：把到点的邀请放掉、把该散的一顿散掉。
    * 面板一读就顺手做（不用等下一拍），饭点那一拍也会调它。
@@ -1344,11 +1350,20 @@ export class FeastWorld {
     const t = this.#state.together;
     dropStaleInvite(t, now, this.#togetherInviteMin());
     if (!isTogether(t)) return false;
+    const ateSince = eatenSince(this.#state, t.at);
+    const tableEmpty = servedRemaining(this.#state).length === 0;
+    // 空桌不再立即散：先记下开始等的时刻，宽限内加一道就继续。
+    // 状态有变化才落盘（面板每读一次都会经过这里）。
+    const dirty = ateSince > 0 && tableEmpty
+      ? markTableEmpty(t, now)
+      : clearTableEmpty(t);
+    if (dirty) await this.#save();
     const why = togetherWhy(t, {
       nowMs: now,
       ttlMin: this.#togetherTtlMin(),
-      ateSince: eatenSince(this.#state, t.at),
-      tableEmpty: servedRemaining(this.#state).length === 0,
+      ateSince,
+      tableEmpty,
+      emptyGraceMin: this.#togetherEmptyGraceMin(),
     });
     if (!why) return false;
     // 「吃完了」不另发一条：她刚在 feast_eat 的回执里看到"这一桌吃完了"。
@@ -1362,6 +1377,7 @@ export class FeastWorld {
       nowMs: this.#now(),
       ttlMin: this.#togetherTtlMin(),
       inviteWindowMin: this.#togetherInviteMin(),
+      emptyGraceMin: this.#togetherEmptyGraceMin(),
     });
   }
 
@@ -2682,6 +2698,7 @@ export class FeastWorld {
       panels: [
         { id: 'today', title: p.today.title, description: p.today.description, getMethods: ['list', 'day', 'work', 'workPolicy', 'review', 'calendar', 'viewState'] },
         { id: 'menu', title: p.menu.title, description: p.menu.description, getMethods: ['list', 'dish', 'random', 'recommend', 'pending', 'together', 'viewState'] },
+        { id: 'together', title: p.together.title, description: p.together.description, getMethods: ['list', 'feed', 'invite', 'bite', 'take', 'accept', 'decline', 'reply', 'end', 'viewState'] },
         { id: 'combo', title: p.combo.title, description: p.combo.description, getMethods: ['list', 'viewState'] },
         { id: 'history', title: p.history.title, description: p.history.description, getMethods: ['list', 'viewState'] },
       ],
@@ -3001,7 +3018,7 @@ export class FeastWorld {
 
   async #invoke(panel, method, args) {
     this.#ensureStarted();
-    if (method === 'viewState' && ['today', 'menu', 'combo', 'history'].includes(panel)) {
+    if (method === 'viewState' && ['today', 'menu', 'together', 'combo', 'history'].includes(panel)) {
       const now = this.#now();
       return { ok: true, scope: this.#uiScope, date: dayIn(this.timezone, now), timezone: this.timezone };
     }
@@ -3122,6 +3139,55 @@ export class FeastWorld {
         }
         default:
           return { ok: false, message: `套餐面板没有这个方法：${method}` };
+      }
+    }
+
+    if (panel === 'together') {
+      switch (method) {
+        case 'list': {
+          const [filter] = args;
+          const f = filter && typeof filter === 'object' ? filter : {};
+          const items = filterMenuDishes(this.#lib, this.#state, f, this.#now());
+          const cap = clampInt(f.limit, 1, Math.max(60, items.length), 24);
+          await this.#togetherSettle();
+          return {
+            together: this.#togetherView(),
+            pending: this.#servedView(),
+            total: this.#lib.dishes.length,
+            matched: items.length,
+            cuisines: this.#lib.cuisines,
+            categories: this.#lib.categories,
+            items: items.slice(0, cap).map((d) => ({
+              id: d.id, name: d.name, cuisine: d.cuisine, category: d.category,
+            })),
+          };
+        }
+        case 'feed': {
+          const [id] = args;
+          return await this.feedDish(id);
+        }
+        case 'invite': {
+          const [opts] = args;
+          return await this.inviteTogether(opts && typeof opts === 'object' ? opts.note ?? '' : '');
+        }
+        case 'bite': {
+          const [id] = args;
+          return await this.biteTogether(id);
+        }
+        case 'take': {
+          const [opts] = args;
+          return await this.takeTogether(opts && typeof opts === 'object' ? opts : {});
+        }
+        case 'accept': return await this.acceptTogether();
+        case 'decline': return await this.declineTogether();
+        case 'reply': {
+          const [opts] = args;
+          const ok = !opts || typeof opts !== 'object' ? true : opts.ok !== false;
+          return await this.replyTogether(ok);
+        }
+        case 'end': return await this.endTogether();
+        default:
+          return { ok: false, message: `一起吃饭面板没有这个方法：${method}` };
       }
     }
 

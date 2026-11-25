@@ -247,6 +247,7 @@ const TABLE = {
     uiSavedRefreshFailed: "操作已完成，显示暂未更新；可重试读取。",
     uiDetailFailed: "菜品详情暂未读取，原页面已保留。",
     uiRetry: "重试读取",
+    uiSearch: '搜索',
     uiInviteSent: "邀请已发出，等待她回应。",
     uiServeWaiting: (name) => `${name || "餐点"}已上桌，等待她来吃。`,
     uiPresetSaved: (name) => `已应用${name}，已有日程保持原样。`,
@@ -398,6 +399,15 @@ const TABLE = {
     togetherEndWhyOwner: '主人说散了',
     togetherEndWhyTtl: '放太久了，收了',
     togetherEndWhyHer: '她先收了',
+    /* --- 一起吃饭页（0.16.0 独立面板） --- */
+    togetherPageIdle: '现在没在一起吃',
+    togetherPageEmpty: (m) => `她那份吃完了 · 还能再加一道（约 ${m} 分钟）`,
+    togetherAddTitle: '再来一道',
+    togetherSearchPh: '搜菜名 / 菜系 / 标签',
+    togetherFeedThis: '端进这桌',
+    togetherNoResult: '没搜到菜',
+    togetherOnTable: (n) => `桌上还有 ${n} 道`,
+    togetherHint: '她吃完不会立刻收桌：宽限之内可以再加菜、喂一口，或者你自己散桌。',
     /* --- 今天（她的一天）面板 --- */
     dayNow: '此刻',
     dayNowAt: (hm) => `现在是 ${hm}`,
@@ -491,6 +501,7 @@ const TABLE = {
     uiSavedRefreshFailed: "The action completed, but the view has not refreshed. Retry reading.",
     uiDetailFailed: "Could not load this dish. The current view is still here.",
     uiRetry: "Retry reading",
+    uiSearch: 'Search',
     uiInviteSent: "Invitation sent; waiting for her response.",
     uiServeWaiting: (name) => `${name || "The meal"} is on the table, waiting for her.`,
     uiPresetSaved: (name) => `${name} applied. Existing plans stay as they are.`,
@@ -642,6 +653,15 @@ const TABLE = {
     togetherEndWhyOwner: 'you called it',
     togetherEndWhyTtl: 'it sat too long',
     togetherEndWhyHer: 'she closed it',
+    /* --- eating-together page (own panel, 0.16.0) --- */
+    togetherPageIdle: 'Not eating together right now',
+    togetherPageEmpty: (m) => `She finished · you can still add one more (about ${m} min)`,
+    togetherAddTitle: 'Add one more dish',
+    togetherSearchPh: 'Search dish, cuisine or tag',
+    togetherFeedThis: 'Put it on this table',
+    togetherNoResult: 'No dish found',
+    togetherOnTable: (n) => `${n} left on the table`,
+    togetherHint: 'The table no longer closes the moment she finishes: add a dish or feed her within the grace period, or clear it yourself.',
     /* --- 今天（她的一天）面板 --- */
     dayNow: 'Right now',
     dayNowAt: (hm) => `${hm} now`,
@@ -2884,6 +2904,201 @@ const todayPanel = {
  * 预设是「槽位现配」，每次配出来可能不一样，所以每张卡都带「换一桌」——
  * 端之前得看得到具体是哪几道。
  */
+/* -------------------------------------------------------------------------
+ * 一起吃饭（0.16.0）：独立面板。
+ * 菜单面板顶部还留着一条快捷会话条；把邀请、喂一口、加菜、散桌都放这里。
+ * ------------------------------------------------------------------------- */
+const togetherPanel = {
+  async mount(ctx) {
+    const t = tableFor(ctx.language);
+    const root = ctx.root;
+    if (ctx.signal?.aborted) return { dispose() {} };
+    let disposed = false;
+    const alive = () => !disposed && !ctx.signal?.aborted;
+    root.classList.add('feast');
+    const style = el('style');
+    style.textContent = CSS;
+    root.appendChild(style);
+    // 和别的面板一样先读一次 viewState（作用域/日期），失败就退回会话内。
+    await viewMemory(ctx, 'together');
+    if (!alive()) return { dispose() {} };
+    const status = el('div', 'feast-line');
+    status.setAttribute('role', 'status');
+    const wrap = el('div', 'feast-together-page');
+    root.appendChild(status);
+    root.appendChild(wrap);
+    let data = null;
+    let filter = { keyword: '' };
+    let request = 0;
+    let msg = '';
+    let msgBad = false;
+
+    function showStatus(message = '', bad = false) {
+      if (!alive()) return;
+      status.className = `feast-line${bad ? ' is-bad' : ''}`;
+      status.replaceChildren();
+      if (message) status.appendChild(el('span', null, message));
+    }
+    function say(message, bad = false) { msg = message || ''; msgBad = bad === true; showStatus(msg, msgBad); }
+
+    async function load(keepMessage = false) {
+      if (!alive()) return;
+      const current = ++request;
+      if (!data) wrap.replaceChildren(el('div', 'feast-empty', t.loading));
+      try {
+        const next = await ctx.invoke('list', [filter]);
+        if (!alive() || current !== request) return;
+        data = next;
+        if (!keepMessage) showStatus('');
+        render();
+      } catch {
+        if (!alive() || current !== request) return;
+        if (!data) wrap.replaceChildren();
+        say(t.uiRefreshFailed, true);
+      }
+    }
+    async function act(method, args = []) {
+      if (!alive()) return;
+      try {
+        const r = await ctx.invoke(method, args);
+        if (!alive()) return;
+        say(r && r.ok === false ? r.message || t.uiRefreshFailed : r?.message ?? '', Boolean(r && r.ok === false));
+        await load(true);
+      } catch {
+        if (alive()) say(t.uiRefreshFailed, true);
+      }
+    }
+
+    function section(title) {
+      const box = el('div', 'feast-block');
+      if (title) box.appendChild(el('div', 'feast-block-t', title));
+      return box;
+    }
+
+    function render() {
+      if (!alive() || !data) return;
+      const tg = data.together ?? { active: false, invite: null, lastEnd: null };
+      wrap.replaceChildren();
+
+      // 状态条
+      const strip = el('div', 'feast-together');
+      const head = el('div', 'feast-together-h');
+      if (tg.active) {
+        head.appendChild(el('b', null, `🍽 ${t.togetherNow(tg.elapsedMin)}`));
+        const end = el('button', null, t.togetherEnd);
+        end.onclick = () => void act('end');
+        head.appendChild(end);
+      } else {
+        head.appendChild(el('b', null, `🍽 ${t.togetherPageIdle}`));
+      }
+      if (tg.active) head.appendChild(el('span', 'feast-dim', tg.starter === 'her' ? t.togetherStartedByHer : t.togetherStartedByOwner));
+      strip.appendChild(head);
+
+      if (tg.active) {
+        if (tg.empty) {
+          const wait = el('div', 'feast-together-row');
+          wait.appendChild(el('span', null, t.togetherPageEmpty(tg.emptyLeftMin)));
+          strip.appendChild(wait);
+        }
+        const row = el('div', 'feast-together-row');
+        if (data.pending) row.appendChild(el('span', null, t.togetherOnTable(data.pending.remaining)));
+        if (data.pending?.left?.length) row.appendChild(el('span', 'feast-dim', data.pending.left.join('、')));
+        if (tg.biteCount) row.appendChild(el('span', null, t.togetherBites(tg.biteCount)));
+        strip.appendChild(row);
+
+        const bar = el('div', 'feast-together-bar');
+        if (tg.backPending) {
+          const ask = el('span', null, t.togetherBack(tg.backPending.name));
+          const yes = el('button', 'feast-btn-primary', t.togetherBackOk);
+          yes.onclick = () => void act('reply', [{ ok: true }]);
+          const no = el('button', null, t.togetherBackNo);
+          no.onclick = () => void act('reply', [{ ok: false }]);
+          bar.append(ask, yes, no);
+        }
+        const takePh = el('input', 'feast-search');
+        takePh.placeholder = t.togetherTakePh;
+        takePh.setAttribute('aria-label', t.togetherOwnerAte);
+        const take = el('button', null, t.togetherTake);
+        take.onclick = () => { const v = takePh.value.trim(); if (v) void act('take', [{ note: v }]); };
+        bar.append(takePh, take);
+        strip.appendChild(bar);
+      } else if (tg.invite) {
+        const ask = el('div', 'feast-together-h');
+        ask.appendChild(el('b', null, t.togetherHerAsk(tg.invite.leftMin)));
+        strip.appendChild(ask);
+        const bar = el('div', 'feast-together-bar');
+        const yes = el('button', 'feast-btn-primary', t.togetherAccept);
+        yes.onclick = () => void act('accept');
+        const no = el('button', null, t.togetherDecline);
+        no.onclick = () => void act('decline');
+        bar.append(yes, no);
+        strip.appendChild(bar);
+      } else {
+        const bar = el('div', 'feast-together-bar');
+        const note = el('input', 'feast-search');
+        note.placeholder = t.togetherInvitePh;
+        const inv = el('button', 'feast-btn-primary', t.togetherInvite);
+        inv.onclick = () => void act('invite', [{ note: note.value.trim() }]);
+        bar.append(note, inv);
+        strip.appendChild(bar);
+      }
+      wrap.appendChild(strip);
+
+      // 没开席时不给菜单区：先邀请，开了席再加菜/喂。
+      if (!tg.active) {
+        if (tg.lastEnd) wrap.appendChild(el('div', 'feast-count', t.togetherLastEnd(togetherWhy(tg.lastEnd.why))));
+        if (msg) showStatus(msg, msgBad);
+        else showStatus('');
+        return;
+      }
+
+      const add = section(t.togetherAddTitle);
+      const bar = el('div', 'feast-bar');
+      const search = el('input', 'feast-search');
+      search.placeholder = t.togetherSearchPh;
+      search.value = filter.keyword || '';
+      const go = () => { filter = { keyword: search.value.trim() }; void load(); };
+      search.onkeydown = (e) => { if (e.key === 'Enter') go(); };
+      const searchBtn = el('button', null, t.uiSearch);
+      searchBtn.onclick = go;
+      bar.append(search, searchBtn);
+      add.appendChild(bar);
+
+      const items = Array.isArray(data.items) ? data.items : [];
+      if (!items.length) add.appendChild(el('div', 'feast-empty', t.togetherNoResult));
+      for (const d of items.slice(0, 16)) {
+        const row = el('div', 'feast-together-row');
+        row.appendChild(el('b', null, d.name));
+        row.appendChild(el('span', 'feast-card-m', `${d.cuisine} · ${d.category}`));
+        const feed = el('button', null, t.togetherFeedThis);
+        feed.onclick = () => void act('feed', [d.id]);
+        const bite = el('button', null, t.togetherBiteThis);
+        bite.onclick = () => void act('bite', [d.id]);
+        row.append(feed, bite);
+        add.appendChild(row);
+      }
+      wrap.appendChild(add);
+      wrap.appendChild(el('div', 'feast-count', t.togetherHint));
+      showStatus(msg, msgBad);
+    }
+
+    /** 上次那顿为什么散：复用会话条的文案。 */
+    function togetherWhy(why) {
+      return why === 'finished' ? t.togetherEndWhyFinished
+        : why === 'ttl' ? t.togetherEndWhyTtl
+          : why === 'her' ? t.togetherEndWhyHer : t.togetherEndWhyOwner;
+    }
+
+    await load();
+    return {
+      dispose() {
+        disposed = true;
+        root.replaceChildren();
+      },
+    };
+  },
+};
+
 const comboPanel = {
   async mount(ctx) {
     const t = tableFor(ctx.language);
@@ -3309,4 +3524,4 @@ const comboPanel = {
   },
 };
 
-export default { panels: { menu: menuPanel, combo: comboPanel, history: historyPanel, today: todayPanel } };
+export default { panels: { menu: menuPanel, together: togetherPanel, combo: comboPanel, history: historyPanel, today: todayPanel } };

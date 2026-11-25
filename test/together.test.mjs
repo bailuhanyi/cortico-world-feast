@@ -10,7 +10,7 @@ import {
   BACK_KEEP, BITES_KEEP, INVITE_MIN, MAX_INVITES, OWNER_ATE_KEEP, TTL_MIN,
   addBack, addBite, answerBack, biteCount, clearInvite, dropStaleInvite, finishTogether,
   inviteLeftMin, invitesToday, isTogether, makeInvite, newTogether, normalizeTogether,
-  pendingBack, setOwnerAte, startTogether, togetherView, togetherWhy,
+  pendingBack, setOwnerAte, startTogether, togetherView, togetherWhy, markTableEmpty, clearTableEmpty,
 } from '../src/together.js';
 
 const T0 = Date.parse('2026-11-05T18:00:00+08:00');
@@ -196,10 +196,23 @@ test('三种散桌：她的那份吃完 / 到点了 / 继续', () => {
   assert.equal(togetherWhy(t1, { ...base, ateSince: 0, tableEmpty: true }), '',
     '一道都没吃掉，桌上空着也不算吃完（那可能是还没端上来）');
   assert.equal(togetherWhy(t1, { ...base, ateSince: 3, tableEmpty: false }), '', '还有菜，继续吃');
-  assert.equal(togetherWhy(t1, { ...base, ateSince: 1, tableEmpty: true }), 'finished',
-    '她真吃掉过、桌上也空了：吃完了');
-  assert.equal(togetherWhy(t1, { ...base, ateSince: 1, tableEmpty: true, ttlMin: 9999 }), 'finished',
+  // 0.16：空桌先记下开始等的时刻，宽限之内不散；宽限为 0 才是旧行为。
+  assert.equal(togetherWhy(t1, { ...base, ateSince: 1, tableEmpty: true, emptyGraceMin: 0 }), '',
+    '还没 markTableEmpty，空着不算吃完');
+  markTableEmpty(t1, T0 + 10 * MIN);
+  assert.equal(togetherWhy(t1, { ...base, ateSince: 1, tableEmpty: true, emptyGraceMin: 15 }), '',
+    '空桌还在宽限里，留着等加菜');
+  assert.equal(togetherWhy(t1, { nowMs: T0 + 24 * MIN, ateSince: 1, tableEmpty: true, emptyGraceMin: 15 }), '',
+    '宽限没到就不该散');
+  assert.equal(togetherWhy(t1, { nowMs: T0 + 26 * MIN, ateSince: 1, tableEmpty: true, emptyGraceMin: 15 }), 'finished',
+    '宽限用完才算吃完了');
+  assert.equal(togetherWhy(t1, { nowMs: T0 + 26 * MIN, ateSince: 1, tableEmpty: true, emptyGraceMin: 15, ttlMin: 9999 }), 'finished',
     '吃完优先于到点，别把"吃完了"说成"到点了"');
+  // 加一道菜就把空桌状态撤掉，这一顿继续。
+  assert.equal(clearTableEmpty(t1), true);
+  assert.equal(togetherWhy(t1, { nowMs: T0 + 26 * MIN, ateSince: 1, tableEmpty: false, emptyGraceMin: 15 }), '');
+  assert.equal(markTableEmpty(t1, T0 + 30 * MIN), true);
+  assert.equal(markTableEmpty(t1, T0 + 31 * MIN), false, '重复记空桌不刷新起点');
 
   const t2 = newTogether();
   startTogether(t2, { nowMs: T0 });

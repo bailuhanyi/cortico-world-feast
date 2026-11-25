@@ -38,6 +38,8 @@ export function newTogether() {
     at: 0,
     starter: '',
     name: '',
+    /** 桌子空了、等她/等主人的加菜窗口从哪一刻开始；0 = 不是空桌状态。 */
+    emptyAt: 0,
     bites: [],
     ownerAte: [],
     back: [],
@@ -55,6 +57,7 @@ export function normalizeTogether(raw) {
   t.at = int(raw.at, 0, Number.MAX_SAFE_INTEGER, 0);
   t.starter = raw.starter === 'her' ? 'her' : raw.starter === 'owner' ? 'owner' : '';
   t.name = str(raw.name, 60);
+  t.emptyAt = int(raw.emptyAt, 0, Number.MAX_SAFE_INTEGER, 0);
 
   if (Array.isArray(raw.bites)) {
     t.bites = raw.bites
@@ -119,6 +122,7 @@ export function startTogether(together, { nowMs, starter = 'owner', name = '' })
   together.at = nowMs;
   together.starter = starter === 'her' ? 'her' : 'owner';
   together.name = str(name, 60);
+  together.emptyAt = 0;
   together.bites = [];
   together.ownerAte = [];
   together.back = [];
@@ -249,15 +253,38 @@ export function clearInvite(together) {
  * 这一顿该散了吗。空串 = 继续。
  *
  * 判据由调用方从状态算好传进来（见 TOGETHER-SPEC 第 2.2 节）：
- *   · `ateSince`  ：这一顿开始之后她**真吃掉**了几道（喂的一口不算）
- *   · `tableEmpty`：现在桌上没剩的了
+ *   · `ateSince`      ：这一顿开始之后她**真吃掉**了几道（喂的一口不算）
+ *   · `tableEmpty`    ：现在桌上没剩的了
+ *   · `emptyGraceMin` ：空桌之后还留多久等她/主人加菜（0 = 空了就收，旧行为）
+ *
+ * 空桌**不再立即散**：先由调用方 `markTableEmpty()` 记下开始等的时刻，
+ * 宽限内加一道就继续；宽限用完才算「finished」。TTL 仍是总上限。
  */
-export function togetherWhy(together, { nowMs, ttlMin = TTL_MIN, ateSince = 0, tableEmpty = false }) {
+export function togetherWhy(together, {
+  nowMs, ttlMin = TTL_MIN, ateSince = 0, tableEmpty = false, emptyGraceMin = 0,
+}) {
   if (!isTogether(together)) return '';
-  if (ateSince > 0 && tableEmpty) return 'finished';
+  if (ateSince > 0 && tableEmpty && together.emptyAt > 0) {
+    const grace = Math.max(0, Number(emptyGraceMin) || 0) * 60_000;
+    if (nowMs - together.emptyAt >= grace) return 'finished';
+  }
   const ttl = Math.max(1, Number(ttlMin) || TTL_MIN) * 60_000;
   if (nowMs - together.at >= ttl) return 'ttl';
   return '';
+}
+
+/** 桌子空了：记下开始等加菜的那一刻（幂等）；返回这次有没有改动。 */
+export function markTableEmpty(together, nowMs) {
+  if (!isTogether(together) || together.emptyAt > 0) return false;
+  together.emptyAt = nowMs;
+  return true;
+}
+
+/** 桌上又有菜了（或她还没吃完）：撤销空桌等待；返回这次有没有改动。 */
+export function clearTableEmpty(together) {
+  if (!together || !(together.emptyAt > 0)) return false;
+  together.emptyAt = 0;
+  return true;
 }
 
 /**
@@ -291,11 +318,14 @@ export function finishTogether(together, { nowMs, why = 'owner' }) {
  * 只给"要显示的几条"（喂的最近 3 口、主人吃的最近 2 条、回喂最近 2 条），
  * 面板不关心整本账；但计数给全，好写"喂过 3 口"。
  */
-export function togetherView(together, { nowMs, ttlMin = TTL_MIN, inviteWindowMin = INVITE_MIN } = {}) {
+export function togetherView(together, { nowMs, ttlMin = TTL_MIN, inviteWindowMin = INVITE_MIN, emptyGraceMin = 0 } = {}) {
   const active = isTogether(together);
   const ttl = Math.max(1, Number(ttlMin) || TTL_MIN);
+  const grace = Math.max(0, Number(emptyGraceMin) || 0);
   const elapsedMin = active ? Math.max(0, Math.floor((nowMs - together.at) / 60_000)) : 0;
   const leftMs = active ? together.at + ttl * 60_000 - nowMs : 0;
+  const empty = active && together.emptyAt > 0;
+  const emptyLeftMs = empty ? together.emptyAt + grace * 60_000 - nowMs : 0;
   const back = together.back.slice(-2).reverse();
   return {
     active,
@@ -305,6 +335,11 @@ export function togetherView(together, { nowMs, ttlMin = TTL_MIN, inviteWindowMi
     elapsedMin,
     ttlMin: ttl,
     leftMin: active ? (leftMs <= 0 ? 0 : Math.ceil(leftMs / 60_000)) : 0,
+    /** 空桌等她/等主人加菜：还在宽限里就是 true。 */
+    empty,
+    emptyGraceMin: grace,
+    emptyLeftMin: empty ? (emptyLeftMs <= 0 ? 0 : Math.ceil(emptyLeftMs / 60_000)) : 0,
+    canAdd: active,
     bites: together.bites.slice(-3).reverse(),
     biteCount: together.bites.length,
     ownerAte: together.ownerAte.slice(-2).reverse(),

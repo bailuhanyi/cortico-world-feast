@@ -915,6 +915,60 @@ test('菜单面板：她那边先收了这顿，走表一拍之后会话条跟�
   await world.stop();
 });
 
+test('一起吃饭页：没开席时能邀请，开席后能喂一口、散桌', async () => {
+  const { mount, invocations, world, panels } = await mountPanels();
+  try {
+    const root = await mount('together');
+    assert.ok(root.textContent.includes('现在没在一起吃'), root.textContent.slice(0, 120));
+    assert.ok(!root.findByText('散桌'), '还没开席，不该有散桌');
+
+    root.findByText('🍽 一起吃').fire('click');
+    await waitFor(() => root.findByText('散桌'), '开席后出现散桌');
+    assert.ok(invocations.some((i) => i.method === 'invite'), '没调 invite');
+
+    const bite = root.findByText('喂她一口');
+    assert.ok(bite, `页面该有喂一口按钮：${root.textContent.slice(0, 160)}`);
+    bite.fire('click');
+    await waitFor(() => invocations.some((i) => i.method === 'bite'), '没调 bite');
+
+    root.findByText('散桌').fire('click');
+    await waitFor(() => invocations.some((i) => i.method === 'end'), '没调 end');
+  } finally {
+    panels.lastHandle?.dispose?.();
+  }
+  await world.stop();
+});
+
+test('一起吃饭页：她那份吃完后不立刻收桌，页面给出加菜提示并能端进这桌', async () => {
+  const T0 = Date.parse('2026-11-05T12:00:00+08:00');
+  const clock = { now: T0 };
+  const restore = fakeClock(clock);
+  const { mount, invocations, world, panels } = await mountPanels({ clock, cfg: { togetherEmptyGraceMin: 15 } });
+  try {
+    await world.inviteTogether();
+    await world.feedDish(lib.dishes[0].id);
+    await world.tools().find((t) => t.name === 'feast_eat').handler({});
+    clock.now = T0 + 60_000;
+
+    const root = await mount('together');
+    await waitFor(() => root.findAll((n) => n.textContent.includes('还能再加一道')).length > 0,
+      `空桌后该提示还能加菜：${root.textContent.slice(0, 200)}`);
+    assert.ok(root.findByText('散桌'), '空桌宽限内这一顿还在');
+
+    // 加菜：沿用列表里第一道「端进这桌」。
+    const feed = root.findAll((n) => n.tagName === 'BUTTON' && n.textContent === '端进这桌')[0];
+    assert.ok(feed, '页面该有「端进这桌」按钮');
+    feed.fire('click');
+    await waitFor(() => invocations.some((i) => i.method === 'feed'), '没调 feed');
+    await waitFor(() => !root.findAll((n) => n.textContent.includes('还能再加一道')).length,
+      '加菜后不该还挂着空桌提示');
+  } finally {
+    panels.lastHandle?.dispose?.();
+    restore();
+  }
+  await world.stop();
+});
+
 test('菜单面板：菜品详情里能「喂她一口」和「我也吃这道」，不在席上都不显示', async () => {
   const { mount, invocations, world, panels } = await mountPanels();
   try {

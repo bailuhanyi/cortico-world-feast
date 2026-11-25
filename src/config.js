@@ -66,6 +66,11 @@ export const DEFAULTS = Object.freeze({
   togetherMaxInvites: 2,
   /** 一顿"一起吃饭"最多挂多少分钟，到点自动散桌。 */
   togetherTTLMin: 60,
+  /**
+   * 她那份吃完、桌上空了之后还留多久（分钟），留给她/主人再加一道；
+   * 0 = 空了就收（0.15 及以前的行为）。
+   */
+  togetherEmptyGraceMin: 15,
 
   // ---- 「她的一天」（0.7.0 融合自 dsh-daily-schedule）----
   /** 总开关。关掉后不生成、不注入、不推时段事件；鱼的每一天的饭点照旧。 */
@@ -187,6 +192,8 @@ const ZH = {
     togetherMaxInvitesDesc: '她自己主动开口邀请你一起吃的次数上限；0 = 她不再主动邀请（你仍然可以邀请她）。',
     togetherTTLMin: '一起吃饭最多挂多久',
     togetherTTLMinDesc: '一顿「一起吃饭」最多挂多久，到点自动散桌，免得面板上一直写着"正一起吃"。',
+    togetherEmptyGraceMin: '空桌后再留多久',
+    togetherEmptyGraceMinDesc: '她那份吃完、桌上空了之后还留多久，方便再加一道菜；0 = 空了就收（0.15 及以前的行为）。总时长仍受上面「最多挂多久」限制。',
     lifeEnabled: '她的一天',
     lifeEnabledDesc: '总开关。关掉后不再生成日程、不再往系统提示里放她的日子，也不推时段事件；鱼的每一天的饭点照旧。',
     lifeGenerateAt: '请她写明天的时间',
@@ -303,6 +310,8 @@ const EN = {
     togetherMaxInvitesDesc: 'How many times a day she may ask you to eat together; 0 = she never asks (you still can).',
     togetherTTLMin: 'A shared meal lasts',
     togetherTTLMinDesc: 'How long a shared meal may stay open before it closes itself, so the panel never says "eating together" forever.',
+    togetherEmptyGraceMin: 'Keep the empty table',
+    togetherEmptyGraceMinDesc: 'How long the table stays open after she finishes and it is empty, so you can add one more dish. 0 restores the old "close as soon as it is empty" behaviour. Still capped by the total duration above.',
     lifeEnabled: 'Her day',
     lifeEnabledDesc: 'Master switch. Off: no generation, no day in the system prefix, no moment events. Meal reminders are unaffected.',
     lifeGenerateAt: 'When to ask for tomorrow',
@@ -509,6 +518,15 @@ function configProperties(language = 'zh') {
           'x-suffix': ' 分钟',
           'x-hot': true,
         },
+        [`${K}.togetherEmptyGraceMin`]: {
+          type: 'integer',
+          title: t.togetherEmptyGraceMin,
+          description: t.togetherEmptyGraceMinDesc,
+          minimum: 0,
+          maximum: 240,
+          'x-suffix': ' 分钟',
+          'x-hot': true,
+        },
         [`${K}.lifeEnabled`]: {
           type: 'boolean',
           title: t.lifeEnabled,
@@ -704,7 +722,7 @@ export const CONFIG_GROUPS = Object.freeze([
   {
     key: 'together',
     pick: (k) => k === 'togetherInviteMin' || k === 'togetherMaxInvites'
-      || k === 'togetherTTLMin' || k === 'comboSize',
+      || k === 'togetherTTLMin' || k === 'togetherEmptyGraceMin' || k === 'comboSize',
   },
   {
     key: 'life',
@@ -775,6 +793,7 @@ export function panelText(language = 'zh') {
   if (language === 'en') {
     return {
       menu: { title: 'Menu', description: 'Browse dishes, read a full flavour profile, put one on her table, or share a meal with her.' },
+      together: { title: 'Eating together', description: 'The shared meal: invite her, feed her a bite, log what you are eating, add one more dish, and close the table when you are done.' },
       combo: { title: 'Set meals', description: 'Serve a whole table: a ready-made set, or pick a few dishes and save your own.' },
       history: { title: 'What she ate', description: 'What she has eaten, and the taste profile that has accumulated.' },
       today: { title: 'Today', description: 'Her life at a glance: plans, logged activities, what comes next, small intentions, and record recovery.' },
@@ -782,6 +801,7 @@ export function panelText(language = 'zh') {
   }
   return {
     menu: { title: '菜单', description: '翻菜品、看完整的味道档案，端起一道放到她面前，或者和她一起吃一顿。' },
+    together: { title: '一起吃饭', description: '这一顿：邀请她、喂她一口、记下你在吃什么、再来一道，吃完了再散桌。' },
     combo: { title: '套餐', description: '一桌一桌地端：现成的套餐，或者勾几道自己攒一桌存下来。' },
     history: { title: '吃过什么', description: '她吃过的东西，以及攒出来的口味画像。' },
     today: { title: '今天', description: '生活首页：此刻的安排、实际留下的事、接下来和还想继续的小事；记录异常也在这里恢复。' },

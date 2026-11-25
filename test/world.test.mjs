@@ -911,17 +911,36 @@ test('一起吃饭：到点自己散桌（主人没点、她也忘了），并�
   await world.stop();
 });
 
-test('一起吃饭：她的那份吃完就自动散桌（刚吃过的那道已经说了"这一桌吃完了"，不再另发一条）', async () => {
+test('一起吃饭：她那份吃完不再立刻散桌，空桌留宽限可以再加一道', async () => {
   let t = NOON;
-  const { world, events, tools, runTick } = await makeWorld({ now: () => t });
+  const { world, events, tools, runTick } = await makeWorld({ now: () => t, cfg: { togetherEmptyGraceMin: 15 } });
   await world.inviteTogether();
   await world.feedDish(lib.dishes[0].id);   // 桌上摆一道（复用 served）
   await tools.feast_eat({});                // 吃掉这唯一一道
 
   t = NOON + 60_000;
   await runTick();
-  const v = (await panel(world, 'together')).together;
-  assert.equal(v.active, false, '她那份吃完了，这顿就该散');
+  let v = (await panel(world, 'together')).together;
+  assert.equal(v.active, true, '刚吃完不该立刻散桌');
+  assert.equal(v.empty, true, '空桌应进入等她/等主人加菜的状态');
+  assert.ok(v.emptyLeftMin > 0, '宽限还剩几分钟');
+
+  // 宽限内再加一道：这一顿继续，空桌状态撤掉。
+  await world.feedDish(lib.dishes[1].id);
+  v = (await panel(world, 'together')).together;
+  assert.equal(v.active, true);
+  assert.equal(v.empty, false, '加菜后不该还挂着空桌等待');
+
+  // 再吃掉、等过宽限：这时才散，而且是 finished。
+  await tools.feast_eat({});
+  t = NOON + 2 * 60_000;
+  await runTick();                          // 这一拍才记下空桌起点
+  v = (await panel(world, 'together')).together;
+  assert.equal(v.active, true, '空桌起点刚记下，不该马上散');
+  t = NOON + 18 * 60_000;                   // 空桌之后过了 16 分钟
+  await runTick();
+  v = (await panel(world, 'together')).together;
+  assert.equal(v.active, false, '宽限过了该散桌');
   assert.equal(v.lastEnd.why, 'finished');
   assert.ok(!events.some((e) => e.type === 'feast.together' && e.meta.kind === 'end'),
     '吃完了不重复推一条（她刚在吃菜的回执里看到了）');
