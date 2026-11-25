@@ -723,8 +723,10 @@ export class FeastWorld {
     // 天气是独立的：哪怕「她的一天」整个关着，也该让鱼知道外面什么天气。
     const weather = this.#weatherLine();
     const mealOrigin = this.#mealOriginHint();
+    const slots = this.cfg?.mealReminder === false ? [] : effectiveMealSlots(this.cfg, this.#ownMealSlots());
+    const mealSlots = slots.length ? slots.join(' / ') : '已关闭';
     try {
-      if (!this.#lifeOn()) return { feast_life_block: '', feast_weather_block: weather, feast_meal_origin_block: mealOrigin };
+      if (!this.#lifeOn()) return { feast_life_block: '', feast_weather_block: weather, feast_meal_origin_block: mealOrigin, feast_meal_slots: mealSlots };
       const now = this.#now();
       const z = zonedNow(this.timezone, now);
       const today = this.#lifeToday?.date === z.date ? this.#lifeToday : null;
@@ -734,10 +736,11 @@ export class FeastWorld {
         feast_life_block: envBlock({ today, tomorrow, cfg: this.cfg, tz: this.timezone, nowMs: now, wardrobe }),
         feast_weather_block: weather,
         feast_meal_origin_block: mealOrigin,
+        feast_meal_slots: mealSlots,
       };
     } catch (err) {
       this.#host?.log?.warn?.('鱼的每一天：她的一天环境提示词算不出来', { err: msg(err) });
-      return { feast_life_block: '', feast_weather_block: weather, feast_meal_origin_block: mealOrigin };
+      return { feast_life_block: '', feast_weather_block: weather, feast_meal_origin_block: mealOrigin, feast_meal_slots: mealSlots };
     }
   }
 

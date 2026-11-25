@@ -416,6 +416,14 @@ test('她交回的东西不合格时给出清楚的错，而且不动盘上已�
   await world.stop();
 });
 
+test('envPromptVars：饭点占位符按有效配置渲染，提醒关闭时明确关闭', async () => {
+  const { world } = await makeWorld({ cfg: { mealSlots: '8:00,12:00,18:00' } });
+  assert.equal(world.envPromptVars().feast_meal_slots, '08:00 / 12:00 / 18:00');
+  world.cfg.mealReminder = false;
+  assert.equal(world.envPromptVars().feast_meal_slots, '已关闭');
+  await world.stop();
+});
+
 test('envPromptVars：同一天里低频（不同时刻完全一致），且永不抛错', async () => {
   const clock = { t: Date.parse(`${DAY}T19:30:00+08:00`) };
   const { world, tools } = await makeWorld({ now: () => clock.t });
@@ -449,7 +457,7 @@ test('envPromptVars：关掉就是一整段空字符串，而不是 null / 抛�
   // 日程和天气关掉仍要提供变量；独立的饭菜来源说明继续保留。
   assert.equal(typeof vars.feast_meal_origin_block, 'string');
   assert.ok(vars.feast_meal_origin_block.includes('自己选菜只表示自己选来吃'));
-  assert.deepEqual(vars, { feast_life_block: '', feast_weather_block: '', feast_meal_origin_block: vars.feast_meal_origin_block },
+  assert.deepEqual(vars, { feast_life_block: '', feast_weather_block: '', feast_meal_origin_block: vars.feast_meal_origin_block, feast_meal_slots: '11:30 / 18:00' },
     '关掉时该给空字符串（返回 null 会把整份 ENV_PROMPT 一起省略）');
   await world.stop();
 });
