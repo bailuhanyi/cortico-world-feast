@@ -31,7 +31,7 @@ import {
   EVENT_TOGETHER, ID, configGroups, panelText, text,
 } from './config.js';
 import {
-  DEFAULT_DAY_TYPES, addDays, applyChange, classifyItem, cleanDay, cleanMealSlots, clearDays, clearPlays, dateLabel,
+  addDays, applyChange, classifyItem, cleanDay, cleanMealSlots, clearDays, clearPlays, dateLabel, dayTypesFor,
   dayText, doingsFor, envBlock, findItem, freeEventText, isAsleepActivity, isDateKey, isWorkDayType,
   LIFE_KEEP_DAYS, lifeDir, listDays, MAX_OWN_MEAL_SLOTS, markFreeNudged, markFreeSkipped,
   momentLine, newPlay, nextFreeSlotText, normalizePlan, nowText, parseClock, parseDoings, parseSlots, pendingDay,
@@ -563,11 +563,16 @@ export class FeastWorld {
     return { text: '主人已关闭工作排程。请从日程中去掉上班、加班和工作通勤，再提交。', failed: true };
   }
 
+  #lifeDayTypes() {
+    return dayTypesFor(this.cfg?.lifeWorkStyle === 'wfh' ? 'wfh' : 'commute');
+  }
+
   #pickLifeDayType(date, noWork) {
+    const types = this.#lifeDayTypes();
     const forced = this.#lifeDayType();
-    const type = pickDayType(DEFAULT_DAY_TYPES, date, forced, this.#random, noWork ? false : null);
+    const type = pickDayType(types, date, forced, this.#random, noWork ? false : null);
     return noWork && isWorkDayType(type)
-      ? pickDayType(DEFAULT_DAY_TYPES, date, '', this.#random, false)
+      ? pickDayType(types, date, '', this.#random, false)
       : type;
   }
 
@@ -1923,6 +1928,7 @@ export class FeastWorld {
     const today = await readDay(this.dataDir, z.date);
     if (!today || today.source === 'pending' || !today.items.length) {
       let filled = templateDay(z.date, {
+        types: this.#lifeDayTypes(),
         dayTypeId: this.#pickLifeDayType(z.date, await this.#workBlocked(z.date, now)).id, now,
         by: 'catch-up', maxItems: this.#lifeMaxItems(),
       });
@@ -1946,7 +1952,7 @@ export class FeastWorld {
     const noWork = await this.#workBlocked(tomorrowDate, now);
     const type = this.#pickLifeDayType(tomorrowDate, noWork);
     try {
-      await writeDay(this.dataDir, pendingDay(tomorrowDate, type, now));
+      await writeDay(this.dataDir, pendingDay(tomorrowDate, type, now, { types: this.#lifeDayTypes() }));
       this.#lifeTomorrow = await readDay(this.dataDir, tomorrowDate);
       await this.#pushLifePlan(tomorrowDate, type, z.date, now, { noWork });
     } catch (err) {
@@ -2023,7 +2029,7 @@ export class FeastWorld {
     let placeholder = false;
     if (!written) {
       // 没东西可覆盖才落占位：占位是为了防重复叫她，不是用来抹掉她已经写好的。
-      await writeDay(this.dataDir, pendingDay(date, type, now));
+      await writeDay(this.dataDir, pendingDay(date, type, now, { types: this.#lifeDayTypes() }));
       placeholder = true;
       this.#lifeTomorrow = await readDay(this.dataDir, date);
     } else {
@@ -2168,14 +2174,14 @@ export class FeastWorld {
     try {
       const noWork = await this.#workBlocked(date, now);
       const requestedType = raw?.dayType?.id ?? raw?.dayType ?? raw?.dayTypeId;
-      const requestsWork = DEFAULT_DAY_TYPES.some((type) => isWorkDayType(type)
+      const requestsWork = this.#lifeDayTypes().some((type) => isWorkDayType(type)
         && (type.id === requestedType || type.name === requestedType));
       if (noWork && (raw?.work === true || requestsWork
         || (Array.isArray(raw?.items) && raw.items.some((item) => this.#isScheduledWork(item))))) {
         return this.#workBlockedResult();
       }
       day = normalizePlan(noWork ? { ...raw, work: false } : raw, date,
-        { maxItems: this.#lifeMaxItems(), rand: this.#random });
+        { maxItems: this.#lifeMaxItems(), rand: this.#random, types: this.#lifeDayTypes() });
     } catch (err) {
       return { text: `[记日程失败] ${msg(err)}`, failed: true };
     }
@@ -2195,14 +2201,14 @@ export class FeastWorld {
           failed: true,
         };
       }
-      day = cleanDay({ ...day, mealSlots: slots }, date, { maxItems: this.#lifeMaxItems() });
+      day = cleanDay({ ...day, mealSlots: slots }, date, { maxItems: this.#lifeMaxItems(), types: this.#lifeDayTypes() });
     }
     if (typeof args?.work === 'boolean') {
       day = cleanDay({
         ...day,
         work: args.work,
         items: args.work ? day.items : removeWorkEvents(day.items),
-      }, date, { maxItems: this.#lifeMaxItems(), rand: this.#random });
+      }, date, { maxItems: this.#lifeMaxItems(), rand: this.#random, types: this.#lifeDayTypes() });
     }
     day.by = 'coo';
     await writeDay(this.dataDir, day);
@@ -2281,7 +2287,7 @@ export class FeastWorld {
       source: day.source === 'pending' ? 'manual' : day.source,
       by: fromOwner ? 'owner' : 'coo',
       changes: [...(day.changes ?? []), { at: now, by: fromOwner ? 'owner' : 'coo', note }],
-    }, date, { maxItems: this.#lifeMaxItems() });
+    }, date, { maxItems: this.#lifeMaxItems(), types: this.#lifeDayTypes() });
     await writeDay(this.dataDir, changed);
     this.#cacheLifeDay(changed, now);
     // 改到「此刻」这一段时，她那一拍的依据变了：补一条时段事件，别让她继续说旧的。
@@ -2588,7 +2594,7 @@ export class FeastWorld {
       // 标记和日型对不上时 cleanDay 会换一个同类的日型；这里把那件事说出来，
       // 免得她下次看日程发现日型被换了还以为是自己写错了。
       if (isWorkDayType(day.dayType) !== wantWork) {
-        next.dayType = pickDayType(DEFAULT_DAY_TYPES, date, '', this.#random, wantWork);
+        next.dayType = pickDayType(this.#lifeDayTypes(), date, '', this.#random, wantWork);
       }
       if (!wantWork) next.items = removeWorkEvents(day.items);
       said.push(wantWork ? '今天按上班过' : '今天不上班，已把工作事件改为自由安排');
@@ -2613,7 +2619,7 @@ export class FeastWorld {
       changes: [...(day.changes ?? []), {
         at: now, by: 'coo', note: said.join('，'),
       }],
-    }, date, { maxItems: this.#lifeMaxItems(), rand: this.#random });
+    }, date, { maxItems: this.#lifeMaxItems(), rand: this.#random, types: this.#lifeDayTypes() });
     if (wantWork === false && workScheduleKey(written) !== workScheduleKey(day)) {
       written.workUndo = {
         work: day.work, dayType: day.dayType, items: day.items,
@@ -3261,7 +3267,7 @@ export class FeastWorld {
             await writeStoredJson(this.#workPolicyFile(), { enabled });
             return { ok: true, message: enabled
               ? '已恢复工作类日型的原有权重，之后按原规则安排。'
-              : '已关闭工作排程：之后上班日、加班日、摸鱼日的权重为 0，直到重新开启。已有日程保留。' };
+              : '已关闭工作排程：之后所有上班类日型（上班日、加班日、摸鱼日、居家轻办公日）的权重为 0，直到重新开启。已有日程保留。' };
           } catch (err) { return { ok: false, message: msg(err) }; }
         }
         case 'work': {
@@ -3286,7 +3292,7 @@ export class FeastWorld {
               ...day, work: day.workUndo.work, dayType: day.workUndo.dayType,
               items: day.workUndo.items, workUndo: null,
               changes: [...day.changes, { at: this.#now(), by: 'owner', note: '撤销关闭上班' }],
-            }, date);
+            }, date, { types: this.#lifeDayTypes() });
             await writeDay(this.dataDir, restored);
             this.#cacheLifeDay(restored, this.#now());
             return { ok: true, message: '已撤销关闭上班，饭点及其他记录保留。' };

@@ -459,7 +459,7 @@ const TABLE = {
     /* --- 长期工作排程 / 仅修改今天的安排 --- */
     workTitle: '上不上班（持续生效）', workOn: '开启长期工作排程', workOff: '关闭长期工作排程',
     workPolicyEnabled: '长期工作排程：开启', workPolicyDisabled: '长期工作排程：关闭',
-    workPolicyHint: '关闭后，上班、加班、摸鱼日型权重都会变为 0，直到重新开启。已有计划不会自动更改，可在下方另行调整。',
+    workPolicyHint: '关闭后，所有上班类日型（上班、加班、摸鱼、居家轻办公）的权重都会变为 0，直到重新开启。已有计划不会自动更改，可在下方另行调整。',
     workPolicyError: '工作排程规则读取或保存失败，暂时无法切换。', workPolicySaving: '正在保存…',
     workDailyTitle: '仅修改今天的安排', workTodayOn: '今天照原安排上班', workTodayOff: '今天不上班（仅今天）',
     workHint: '这里只改今天的日程，不影响长期工作排程。不上班会先显示预览，确认后移除日程里的工作事件，其他安排保留。',

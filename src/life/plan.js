@@ -38,7 +38,7 @@ export function planEventText({
       : `【鱼的每一天 · 她的一天】想想 ${dateLabel(date)}（${date}）怎么过：这是你自己的日子，不是待办。`,
     `这一天按「${type?.name || '普通的一天'}」来：${type?.guide || '照你平常的样子过一天。'}`,
   ];
-  if (noWork) lines.push('主人已持续关闭工作排程：上班日、加班日、摸鱼日的权重为 0。不要安排上班、加班或工作通勤；work 写 false。此规则持续到主人重新开启，不能用单日决定绕过。');
+  if (noWork) lines.push('主人已持续关闭工作排程：所有上班类日型（上班日、加班日、摸鱼日、居家轻办公日）的权重为 0。不要安排上班、加班或工作通勤；work 写 false。此规则持续到主人重新开启，不能用单日决定绕过。');
   if (rewrite) {
     lines.push('（之前那一版已经收了；不想改就用 feast_life_view 看一眼再照着交回一遍，改主意也完全可以。）');
   }

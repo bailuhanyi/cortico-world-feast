@@ -80,6 +80,8 @@ export const DEFAULTS = Object.freeze({
   lifeTomorrowAfter: '18:00',
   /** 时段切换时搭车推一条轻量事件（debounce，不打断）。 */
   lifeMomentEvents: false,
+  /** 工作日如何上班：默认通勤，与旧行为一致；wfh 只影响之后新挑的日型。 */
+  lifeWorkStyle: 'commute',
   /** 强制日型（id 或名字）；留空按星期加权随机。 */
   lifeDayType: '',
   /** 要不要附上「怎么把这些带进聊天」那段说话方式。 */
@@ -195,8 +197,10 @@ const ZH = {
     lifeTomorrowAfterDesc: '傍晚过了这个点，环境提示词里会附上明天的打算。一天只变一次，不会打穿前缀缓存。',
     lifeMomentEvents: '换事情时补一句',
     lifeMomentEventsDesc: '时段切换时搭车推一条很轻的事件（默认关闭以减少唤醒）；打开后 debounce、不打断、睡觉时不推。',
+    lifeWorkStyle: '工作日上班方式',
+    lifeWorkStyleDesc: 'commute（默认）= 传统通勤；wfh = 居家轻办公，只影响新挑选的工作日日型。已写好的居家轻办公日不会因切回 commute 改判；固定日型优先于上班方式。',
     lifeDayType: '固定日型',
-    lifeDayTypeDesc: '留空 = 按工作日/周末加权挑一种；填 id 或名字（workday / restday / outing / homebody / overtime / slacking）就固定用它。',
+    lifeDayTypeDesc: '留空 = 按工作日/周末加权挑一种；填 id 或名字（workday / restday / outing / homebody / overtime / slacking / wfh）就固定用它。固定日型优先于工作方式。',
     lifeVoiceOn: '带上说话方式',
     lifeVoiceOnDesc: '附上「怎么把这些带进聊天」：别把日子说成任务清单、别报时间段、别提「日程」。',
     lifeMaxItems: '一天最多几段',
@@ -307,8 +311,10 @@ const EN = {
     lifeTomorrowAfterDesc: 'After this hour the environment note adds tomorrow. Changes once a day, so the prefix cache stays intact.',
     lifeMomentEvents: 'Nudge on a switch',
     lifeMomentEventsDesc: 'A very light debounced event on activity changes; off by default to reduce wakeups. When on, it never fires while asleep.',
+    lifeWorkStyle: 'Work-from-home style',
+    lifeWorkStyleDesc: 'commute (default) keeps the traditional commute. wfh only affects newly picked workday types. Existing work-from-home days are not reclassified when switching back to commute; a fixed day type takes priority.',
     lifeDayType: 'Fixed day type',
-    lifeDayTypeDesc: 'Blank = weighted pick by weekday/weekend. Set an id or name to always use that type.',
+    lifeDayTypeDesc: 'Blank = weighted pick by weekday/weekend. Set an id or name to always use that type, including wfh. A fixed day type takes priority over work style.',
     lifeVoiceOn: 'Include the voice note',
     lifeVoiceOnDesc: 'Adds "how to bring this into chat": never a task list, never clock times, never the word schedule.',
     lifeMaxItems: 'Max items per day',
@@ -534,6 +540,13 @@ function configProperties(language = 'zh') {
           type: 'boolean',
           title: t.lifeMomentEvents,
           description: t.lifeMomentEventsDesc,
+          'x-hot': true,
+        },
+        [`${K}.lifeWorkStyle`]: {
+          type: 'string',
+          title: t.lifeWorkStyle,
+          description: t.lifeWorkStyleDesc,
+          enum: ['commute', 'wfh'],
           'x-hot': true,
         },
         [`${K}.lifeDayType`]: {

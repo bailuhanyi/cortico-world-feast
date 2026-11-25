@@ -14,7 +14,7 @@ import { readStoredJson, writeStoredJson } from '../storage.js';
 
 import { addDays, isDateKey, parseClock } from './time.js';
 import {
-  cleanMealSlots, DEFAULT_DAY_TYPES, isWorkDayType, normalizeDayTypes, normalizeItems, pickDayType, templateItems,
+  cleanMealSlots, DEFAULT_DAY_TYPES, dayTypesFor, isWorkDayType, normalizeDayTypes, normalizeItems, pickDayType, templateItems,
 } from './schedule.js';
 import { cleanPlay, isAsleepActivity } from './free.js';
 
@@ -36,12 +36,12 @@ const str = (v, max) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().s
  * pending 是「已经请她写、还没交回」的占位，items 必须是空的，
  * 否则 normalizeItems([]) 会补出「在家」一整天，看起来像她已经想好了。
  *
- * `work` 是「今天上不上班」：不写就是按日型推（上班日/加班日/摸鱼日 = 上班）。
+ * `work` 是「今天上不上班」：不写就是按日型推（上班日/加班日/摸鱼日/居家轻办公日 = 上班）。
  * 她交回的日型和这个标记对不上时**以标记为准**——主人翻了开关说今天不上班，
  * 日程里就不该还写着通勤。`mealSlots` 是她自己定的饭点，空数组 = 没定，用配置兜底。
  */
 export function cleanDay(raw, date, opts = {}) {
-  const types = normalizeDayTypes(opts.types ?? DEFAULT_DAY_TYPES);
+  const types = normalizeDayTypes(opts.types ?? dayTypesFor('commute'));
   const src = raw && typeof raw === 'object' ? raw : {};
   const wanted = str(src.dayType?.id ?? src.dayType, 40) || str(src.dayTypeId, 40);
   const rand = typeof opts.rand === 'function' ? opts.rand : Math.random;
@@ -94,8 +94,8 @@ export function cleanDay(raw, date, opts = {}) {
 }
 
 /** 请她写明天之前先落一个占位：重启也不会重复叫她写同一天。 */
-export function pendingDay(date, type, now = Date.now()) {
-  return cleanDay({ date, dayType: type, source: 'pending', by: 'timer', generatedAt: now }, date);
+export function pendingDay(date, type, now = Date.now(), opts = {}) {
+  return cleanDay({ date, dayType: type, source: 'pending', by: 'timer', generatedAt: now }, date, opts);
 }
 
 /** Coo 没写（或今天还没有）时的兜底，保证这一天总有内容。 */
