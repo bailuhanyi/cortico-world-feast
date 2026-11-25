@@ -14,7 +14,8 @@ import { readStoredJson, writeStoredJson } from '../storage.js';
 
 import { addDays, isDateKey, parseClock } from './time.js';
 import {
-  cleanMealSlots, DEFAULT_DAY_TYPES, dayTypesFor, isWorkDayType, normalizeDayTypes, normalizeItems, pickDayType, templateItems,
+  cleanMealSlots, DEFAULT_DAY_TYPES, dayFlavor, dayTypesFor, isWorkDayType, normalizeDayTypes, normalizeItems, pickDayType,
+  templateDetails, templateItems,
 } from './schedule.js';
 import { cleanPlay, isAsleepActivity } from './free.js';
 
@@ -101,13 +102,16 @@ export function pendingDay(date, type, now = Date.now(), opts = {}) {
 /** Coo 没写（或今天还没有）时的兜底，保证这一天总有内容。 */
 export function templateDay(date, opts = {}) {
   const type = pickDayType(opts.types ?? DEFAULT_DAY_TYPES, date, opts.dayTypeId ?? '', opts.rand, opts.work ?? null);
+  // 兜底日也带标题、心情和一点细节：没交日程的那天不该读起来像排班表。
+  // 只补 detail，activity / 起止 / 地点保持模板原样。
+  const flavor = dayFlavor(type, date);
   return cleanDay({
     date,
     dayType: type,
     work: opts.work,
-    title: '',
-    mood: '',
-    items: templateItems(type),
+    title: opts.title ?? flavor.title,
+    mood: opts.mood ?? flavor.mood,
+    items: templateDetails(templateItems(type), date),
     mealSlots: opts.mealSlots,
     source: 'template',
     by: opts.by ?? 'timer',

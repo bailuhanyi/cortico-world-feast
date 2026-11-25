@@ -264,6 +264,89 @@ function pickByWork(list, date, rand, work) {
 
 const WORKISH = new Set(WORK_DAY_TYPES);
 
+/**
+ * 兜底日的标题与心情：每型两组，按日期数字的奇偶确定性选。
+ * 只写「打算怎么过」，不写「已经做完了」——这是计划，不是回忆。
+ */
+export const DAY_FLAVOR = Object.freeze({
+  workday: [
+    { title: '照常的一天', mood: '平稳' },
+    { title: '把手头的事做完', mood: '有点忙但还好' },
+  ],
+  restday: [
+    { title: '慢一点的一天', mood: '放松' },
+    { title: '在家歇一歇', mood: '懒洋洋' },
+  ],
+  outing: [
+    { title: '出门走走', mood: '有点期待' },
+    { title: '出去逛一天', mood: '轻快' },
+  ],
+  homebody: [
+    { title: '哪儿也不去', mood: '懒散' },
+    { title: '窝在家里', mood: '安稳' },
+  ],
+  overtime: [
+    { title: '活多的一天', mood: '有点紧' },
+    { title: '大概要忙到很晚', mood: '撑着' },
+  ],
+  slacking: [
+    { title: '名义上在上班', mood: '心不在焉' },
+    { title: '偷偷松一口气', mood: '偷着乐' },
+  ],
+  wfh: [
+    { title: '在家把事做完', mood: '安静' },
+    { title: '不出门的一天', mood: '踏实' },
+  ],
+});
+
+/** 同一个日期永远选到同一组，重启、刷新都不会换标题。 */
+export function dayFlavor(type, date) {
+  const list = DAY_FLAVOR[String(typeof type === 'string' ? type : type?.id ?? '')];
+  if (!Array.isArray(list) || !list.length) return { title: '', mood: '' };
+  const n = Number(String(date ?? '').replace(/\D/g, '')) || 0;
+  return list[n % list.length];
+}
+
+/**
+ * 兜底日程的细节：只补 `detail`，**不动 activity / 起止 / 地点**。
+ * 按活动名取小池子，同一天固定取到同一条；睡觉那段保持空（睡着的细节没意义）。
+ */
+const TEMPLATE_DETAILS = Object.freeze({
+  '起床洗漱、吃早饭': ['先开窗透会儿气', '慢慢来，不赶时间'],
+  '起床、吃早午饭': ['睡到自然醒', '从冰箱里翻出点吃的'],
+  '起床收拾、出门': ['挑了身舒服的衣服', '出门前又折回来拿了趟东西'],
+  '通勤': ['路上没怎么说话', '靠着窗站了一路'],
+  '上班': ['上午先把邮件清了一遍', '中间被打断了几次'],
+  '上班（偷偷摸鱼）': ['刷了会儿手机', '去茶水间转了一圈'],
+  '上班（继续摸鱼）': ['假装在看资料', '在工位上发了会儿呆'],
+  '吃午饭': ['吃得简单', '边吃边刷了会儿手机'],
+  '吃晚饭': ['吃得比平时慢', '吃完坐了一会儿'],
+  '下班回家': ['路上天已经黑了', '顺路买了点水果'],
+  '自己的时间': ['翻了会儿书', '听了会儿歌', '发了会儿呆'],
+  '在家玩': ['开了会儿游戏', '把没看完的剧接着看'],
+  '午睡': ['睡得不长', '醒来有点懵'],
+  '出门散步': ['绕小区走了两圈', '路上没什么人'],
+  '在家看剧': ['一集接一集', '看到一半去倒了杯水'],
+  '在家休息': ['躺了一会儿', '把桌子收拾了一下'],
+  '逛街': ['进了两家店什么也没买', '在橱窗前站了会儿'],
+  '到处逛逛': ['在长椅上坐了会儿', '跟着人流慢慢走'],
+  '回家': ['到家先换了鞋', '把外套挂好'],
+  '在家处理工作': ['先列了一张清单', '把最费脑子的放在上午'],
+  '在家继续工作': ['中间接了杯水走了两圈', '把上午剩下的收尾'],
+  '收拾一下、活动身体': ['站起来伸了个懒腰', '把杯子洗了'],
+});
+
+/** 给模板日程补 detail：已有 detail 的不覆盖，没池子的活动原样留着。 */
+export function templateDetails(items, date) {
+  const n = Number(String(date ?? '').replace(/\D/g, '')) || 0;
+  return (Array.isArray(items) ? items : []).map((item, i) => {
+    if (item?.detail) return item;
+    const pool = TEMPLATE_DETAILS[item?.activity];
+    if (!Array.isArray(pool) || !pool.length) return item;
+    return { ...item, detail: pool[(n + i) % pool.length] };
+  });
+}
+
 /** Coo 没写时的兜底：按日型给一份朴素但完整的一天。 */
 export function templateItems(type) {
   const it = (start, end, activity, location, detail = '') => ({ start, end, activity, location, detail });

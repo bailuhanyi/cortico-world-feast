@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 import { test, report } from './harness.mjs';
 import {
-  cleanDay, cleanMealSlots, DEFAULT_DAY_TYPES, WFH_DAY_TYPE, dayTypesFor, DEFAULT_VOICE, TOOL_LINE, addDays, applyChange, clock, dateLabel, isWorkEvent, removeWorkEvents,
+  cleanDay, cleanMealSlots, DEFAULT_DAY_TYPES, WFH_DAY_TYPE, dayFlavor, dayTypesFor, templateDetails, DEFAULT_VOICE, TOOL_LINE, addDays, applyChange, clock, dateLabel, isWorkEvent, removeWorkEvents,
   dayText, envBlock, findItem, isDateKey, isWorkDayType, lifeDir, listDays, momentLine, normalizeDayTypes, categoryOf,
   normalizeItems, normalizePlan, nowText, parseClock, pendingDay, pickDayType, planEventText, readDay,
   recentSummary, segmentKey, templateDay, templateItems, voiceText, weekdayOf, writeDay, zonedNow,
@@ -270,6 +270,44 @@ test('cleanMealSlots：排序、去重、认中文逗号，最多 4 档，坏值
   assert.deepEqual(cleanMealSlots(['乱写']), [], '整份都坏时给空数组，由调用方退回兜底');
 });
 
+test('兜底日：标题与心情按日期稳定，只写打算不写回忆', () => {
+  const a = templateDay('2026-11-10', { now: EVENING, dayTypeId: 'workday', rand: () => 0 });
+  const b = templateDay('2026-11-10', { now: EVENING, dayTypeId: 'workday', rand: () => 0 });
+  const c = templateDay('2026-11-11', { now: EVENING, dayTypeId: 'workday', rand: () => 0 });
+  assert.ok(a.title && a.mood, '兜底日没有标题或心情');
+  assert.equal(a.title, b.title, '同一天两次兜底换了标题');
+  assert.equal(a.mood, b.mood, '同一天两次兜底换了心情');
+  assert.notEqual(a.title, c.title, '两组兜底文案没有按日期轮换');
+  for (const type of [...DEFAULT_DAY_TYPES, WFH_DAY_TYPE]) {
+    const flavor = dayFlavor(type, '2026-11-10');
+    assert.ok(flavor.title && flavor.mood, `${type.id} 缺兜底标题或心情`);
+  }
+});
+
+test('兜底日：detail 只增不改，activity 与起止原样保留', () => {
+  for (const type of [...DEFAULT_DAY_TYPES, WFH_DAY_TYPE]) {
+    const bare = templateItems(type);
+    const detailed = templateDetails(bare, '2026-11-10');
+    assert.equal(detailed.length, bare.length);
+    for (let i = 0; i < bare.length; i += 1) {
+      const before = bare[i];
+      const after = detailed[i];
+      assert.equal(after.start, before.start, `${type.id} 起止被改了`);
+      assert.equal(after.end, before.end, `${type.id} 起止被改了`);
+      assert.equal(after.activity, before.activity, `${type.id} 的 activity 被改了`);
+      assert.equal(after.location, before.location, `${type.id} 的地点被改了`);
+      if (before.activity === '睡觉') assert.equal(after.detail, '', '睡觉那段不该补细节');
+    }
+    assert.ok(detailed.some((item) => item.detail), `${type.id} 一条细节都没补`);
+  }
+  // 同一天稳定：两次结果一致。
+  assert.deepEqual(templateDetails(templateItems(WFH_DAY_TYPE), '2026-11-10'),
+    templateDetails(templateItems(WFH_DAY_TYPE), '2026-11-10'));
+  // 已有 detail 不被覆盖。
+  const kept = templateDetails([{ start: '09:00', end: '10:00', activity: '上班', detail: '我自己写的' }], '2026-11-10');
+  assert.equal(kept[0].detail, '我自己写的');
+});
+
 test('isWorkDayType：上班日/加班日/摸鱼日算上班，其余不算', () => {
   assert.equal(isWorkDayType('workday'), true);
   assert.equal(isWorkDayType('overtime'), true);
@@ -304,10 +342,16 @@ test('lifeWorkStyle：commute 默认六个日型，wfh 改为工作类居家，�
   const afterSwitch = cleanDay({ ...reread }, '2026-11-05', { types: dayTypesFor('commute') });
   assert.equal(afterSwitch.dayType.id, 'wfh', '切回 commute 后改判了已写好的居家日');
   assert.equal(afterSwitch.work, true);
-  const template = templateDay('2026-11-05', { types: dayTypesFor('wfh'), now: EVENING });
+  // 新挑日型时 wfh 才进池子：固定成 wfh 后模板确实按居家轻办公排。
+  const template = templateDay('2026-11-05', { types: dayTypesFor('wfh'), dayTypeId: 'wfh', now: EVENING });
   assert.equal(template.dayType.id, 'wfh');
   assert.ok(template.items.some((item) => item.activity.includes('工作')));
   assert.ok(!template.items.some((item) => item.activity === '通勤'), '居家轻办公日不该有通勤');
+  // 工作日新挑时池子里不会再有通勤类日型（只剩宅家日或居家轻办公日）。
+  for (const r of [0, 0.5, 0.99]) {
+    const picked = pickDayType(dayTypesFor('wfh'), '2026-11-05', '', () => r);
+    assert.ok(!['workday', 'overtime', 'slacking'].includes(picked.id), `wfh 下仍抽到了 ${picked.id}`);
+  }
 });
 
 test('pickDayType：说了不上班就只在不上班的日型里挑，说了上班同理', () => {
