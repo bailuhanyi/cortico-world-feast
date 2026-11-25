@@ -82,6 +82,8 @@ export const DEFAULTS = Object.freeze({
   lifeMomentEvents: false,
   /** 工作日如何上班：默认通勤，与旧行为一致；wfh 只影响之后新挑的日型。 */
   lifeWorkStyle: 'commute',
+  /** 叫她时是否顺手提醒「可以按此刻穿着/场景生一张图」（默认关）。 */
+  lifePhotoHint: false,
   /** 强制日型（id 或名字）；留空按星期加权随机。 */
   lifeDayType: '',
   /** 要不要附上「怎么把这些带进聊天」那段说话方式。 */
@@ -197,6 +199,8 @@ const ZH = {
     lifeTomorrowAfterDesc: '傍晚过了这个点，环境提示词里会附上明天的打算。一天只变一次，不会打穿前缀缓存。',
     lifeMomentEvents: '换事情时补一句',
     lifeMomentEventsDesc: '时段切换时搭车推一条很轻的事件（默认关闭以减少唤醒）；打开后 debounce、不打断、睡觉时不推。',
+    lifePhotoHint: '顺便提醒可以配图',
+    lifePhotoHintDesc: '开启后，自由时间叫醒和饭点提醒末尾多一行 📸：按此刻的穿着、场景、道具提醒她可以生一张图。默认关闭，关着时正文与以前一字不差。',
     lifeWorkStyle: '工作日上班方式',
     lifeWorkStyleDesc: 'commute（默认）= 传统通勤；wfh = 居家轻办公，只影响新挑选的工作日日型。已写好的居家轻办公日不会因切回 commute 改判；固定日型优先于上班方式。',
     lifeDayType: '固定日型',
@@ -311,6 +315,8 @@ const EN = {
     lifeTomorrowAfterDesc: 'After this hour the environment note adds tomorrow. Changes once a day, so the prefix cache stays intact.',
     lifeMomentEvents: 'Nudge on a switch',
     lifeMomentEventsDesc: 'A very light debounced event on activity changes; off by default to reduce wakeups. When on, it never fires while asleep.',
+    lifePhotoHint: 'Add a photo nudge',
+    lifePhotoHintDesc: 'When on, free-time wake-ups and meal prompts end with one 📸 line suggesting she could generate a picture from her current outfit, scene and props. Off by default; while off the text is byte-for-byte unchanged.',
     lifeWorkStyle: 'Work-from-home style',
     lifeWorkStyleDesc: 'commute (default) keeps the traditional commute. wfh only affects newly picked workday types. Existing work-from-home days are not reclassified when switching back to commute; a fixed day type takes priority.',
     lifeDayType: 'Fixed day type',
@@ -540,6 +546,12 @@ function configProperties(language = 'zh') {
           type: 'boolean',
           title: t.lifeMomentEvents,
           description: t.lifeMomentEventsDesc,
+          'x-hot': true,
+        },
+        [`${K}.lifePhotoHint`]: {
+          type: 'boolean',
+          title: t.lifePhotoHint,
+          description: t.lifePhotoHintDesc,
           'x-hot': true,
         },
         [`${K}.lifeWorkStyle`]: {

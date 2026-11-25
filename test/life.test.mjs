@@ -308,6 +308,24 @@ test('兜底日：detail 只增不改，activity 与起止原样保留', () => {
   assert.equal(kept[0].detail, '我自己写的');
 });
 
+test('配图提醒：默认关，开后才多一行 📸，并按此刻的穿着给出参数', () => {
+  const play = newPlay('2026-11-10');
+  const base = {
+    slot: '21:00', kind: 'free', play, where: '自己的时间（家）', menu: '- 出去转转', nowHm: '21:00',
+  };
+  const off = freeEventText(base);
+  assert.ok(!off.includes('📸'), '默认关着却出现了配图提醒');
+  const on = freeEventText({
+    ...base, cfg: { lifePhotoHint: true },
+    item: { outfit: '米白针织开衫', scene: '午后窗台', props: ['书'] },
+  });
+  assert.ok(on.includes('📸'));
+  assert.ok(on.includes('outfit=米白针织开衫') && on.includes('scene=午后窗台') && on.includes('props=书'), on);
+  // 日程里没写穿着时退回通用说法，不编设定。
+  const bare = freeEventText({ ...base, cfg: { lifePhotoHint: true } });
+  assert.ok(bare.includes('📸') && bare.includes('随手拍一张'), bare);
+});
+
 test('isWorkDayType：上班日/加班日/摸鱼日算上班，其余不算', () => {
   assert.equal(isWorkDayType('workday'), true);
   assert.equal(isWorkDayType('overtime'), true);

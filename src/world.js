@@ -32,7 +32,7 @@ import {
 } from './config.js';
 import {
   addDays, applyChange, classifyItem, cleanDay, cleanMealSlots, clearDays, clearPlays, dateLabel, dayTypesFor,
-  dayText, doingsFor, envBlock, findItem, freeEventText, isAsleepActivity, isDateKey, isWorkDayType,
+  dayText, doingsFor, envBlock, findItem, freeEventText, photoHintLine, isAsleepActivity, isDateKey, isWorkDayType,
   LIFE_KEEP_DAYS, lifeDir, listDays, MAX_OWN_MEAL_SLOTS, markFreeNudged, markFreeSkipped,
   momentLine, newPlay, nextFreeSlotText, normalizePlan, nowText, parseClock, parseDoings, parseSlots, pendingDay,
   pickDayType, planEventText, planFreeTick, playDoneText, readDay, readFunEnabled, readMapEnabled, readPlay,
@@ -1140,6 +1140,8 @@ export class FeastWorld {
     // 融合点：饭点本来就在她的一天里，顺带说清她这会儿原本在做什么。
     const life = this.#lifeNowBrief(now);
     if (life) lines.push(life);
+    // 配图提醒：默认关；开着时按此刻日程里的穿着/场景给一句，没有就退回通用说法。
+    if (this.cfg?.lifePhotoHint === true) lines.push(photoHintLine(this.#lifeNow(now).item));
     lines.push('这顿吃一道、选套餐还是自己搭配几道，由你按胃口决定。先给几道候选：');
     lines.push(this.#mealOriginHint());
 
@@ -2414,7 +2416,7 @@ export class FeastWorld {
     }
 
     try {
-      await this.#pushFree(plan, play, now, { kind, where });
+      await this.#pushFree(plan, play, now, { kind, where, item });
     } catch (err) {
       // 发不出去就不记账，下一拍再试。
       this.#host?.log?.warn?.('鱼的每一天：叫醒她过自己的时间失败', { err: msg(err) });
@@ -2434,7 +2436,7 @@ export class FeastWorld {
    * `kind` 决定说什么、给不给例子：空着（或还没写日程）才贴菜单
    * （`lifeFreeMenu` + fun/map 两行）；被占着时只报备，不贴「出去转转」这种例子。
    */
-  async #pushFree(plan, play, now, { kind = 'free', where = '' } = {}) {
+  async #pushFree(plan, play, now, { kind = 'free', where = '', item = null } = {}) {
     const host = this.#host;
     if (!host?.pushEvent) throw new Error('宿主没有 pushEvent');
     const z = zonedNow(this.timezone, now);
@@ -2461,6 +2463,7 @@ export class FeastWorld {
         where,
         menu,
         storyOn,
+        item,
         nowHm: z.hm,
         tz: this.timezone,
         // 天气：出门那句提醒跟着真实天气走，取不到就整段不出现。忙着的时候不提出门。

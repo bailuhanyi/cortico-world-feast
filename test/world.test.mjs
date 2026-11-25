@@ -178,6 +178,22 @@ test('饭点：到点推一条 internal 事件，催一次之后放掉', async (
   await w2.stop();
 });
 
+test('配图提醒：默认关着饭点正文没有 📸，开了才多一行', async () => {
+  const off = await makeWorld({ now: () => MEAL_TIME });
+  await off.runTick();
+  const offMeal = off.events.find((e) => e.type === 'feast.meal');
+  assert.ok(offMeal, '没推到饭点事件');
+  assert.ok(!offMeal.text.includes('📸'), '默认关着却出现了配图提醒');
+  await off.world.stop();
+
+  const on = await makeWorld({ now: () => MEAL_TIME, cfg: { lifePhotoHint: true } });
+  await on.runTick();
+  const onMeal = on.events.find((e) => e.type === 'feast.meal');
+  assert.ok(onMeal, '开了配图提醒反而没推饭点');
+  assert.ok(onMeal.text.includes('📸'), onMeal.text);
+  await on.world.stop();
+});
+
 test('提醒开关关掉：一拍都不叫', async () => {
   const { world, events, runTick } = await makeWorld({ now: () => MEAL_TIME, cfg: { mealReminder: false } });
   await runTick();

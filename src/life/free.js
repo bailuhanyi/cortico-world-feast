@@ -179,6 +179,23 @@ export function isFreeActivity(item) {
 }
 
 /**
+ * 配图提醒那一行（`lifePhotoHint` 打开时才用）。
+ * 有穿着/场景/道具就照实说，什么都没有就退回一句通用的；不编不存在的设定。
+ */
+export function photoHintLine(item) {
+  const outfit = typeof item?.outfit === 'string' ? item.outfit.trim() : '';
+  const scene = typeof item?.scene === 'string' ? item.scene.trim() : '';
+  const props = Array.isArray(item?.props) ? item.props.filter((p) => typeof p === 'string' && p.trim()) : [];
+  const bits = [outfit && `outfit=${outfit}`, scene && `scene=${scene}`, props.length && `props=${props.join('/')}`]
+    .filter(Boolean);
+  if (!bits.length) return '📸 想发图的话，随手拍一张手边正在做的事就行。';
+  const subject = outfit || scene;
+  return subject
+    ? `📸 想发图的话，可以按此刻「${subject}」来生图（${bits.join('、')}）。`
+    : `📸 想发图的话，可以按这一刻的样子来生图（${bits.join('、')}）。`;
+}
+
+/**
  * 叫醒/报备事件的正文。
  *
  * - `kind = 'free'`  ：空着，说「现在是你自己的时间」+ 例子 + fun/map 两行（默认那段）
@@ -191,7 +208,7 @@ export function isFreeActivity(item) {
  */
 export function freeEventText({
   slot, kind = 'free', play, cfg = {}, where = '', menu = '', nowHm = '', tz = 'Asia/Shanghai',
-  weatherShort = '', weatherHint = '', storyOn = false,
+  weatherShort = '', weatherHint = '', storyOn = false, item = null,
 } = {}) {
   const tag = slot === '补' ? '' : ` · ${slot}`;
   const done = `今天已经玩过：${freeDoneText(play, tz)}。`;
@@ -245,6 +262,8 @@ export function freeEventText({
     lines.push(menu);
     if (weatherHint) lines.push(weatherHint);
   }
+  // 配图提醒：默认关，关着时这段一个字都不会出现。
+  if (cfg?.lifePhotoHint === true) lines.push(photoHintLine(item));
   const tail = [];
   tail.push(storyOn ? STORY_RECORD_TAIL : '想记就用 feast_life_play 记一笔；不记也没关系。');
   if (askReport) tail.push('聊到时告诉主人一句即可。');
