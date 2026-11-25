@@ -112,6 +112,18 @@ const CSS = `
 .feast-together-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:var(--fe-dim);font-size:12px}
 .feast-together-bar{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
 .feast-together-bar .feast-search{flex:1 1 130px;min-width:min(100%,130px)}
+.feast-together-tabs{display:flex;gap:6px;margin:14px 0 10px}
+.feast-together-tabs button[aria-pressed="true"]{border-color:var(--fe-accent);background:color-mix(in srgb,var(--fe-accent) 12%,var(--fe-card));color:var(--fe-ink)}
+.feast-together-picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,232px),1fr));gap:10px}
+.feast-together-dish{display:flex;flex-direction:column;gap:5px;min-width:0}
+.feast-together-dish .feast-card-n{font-family:var(--fe-serif);font-weight:600;font-size:15px;color:var(--fe-title)}
+.feast-together-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.feast-together-actions button{flex:1 1 100px}
+.feast-together-menu{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:8px}
+.feast-together-menu-item{display:flex;gap:7px 10px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--fe-line);padding:8px 2px}
+.feast-together-menu-item b{font-weight:600}
+.feast-together-menu-item .feast-card-m{flex:1 1 100px}
+.feast-together-empty{border:1px dashed var(--fe-line);border-radius:var(--radius-md,10px);padding:18px;text-align:center;color:var(--fe-dim)}
 /* --- 今天（她的一天）面板 --- */
 .feast-tl{display:flex;flex-direction:column;gap:0}
 .feast-tl-row{position:relative;display:flex;gap:6px 12px;align-items:baseline;flex-wrap:wrap;padding:11px 10px 11px 28px;min-width:0;border:0;border-radius:var(--radius-sm,6px)}
@@ -403,11 +415,23 @@ const TABLE = {
     togetherPageIdle: '现在没在一起吃',
     togetherPageEmpty: (m) => `她那份吃完了 · 还能再加一道（约 ${m} 分钟）`,
     togetherAddTitle: '再来一道',
-    togetherSearchPh: '搜菜名 / 菜系 / 标签',
+    togetherSearchPh: '搜菜名 / 食材 / 口味',
     togetherFeedThis: '端进这桌',
     togetherNoResult: '没搜到菜',
     togetherOnTable: (n) => `桌上还有 ${n} 道`,
     togetherHint: '她吃完不会立刻收桌：宽限之内可以再加菜、喂一口，或者你自己散桌。',
+    togetherRecommendTab: '推荐',
+    togetherRecommendTitle: '先挑几道',
+    togetherAllTab: (n) => `全部菜单 · ${n}`,
+    togetherRecommendHint: '随口挑了几道；不合口味就换一批。',
+    togetherReroll: '换一批',
+    togetherUntried: '还没吃过，尝个新味道',
+    togetherEaten: (n) => `吃过 ${n} 回`,
+    togetherRecommendEmpty: '这批没挑出来，去全部菜单慢慢选。',
+    togetherAllCount: (n) => `当前筛出 ${n} 道`,
+    togetherMore: (n) => `再看 ${n} 道`,
+    togetherShown: (shown, total) => `已显示 ${shown} / ${total} 道`,
+    togetherBackRecommend: '回到推荐',
     togetherGoPage: '完整操作在「一起吃饭」页',
     /* --- 今天（她的一天）面板 --- */
     dayNow: '此刻',
@@ -658,11 +682,23 @@ const TABLE = {
     togetherPageIdle: 'Not eating together right now',
     togetherPageEmpty: (m) => `She finished · you can still add one more (about ${m} min)`,
     togetherAddTitle: 'Add one more dish',
-    togetherSearchPh: 'Search dish, cuisine or tag',
+    togetherSearchPh: 'Search dish, ingredient or taste',
     togetherFeedThis: 'Put it on this table',
     togetherNoResult: 'No dish found',
     togetherOnTable: (n) => `${n} left on the table`,
     togetherHint: 'The table no longer closes the moment she finishes: add a dish or feed her within the grace period, or clear it yourself.',
+    togetherRecommendTab: 'Recommended',
+    togetherRecommendTitle: 'A few picks for you',
+    togetherAllTab: (n) => `All dishes · ${n}`,
+    togetherRecommendHint: 'A few random picks. Not your taste? Roll again.',
+    togetherReroll: 'Roll again',
+    togetherUntried: 'Not tried yet',
+    togetherEaten: (n) => `Eaten ${n} times`,
+    togetherRecommendEmpty: 'No picks this time. Browse all dishes instead.',
+    togetherAllCount: (n) => `${n} dishes match`,
+    togetherMore: (n) => `Show ${n} more`,
+    togetherShown: (shown, total) => `Showing ${shown} / ${total}`,
+    togetherBackRecommend: 'Back to picks',
     togetherGoPage: 'Full controls are on the Eating together page',
     /* --- 今天（她的一天）面板 --- */
     dayNow: 'Right now',
@@ -2731,20 +2767,23 @@ const togetherPanel = {
     const style = el('style');
     style.textContent = CSS;
     root.appendChild(style);
-    // 和别的面板一样先读一次 viewState（作用域/日期），失败就退回会话内。
     const memory = await viewMemory(ctx, 'together');
     if (!alive()) return { dispose() {} };
     const status = el('div', 'feast-line');
     status.setAttribute('role', 'status');
     const wrap = el('div', 'feast-together-page');
-    root.appendChild(status);
-    root.appendChild(wrap);
+    root.append(status, wrap);
     let data = null;
-    let filter = { keyword: '' };
+    let activeTab = 'recommend';
+    let filter = { ...(memory.drafts.togetherFilter ?? {}) };
+    let allItems = [];
+    let recommendations = null;
+    let allLoaded = false;
     let request = 0;
     let msg = '';
     let msgBad = false;
     const drafts = memory.drafts;
+    const PAGE = 24;
 
     function showStatus(message = '', bad = false) {
       if (!alive()) return;
@@ -2754,18 +2793,32 @@ const togetherPanel = {
     }
     function say(message, bad = false) { msg = message || ''; msgBad = bad === true; showStatus(msg, msgBad); }
 
-    async function load(keepMessage = false) {
+    async function load(keepMessage = false, opts = {}) {
       if (!alive()) return;
+      if (activeTab === 'recommend' && recommendations && !opts.force) { render(); return; }
+      if (activeTab === 'all' && allLoaded && !opts.force && !opts.append) { render(); return; }
+      const tab = activeTab;
       const current = ++request;
+      if (opts.reset) { allItems = []; allLoaded = false; }
       if (!data) wrap.replaceChildren(el('div', 'feast-empty', t.loading));
+      const args = tab === 'recommend'
+        ? [{ count: 6, exclude: opts.exclude ?? [] }]
+        : [{ ...filter, limit: PAGE, offset: opts.append ? allItems.length : 0 }];
       try {
-        const next = await ctx.invoke('list', [filter]);
-        if (!alive() || current !== request) return;
+        const next = await ctx.invoke(tab === 'recommend' ? 'suggest' : 'list', args);
+        if (!alive() || current !== request || tab !== activeTab) return;
+        if (next?.ok === false) throw new Error(next.message || t.uiRefreshFailed);
         data = next;
+        if (tab === 'recommend') recommendations = Array.isArray(next.items) ? next.items : [];
+        else {
+          const page = Array.isArray(next.items) ? next.items : [];
+          allItems = opts.append ? [...allItems, ...page] : page;
+          allLoaded = true;
+        }
         if (!keepMessage) showStatus('');
         render();
       } catch {
-        if (!alive() || current !== request) return;
+        if (!alive() || current !== request || tab !== activeTab) return;
         if (!data) wrap.replaceChildren();
         say(t.uiRefreshFailed, true);
       }
@@ -2776,24 +2829,19 @@ const togetherPanel = {
         const r = await ctx.invoke(method, args);
         if (!alive()) return;
         say(r && r.ok === false ? r.message || t.uiRefreshFailed : r?.message ?? '', Boolean(r && r.ok === false));
-        await load(true);
+        const exclude = recommendations?.map((item) => item.id) ?? [];
+        if (activeTab === 'recommend') recommendations = null;
+        else { allLoaded = false; recommendations = null; }
+        await load(true, { force: true, exclude, reset: activeTab === 'all' });
       } catch {
         if (alive()) say(t.uiRefreshFailed, true);
       }
-    }
-
-    function section(title) {
-      const box = el('div', 'feast-block');
-      if (title) box.appendChild(el('div', 'feast-block-t', title));
-      return box;
     }
 
     function render() {
       if (!alive() || !data) return;
       const tg = data.together ?? { active: false, invite: null, lastEnd: null };
       wrap.replaceChildren();
-
-      // 状态条
       const strip = el('div', 'feast-together');
       const head = el('div', 'feast-together-h');
       if (tg.active) {
@@ -2801,9 +2849,7 @@ const togetherPanel = {
         const end = el('button', null, t.togetherEnd);
         end.onclick = () => void act('end');
         head.appendChild(end);
-      } else {
-        head.appendChild(el('b', null, `🍽 ${t.togetherPageIdle}`));
-      }
+      } else head.appendChild(el('b', null, `🍽 ${t.togetherPageIdle}`));
       if (tg.active) head.appendChild(el('span', 'feast-dim', tg.starter === 'her' ? t.togetherStartedByHer : t.togetherStartedByOwner));
       strip.appendChild(head);
 
@@ -2818,7 +2864,6 @@ const togetherPanel = {
         if (data.pending?.left?.length) row.appendChild(el('span', 'feast-dim', data.pending.left.join('、')));
         if (tg.biteCount) row.appendChild(el('span', null, t.togetherBites(tg.biteCount)));
         strip.appendChild(row);
-
         const bar = el('div', 'feast-together-bar');
         if (tg.backPending) {
           const ask = el('span', null, t.togetherBack(tg.backPending.name));
@@ -2867,46 +2912,132 @@ const togetherPanel = {
         strip.appendChild(bar);
       }
       wrap.appendChild(strip);
-
-      // 没开席时不给菜单区：先邀请，开了席再加菜/喂。
       if (!tg.active) {
         if (tg.lastEnd) wrap.appendChild(el('div', 'feast-count', t.togetherLastEnd(togetherWhy(tg.lastEnd.why))));
-        if (msg) showStatus(msg, msgBad);
-        else showStatus('');
+        showStatus(msg, msgBad);
         return;
       }
 
-      const add = section(t.togetherAddTitle);
-      const bar = el('div', 'feast-bar');
-      const search = el('input', 'feast-search');
-      search.placeholder = t.togetherSearchPh;
-      search.value = filter.keyword || '';
-      const go = () => { filter = { keyword: search.value.trim() }; void load(); };
-      search.onkeydown = (e) => { if (e.key === 'Enter') go(); };
-      const searchBtn = el('button', null, t.uiSearch);
-      searchBtn.onclick = go;
-      bar.append(search, searchBtn);
-      add.appendChild(bar);
+      const tabs = el('div', 'feast-together-tabs');
+      const recTab = el('button', null, t.togetherRecommendTab);
+      recTab.setAttribute('aria-pressed', String(activeTab === 'recommend'));
+      recTab.onclick = () => switchTab('recommend');
+      const allTab = el('button', null, t.togetherAllTab(data.total ?? 0));
+      allTab.setAttribute('aria-pressed', String(activeTab === 'all'));
+      allTab.onclick = () => switchTab('all');
+      tabs.append(recTab, allTab);
+      wrap.appendChild(tabs);
 
-      const items = Array.isArray(data.items) ? data.items : [];
-      if (!items.length) add.appendChild(el('div', 'feast-empty', t.togetherNoResult));
-      for (const d of items.slice(0, 16)) {
-        const row = el('div', 'feast-together-row');
-        row.appendChild(el('b', null, d.name));
-        row.appendChild(el('span', 'feast-card-m', `${d.cuisine} · ${d.category}`));
-        const feed = el('button', null, t.togetherFeedThis);
-        feed.onclick = () => void act('feed', [d.id]);
-        const bite = el('button', null, t.togetherBiteThis);
-        bite.onclick = () => void act('bite', [d.id]);
-        row.append(feed, bite);
-        add.appendChild(row);
-      }
-      wrap.appendChild(add);
+      if (activeTab === 'recommend') renderRecommendations(tg);
+      else renderMenu(data);
       wrap.appendChild(el('div', 'feast-count', t.togetherHint));
       showStatus(msg, msgBad);
     }
 
-    /** 上次那顿为什么散：复用会话条的文案。 */
+    function switchTab(tab) {
+      if (tab === activeTab) return;
+      activeTab = tab;
+      ++request;
+      if (tab === 'recommend' && recommendations) render();
+      else if (tab === 'all' && allLoaded) render();
+      else void load();
+    }
+
+    function renderRecommendations(tg) {
+      const head = el('div', 'feast-together-h');
+      head.appendChild(el('div', 'feast-block-t', tg.empty ? t.togetherAddTitle : t.togetherRecommendTitle));
+      head.appendChild(el('span', 'feast-dim', t.togetherRecommendHint));
+      const refresh = el('button', null, `↻ ${t.togetherReroll}`);
+      refresh.onclick = () => {
+        const exclude = recommendations?.map((item) => item.id) ?? [];
+        recommendations = null;
+        void load(false, { force: true, exclude });
+      };
+      head.appendChild(refresh);
+      wrap.appendChild(head);
+      const picks = el('div', 'feast-together-picks');
+      const items = Array.isArray(recommendations) ? recommendations : [];
+      if (!items.length) picks.appendChild(el('div', 'feast-together-empty', t.togetherRecommendEmpty));
+      for (const d of items) {
+        const card = el('div', 'feast-block feast-together-dish');
+        card.appendChild(el('div', 'feast-card-n', d.name));
+        card.appendChild(el('div', 'feast-card-m', `${d.cuisine} · ${d.category}`));
+        const tags = el('div', 'feast-tags');
+        tags.appendChild(el('span', 'feast-tag', d.eaten ? t.togetherEaten(d.eaten) : t.togetherUntried));
+        card.appendChild(tags);
+        const actions = el('div', 'feast-together-actions');
+        const feed = el('button', 'feast-btn-primary', t.togetherFeedThis);
+        feed.onclick = () => void act('feed', [d.id]);
+        const bite = el('button', null, t.togetherBiteThis);
+        bite.onclick = () => void act('bite', [d.id]);
+        actions.append(feed, bite);
+        card.appendChild(actions);
+        picks.appendChild(card);
+      }
+      wrap.appendChild(picks);
+      const all = el('button', null, `${t.togetherAllTab(data.total ?? 0)} →`);
+      all.onclick = () => switchTab('all');
+      wrap.appendChild(all);
+    }
+
+    function renderMenu(snapshot) {
+      const bar = el('div', 'feast-bar');
+      const search = el('input', 'feast-search');
+      search.type = 'search';
+      search.placeholder = t.togetherSearchPh;
+      search.value = filter.query ?? '';
+      const searchBtn = el('button', 'feast-btn-primary', t.uiSearch);
+      const apply = () => {
+        filter.query = String(search.value ?? '').trim();
+        drafts.togetherFilter = { ...filter };
+        void load(false, { force: true, reset: true });
+      };
+      search.onkeydown = (e) => { if (e.key === 'Enter') apply(); };
+      searchBtn.onclick = apply;
+      bar.append(search);
+      const cat = el('select');
+      cat.appendChild(option(t.allCats, ''));
+      for (const value of snapshot.categories ?? []) cat.appendChild(option(value, value));
+      cat.value = filter.category ?? '';
+      cat.onchange = () => {
+        filter.category = cat.value;
+        drafts.togetherFilter = { ...filter };
+        void load(false, { force: true, reset: true });
+      };
+      bar.appendChild(cat);
+      const cuisine = el('select');
+      cuisine.appendChild(option(t.allCuisines, ''));
+      for (const value of snapshot.cuisines ?? []) cuisine.appendChild(option(value, value));
+      cuisine.value = filter.cuisine ?? '';
+      cuisine.onchange = () => {
+        filter.cuisine = cuisine.value;
+        drafts.togetherFilter = { ...filter };
+        void load(false, { force: true, reset: true });
+      };
+      bar.append(cuisine, searchBtn);
+      wrap.appendChild(bar);
+      wrap.appendChild(el('div', 'feast-count', t.togetherAllCount(snapshot.matched ?? 0)));
+      if (!allItems.length) wrap.appendChild(el('div', 'feast-empty', t.togetherNoResult));
+      const grid = el('div', 'feast-together-menu');
+      for (const d of allItems) {
+        const row = el('div', 'feast-together-menu-item');
+        row.appendChild(el('b', null, d.name));
+        row.appendChild(el('span', 'feast-card-m', `${d.cuisine} · ${d.category}`));
+        const feed = el('button', 'feast-btn-primary', t.togetherFeedThis);
+        feed.onclick = () => void act('feed', [d.id]);
+        const bite = el('button', null, t.togetherBiteThis);
+        bite.onclick = () => void act('bite', [d.id]);
+        row.append(feed, bite);
+        grid.appendChild(row);
+      }
+      if (allItems.length) wrap.appendChild(grid);
+      if (allItems.length < (snapshot.matched ?? 0)) {
+        const more = el('button', null, t.togetherMore(Math.min(PAGE, snapshot.matched - allItems.length)));
+        more.onclick = () => void load(true, { force: true, append: true });
+        wrap.append(more, el('span', 'feast-count', t.togetherShown(allItems.length, snapshot.matched)));
+      }
+    }
+
     function togetherWhy(why) {
       return why === 'finished' ? t.togetherEndWhyFinished
         : why === 'ttl' ? t.togetherEndWhyTtl
@@ -2914,12 +3045,7 @@ const togetherPanel = {
     }
 
     await load();
-    return {
-      dispose() {
-        disposed = true;
-        root.replaceChildren();
-      },
-    };
+    return { dispose() { disposed = true; root.replaceChildren(); } };
   },
 };
 

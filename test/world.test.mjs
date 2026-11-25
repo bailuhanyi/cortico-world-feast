@@ -691,6 +691,7 @@ test('清库：吃过的记录没了，今天叫过的那几顿不会被重叫',
 /** 面板方法都挂在菜单面板上（不新增面板）。
 */
 const panel = (world, method, args = []) => world.webUi('zh').invoke('menu', method, args);
+const togetherPanel = (world, method, args = []) => world.webUi('zh').invoke('together', method, args);
 
 test('一起吃饭：主人邀请她 → 开席 + 推一条 invite；她已经挂着邀请时不能再开席', async () => {
   const { world, events } = await makeWorld();
@@ -908,6 +909,34 @@ test('一起吃饭：到点自己散桌（主人没点、她也忘了），并�
   const ev = events.filter((e) => e.type === 'feast.together' && e.meta.kind === 'end').at(-1);
   assert.ok(ev, '到点收摊也该告诉她一声');
   assert.equal(ev.meta.why, 'ttl');
+  await world.stop();
+});
+
+test('一起吃饭面板：随机推荐六道、排除桌上和本批菜，全部菜单可筛选分页', async () => {
+  const { world } = await makeWorld();
+  await world.inviteTogether();
+  await world.feedDish('mapo-tofu');
+  const first = await togetherPanel(world, 'suggest', [{ count: 6 }]);
+  assert.equal(first.items.length, 6, '全库足够时推荐六道');
+  assert.ok(!first.items.some((dish) => dish.id === 'mapo-tofu'), '桌上已有的菜不出现在推荐');
+  assert.equal(new Set(first.items.map((dish) => dish.id)).size, 6, '推荐不重复');
+  assert.ok(first.items.every((dish) => Number.isInteger(dish.eaten)), '带上吃过次数供标签显示');
+  for (const category of new Set(first.items.map((dish) => dish.category))) {
+    assert.ok(first.items.filter((dish) => dish.category === category).length <= 2, `类别 ${category} 不超过两道`);
+  }
+  const second = await togetherPanel(world, 'suggest', [{ count: 6, exclude: first.items.map((dish) => dish.id) }]);
+  assert.ok(second.items.every((dish) => !first.items.some((old) => old.id === dish.id)), '换一批排除上一批');
+
+  const query = await togetherPanel(world, 'list', [{ query: '麻婆豆腐', limit: 5, offset: 0 }]);
+  assert.ok(query.items.some((dish) => dish.name === '麻婆豆腐'));
+  assert.equal(query.offset, 0);
+  const pageSize = lib.cuisines.length;
+  const page1 = await togetherPanel(world, 'list', [{ limit: pageSize, offset: 0 }]);
+  const page2 = await togetherPanel(world, 'list', [{ limit: pageSize, offset: page1.items.length }]);
+  assert.equal(page1.items.length, pageSize);
+  assert.equal(page2.items.length, pageSize);
+  assert.equal(page2.offset, page1.items.length);
+  assert.ok(!page1.items.some((dish) => dish.id === page2.items[0].id), '翻页不重复第一道');
   await world.stop();
 });
 

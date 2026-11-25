@@ -221,22 +221,28 @@ export function filterMenuDishes(lib, state, filter = {}, nowMs = Date.now()) {
 }
 
 /**
- * 在实际菜单筛选池内尝鲜，排除最新明确讨厌的菜，最多返回 3 道不同的原菜品对象。
+ * 在实际菜单筛选池内尝鲜，排除最新明确讨厌的菜，默认最多 3 道、硬顶 6 道
+ * （`cap` 由调用方显式放宽，菜单面板仍保持「最多 3 道」的老契约）。
  * 分层随机：没吃过 > 最近 7 天未吃 > 近期一次 > 近期反复；不足才向后补，不突破筛选。
- * limit 取非负整数并封顶 3；nowMs/rng 可注入，使调用与测试可复现。
+ * 可排除已显示/已上桌的菜；maxPerCategory 可限制同一批的类别重复数。
+ * nowMs/rng 可注入，使调用与测试可复现。
  */
 export function recommendMenuDishes(lib, state, {
-  limit = 3, nowMs = Date.now(), rng = Math.random, ...filter
+  limit = 3, cap = 3, nowMs = Date.now(), rng = Math.random, excludeIds = [], maxPerCategory = Infinity, ...filter
 } = {}) {
-  const count = Math.max(0, Math.min(3, Math.floor(Number(limit) || 0)));
+  const ceiling = Math.max(0, Math.min(6, Math.floor(Number(cap) || 3)));
+  const count = Math.max(0, Math.min(ceiling, Math.floor(Number(limit) || 0)));
   if (!count) return [];
   const pool = filterMenuDishes(lib, state, filter, nowMs);
   const disliked = new Set(tasteProfile(lib, state).dislikedIds);
+  const excluded = new Set(excludeIds instanceof Set ? excludeIds : Array.isArray(excludeIds) ? excludeIds : []);
+  const categoryCap = Number.isFinite(Number(maxPerCategory))
+    ? Math.max(1, Math.floor(Number(maxPerCategory))) : Infinity;
   const history = menuEatenHistory(lib, state, nowMs);
   const tiers = [[], [], [], []];
   const seen = new Set();
   for (const d of pool) {
-    if (seen.has(d.id) || disliked.has(d.id)) continue;
+    if (seen.has(d.id) || disliked.has(d.id) || excluded.has(d.id)) continue;
     seen.add(d.id);
     const recentCount = history.get(d.id)?.recentCount ?? 0;
     const tier = recentCount > 1 ? 3 : recentCount === 1 ? 2
@@ -244,10 +250,17 @@ export function recommendMenuDishes(lib, state, {
     tiers[tier].push(d);
   }
   const out = [];
+  const categoryCounts = new Map();
   for (const tier of tiers) {
     while (tier.length && out.length < count) {
-      const index = Math.floor(rng() * tier.length);
-      out.push(tier.splice(index, 1)[0]);
+      const available = categoryCap === Infinity ? tier
+        : tier.filter((dish) => (categoryCounts.get(dish.category) ?? 0) < categoryCap);
+      if (!available.length) break;
+      const index = Math.floor(rng() * available.length);
+      const dish = available[index];
+      tier.splice(tier.indexOf(dish), 1);
+      out.push(dish);
+      categoryCounts.set(dish.category, (categoryCounts.get(dish.category) ?? 0) + 1);
     }
     if (out.length === count) break;
   }

@@ -3148,18 +3148,48 @@ export class FeastWorld {
           const [filter] = args;
           const f = filter && typeof filter === 'object' ? filter : {};
           const items = filterMenuDishes(this.#lib, this.#state, f, this.#now());
-          const cap = clampInt(f.limit, 1, Math.max(60, items.length), 24);
+          const cap = clampInt(f.limit, 1, 60, 24);
+          const offset = clampInt(f.offset, 0, items.length, 0);
           await this.#togetherSettle();
           return {
             together: this.#togetherView(),
             pending: this.#servedView(),
             total: this.#lib.dishes.length,
             matched: items.length,
+            offset,
             cuisines: this.#lib.cuisines,
             categories: this.#lib.categories,
-            items: items.slice(0, cap).map((d) => ({
+            items: items.slice(offset, offset + cap).map((d) => ({
               id: d.id, name: d.name, cuisine: d.cuisine, category: d.category,
             })),
+          };
+        }
+        case 'suggest': {
+          const [options] = args;
+          const opts = options && typeof options === 'object' ? options : {};
+          await this.#togetherSettle();
+          const onTable = servedRemaining(this.#state);
+          const excludeIds = [
+            ...onTable,
+            ...(Array.isArray(opts.exclude) ? opts.exclude.slice(0, 24).map(String) : []),
+          ];
+          const items = recommendMenuDishes(this.#lib, this.#state, {
+            limit: clampInt(opts.count, 1, 6, 6),
+            cap: 6,
+            nowMs: this.#now(),
+            rng: this.#random,
+            excludeIds,
+            maxPerCategory: 2,
+          }).map((d) => ({
+            id: d.id, name: d.name, cuisine: d.cuisine, category: d.category,
+            eaten: eatCount(this.#state, d.id),
+          }));
+          return {
+            ok: true,
+            together: this.#togetherView(),
+            pending: this.#servedView(),
+            total: this.#lib.dishes.length,
+            items,
           };
         }
         case 'feed': {

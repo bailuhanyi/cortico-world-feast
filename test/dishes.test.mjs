@@ -393,19 +393,35 @@ test('菜单推荐：严格限定快捷筛选与全部原条件交集，少于�
   }
 });
 
-test('菜单推荐：最多三道且按 id 不重复，同层随机支持注入及较小 limit', () => {
-  const menu = menuLibrary('a', 'b', 'c', 'd');
+test('菜单推荐：默认仍三道，显式放宽 cap 才到六道，按 id 不重复', () => {
+  const menu = menuLibrary('a', 'b', 'c', 'd', 'e', 'f', 'g');
   menu.dishes.push(menu.dishes[0]);
-  const low = recommendMenuDishes(menu, {}, { limit: 99, nowMs: MENU_NOW, rng: () => 0 });
-  const high = recommendMenuDishes(menu, {}, { nowMs: MENU_NOW, rng: () => 0.999 });
-  assert.deepEqual(menuIds(low), ['a', 'b', 'c']);
-  assert.deepEqual(menuIds(high), ['d', 'c', 'b']);
+  const defaultPicks = recommendMenuDishes(menu, {}, { nowMs: MENU_NOW, rng: () => 0 });
+  const low = recommendMenuDishes(menu, {}, { limit: 99, cap: 6, nowMs: MENU_NOW, rng: () => 0 });
+  const high = recommendMenuDishes(menu, {}, { limit: 99, cap: 6, nowMs: MENU_NOW, rng: () => 0.999 });
+  assert.deepEqual(menuIds(defaultPicks), ['a', 'b', 'c'], '旧调用默认仍是三道');
+  assert.deepEqual(menuIds(recommendMenuDishes(menu, {}, { limit: 99, nowMs: MENU_NOW, rng: () => 0 })),
+    ['a', 'b', 'c'], '菜单面板不传 cap 时仍是三道');
+  assert.deepEqual(menuIds(low), ['a', 'b', 'c', 'd', 'e', 'f']);
+  assert.deepEqual(menuIds(high), ['g', 'f', 'e', 'd', 'c', 'b']);
   assert.equal(new Set(menuIds(low)).size, low.length);
   assert.ok(low.every((d) => menu.byId.get(d.id) === d), '返回原始菜品对象');
   assert.deepEqual(menuIds(recommendMenuDishes(menu, {}, { limit: 1.9, nowMs: MENU_NOW, rng: () => 0 })), ['a']);
   for (const limit of [0, -1]) {
     assert.deepEqual(recommendMenuDishes(menu, {}, { limit, rng: () => assert.fail('limit 为零不应抽签') }), []);
   }
+});
+
+test('菜单推荐：支持排除已见菜，并限制同一批同类别数量', () => {
+  const menu = menuLibrary('a', 'b', 'c', 'd', 'e', 'f', 'g', 'h');
+  menu.dishes.forEach((dish, index) => { dish.category = index < 4 ? '热菜' : '甜品'; });
+  const picks = recommendMenuDishes(menu, {}, {
+    limit: 6, cap: 6, excludeIds: ['a', 'b'], maxPerCategory: 2, nowMs: MENU_NOW, rng: () => 0,
+  });
+  assert.equal(picks.length, 4, '排除两道且两个类别各最多两道');
+  assert.ok(picks.every((dish) => !['a', 'b'].includes(dish.id)));
+  assert.equal(picks.filter((dish) => dish.category === '热菜').length, 2);
+  assert.equal(picks.filter((dish) => dish.category === '甜品').length, 2);
 });
 
 test('菜单推荐：单道池、全讨厌、筛选为空和空库都有准确的结果', () => {

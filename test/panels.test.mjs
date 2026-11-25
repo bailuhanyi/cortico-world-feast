@@ -866,6 +866,47 @@ test('一起吃饭页：没开席时能邀请，开席后能喂一口、散桌',
   await world.stop();
 });
 
+test('一起吃饭页：默认六道推荐，可换批，并能切全部菜单搜索和翻页', async () => {
+  const { mount, invocations, world, panels } = await mountPanels();
+  try {
+    const root = await mount('together');
+    assert.ok(!root.textContent.includes('推荐'), '未开席不展示菜单区');
+    root.findByText('🍽 一起吃').fire('click');
+    await waitFor(() => root.querySelectorAll('.feast-together-dish').length === 6, '开席后出现六道推荐');
+    assert.ok(root.findByText('↻ 换一批'));
+    assert.equal(root.querySelectorAll('.feast-together-dish').filter((card) => card.findByText('喂她一口')).length, 6,
+      '六道推荐都保留喂一口');
+    const suggestCount = () => invocations.filter((call) => call.method === 'suggest').length;
+    const beforeReroll = suggestCount();
+    root.findByText('↻ 换一批').fire('click');
+    await waitFor(() => suggestCount() > beforeReroll, '换一批重新取推荐');
+    const reroll = invocations.filter((call) => call.method === 'suggest').at(-1);
+    assert.equal(reroll.args[0].count, 6);
+    assert.equal(reroll.args[0].exclude.length, 6, '换一批排除刚显示的六道');
+
+    root.findByText(`全部菜单 · ${lib.dishes.length}`).fire('click');
+    await waitFor(() => root.querySelectorAll('.feast-together-menu-item').length > 0, '全部菜单首屏显示菜品');
+    const firstPageCount = invocations.filter((call) => call.method === 'list').at(-1).result.items.length;
+    assert.ok(firstPageCount > 0);
+    assert.equal(root.querySelectorAll('.feast-together-menu-item').length, firstPageCount);
+    const search = root.querySelectorAll('input').find((input) => input.placeholder === '搜菜名 / 食材 / 口味');
+    assert.ok(search, '全部菜单提供名称/食材搜索');
+    search.value = '麻婆豆腐';
+    search.fire('keydown', { key: 'Enter' });
+    await waitFor(() => root.querySelectorAll('.feast-together-menu-item').length === 1, '搜索结果按 query 筛选');
+    assert.ok(root.textContent.includes('麻婆豆腐'));
+    search.value = '';
+    search.fire('keydown', { key: 'Enter' });
+    await waitFor(() => root.querySelectorAll('.feast-together-menu-item').length === firstPageCount, '清空后恢复全菜单');
+    root.findByText(`再看 ${firstPageCount} 道`).fire('click');
+    await waitFor(() => root.querySelectorAll('.feast-together-menu-item').length === firstPageCount * 2, '按需加载下一页');
+    assert.equal(invocations.filter((call) => call.method === 'list').at(-1).args[0].offset, firstPageCount);
+  } finally {
+    panels.lastHandle?.dispose?.();
+  }
+  await world.stop();
+});
+
 test('一起吃饭页：她那份吃完后不立刻收桌，页面给出加菜提示并能端进这桌', async () => {
   const T0 = Date.parse('2026-11-05T12:00:00+08:00');
   const clock = { now: T0 };
@@ -2349,8 +2390,14 @@ test('仅浏览状态可落盘：fresh bundle 恢复同 scope 菜单筛选，不
   await setup.mount('together', { freshBundle: true });
   assert.equal(root.querySelector('.feast-invite-note').value, '', '新入口不得从 localStorage 恢复私人草稿');
   const otherRoot = await second.mount('together');
+  assert.ok(latestCall(second.invocations, 'suggest')?.result, '另一个 scope 也从推荐页开始');
+  assert.equal(otherRoot.querySelector('.feast-invite-note').value, '', '不同 scope 不共享邀请草稿');
+  otherRoot.findByText('🍽 一起吃').fire('click');
+  await waitFor(() => otherRoot.findByText(`全部菜单 · ${lib.dishes.length}`), '另一个 scope 开席');
+  otherRoot.findByText(`全部菜单 · ${lib.dishes.length}`).fire('click');
+  await waitFor(() => latestCall(second.invocations, 'list')?.result, '另一个 scope 打开全菜单');
   assert.ok(!latestCall(second.invocations, 'list').args[0]?.query, '不同 scope 不共享筛选');
-  assert.equal(otherRoot.querySelector('.feast-invite-note').value, '');
+  assert.equal(otherRoot.textContent.includes('私人邀请草稿！'), false, '不同 scope 也看不到别人的邀请草稿');
 });
 
 test('菜单后续列表更新保留旧 DOM；快速切筛选、IME 与卸载后的旧响应不得覆盖', async () => {
