@@ -1,4 +1,4 @@
-# install.ps1 —— 把「鱼的每一天」装进 Coo（Windows）
+﻿# install.ps1 —— 把「鱼的每一天」装进 Coo（Windows）
 #
 # 用法：
 #   powershell -ExecutionPolicy Bypass -File .\install.ps1 -CooRoot "E:\Coopanion"
@@ -154,13 +154,16 @@ $defaults = [ordered]@{
   togetherInviteMin = 20
   togetherMaxInvites = 2
   togetherTTLMin    = 60
+  togetherEmptyGraceMin = 15
   lifeEnabled       = $true
   lifeGenerateAt    = '22:00'
   lifePrecision     = 'halfhour'
   lifeUpcoming      = 1
   lifeTomorrowAfter = '18:00'
   lifeMomentEvents  = $false
+  lifePhotoHint     = $false
   lifeDayType       = ''
+  lifeWorkStyle     = 'commute'
   lifeVoiceOn       = $true
   lifeMaxItems      = 24
   lifeAdjustPast    = $false
@@ -233,7 +236,7 @@ Say ""
 Say "下一步："
 Say "  1) 重启 Coo（完全退出再打开）"
 Say "  2) 面板 → 世界 →「鱼的每一天」，确认状态 active；配置里能看到 43 项（分 6 张卡），第一项是「饭点提醒」开关"
-Say "  3) 面板里四个页签：菜单点一道菜看味道档案、右边「端给她」就会端过去；套餐整桌端；吃过什么看口味画像；今天看她的一天"
+Say "  3) 面板里五个页签：菜单点一道菜看味道档案、右边「端给她」就会端过去；一起吃有单独一页；套餐整桌端；吃过什么看口味画像；今天看她的一天"
 Say "  4) 不想按点被叫：把「饭点提醒」关掉即可（面板上的菜和工具都还在）"
 Say ""
 Say "不想要了：删 $linkDir 和 $destDir，把 *.bak-$stamp 改名回去，并从 package.json / config.json 里删掉 feast。"
