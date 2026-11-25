@@ -408,6 +408,7 @@ const TABLE = {
     togetherNoResult: '没搜到菜',
     togetherOnTable: (n) => `桌上还有 ${n} 道`,
     togetherHint: '她吃完不会立刻收桌：宽限之内可以再加菜、喂一口，或者你自己散桌。',
+    togetherGoPage: '完整操作在「一起吃饭」页',
     /* --- 今天（她的一天）面板 --- */
     dayNow: '此刻',
     dayNowAt: (hm) => `现在是 ${hm}`,
@@ -662,6 +663,7 @@ const TABLE = {
     togetherNoResult: 'No dish found',
     togetherOnTable: (n) => `${n} left on the table`,
     togetherHint: 'The table no longer closes the moment she finishes: add a dish or feed her within the grace period, or clear it yourself.',
+    togetherGoPage: 'Full controls are on the Eating together page',
     /* --- 今天（她的一天）面板 --- */
     dayNow: 'Right now',
     dayNowAt: (hm) => `${hm} now`,
@@ -1081,60 +1083,14 @@ const menuPanel = {
     function togetherBar(tg) {
       const box = el('div', 'feast-together');
 
+      // 0.16.0：菜单顶部只留一个入口/状态，完整操作搬去了「一起吃饭」页。
       if (tg.active) {
         const head = el('div', 'feast-together-h');
         const title = el('b', null, `🍽 ${t.togetherNow(tg.elapsedMin)}`);
         head.appendChild(title);
-        head.appendChild(el('span', 'feast-dim',
-          tg.starter === 'her' ? t.togetherStartedByHer : t.togetherStartedByOwner));
-        const end = el('button', null, t.togetherEnd);
-        end.onclick = () => void act('end', [], end);
-        head.appendChild(end);
+        head.appendChild(el('span', 'feast-dim', t.togetherGoPage));
         box.appendChild(head);
         togetherBox = { title, tg };
-
-        for (const e of tg.ownerAte ?? []) {
-          const what = e.kind === 'dish' ? e.name : e.note;
-          box.appendChild(el('div', 'feast-together-row',
-            `${t.togetherOwnerAte}：${what}${e.kind === 'note' ? `（${t.togetherNoDish}）` : ''}`));
-        }
-        if (tg.biteCount) {
-          box.appendChild(el('div', 'feast-together-row',
-            `${t.togetherBites(tg.biteCount)}：${(tg.bites ?? []).map((b) => b.name || b.id).join('、')}`));
-        }
-
-        // 主人自己也吃点什么：库内那道在菜品详情里点「我也吃这道」，这里写自由文本。
-        const bar = el('div', 'feast-together-bar');
-        const note = el('input', 'feast-search');
-        note.placeholder = t.togetherTakePh;
-        // 她那边一动（分了一口、先收了这顿）整条会重画：草稿存外面，重画带回来。
-        note.value = drafts.noteDraft ?? '';
-        note.oninput = () => { drafts.noteDraft = String(note.value ?? ''); };
-        noteNode = note;
-        bar.appendChild(note);
-        const say = el('button', null, t.togetherTake);
-        say.onclick = () => {
-          const text = String(note.value ?? '').trim();
-          void act('take', [{ note: text }], say);
-        };
-        bar.appendChild(say);
-        box.appendChild(bar);
-
-        for (const g of tg.back ?? []) {
-          const row = el('div', 'feast-together-row');
-          row.appendChild(el('span', null, t.togetherBack(g.name || g.id)));
-          if (g.ok === null) {
-            const yes = el('button', 'feast-btn-primary', t.togetherBackOk);
-            yes.onclick = () => void act('reply', [{ ok: true }], yes);
-            const no = el('button', null, t.togetherBackNo);
-            no.onclick = () => void act('reply', [{ ok: false }], no);
-            row.appendChild(yes);
-            row.appendChild(no);
-          } else {
-            row.appendChild(el('span', 'feast-dim', g.ok ? t.togetherBackYes : t.togetherBackNoDone));
-          }
-          box.appendChild(row);
-        }
         return box;
       }
 
@@ -1157,20 +1113,8 @@ const menuPanel = {
       }
 
       const bar = el('div', 'feast-together-bar');
-      // 服务端 inviteTogether(note) 一直支持带一句话（会原样拼进推给她的事件），
-      // 0.7.1 的面板却只调 act('invite')、不传 note——主人想先交代一句「今天有点累」没法说。
-      // 用单独的 class（不叫 feast-search）：菜单面板顶上那个才是搜索框。
-      const note = el('input', 'feast-invite-note');
-      note.placeholder = t.togetherInvitePh;
-      note.value = drafts.inviteDraft ?? '';
-      note.oninput = () => { drafts.inviteDraft = String(note.value ?? ''); };
-      inviteNode = note;
       const ask = el('button', null, t.togetherInvite);
-      ask.onclick = () => {
-        const said = String(note.value ?? '').trim();
-        void act('invite', [said ? { note: said } : undefined], ask);
-      };
-      bar.appendChild(note);
+      ask.onclick = () => void act('invite', [], ask);
       bar.appendChild(ask);
       if (tg.lastEnd) {
         bar.appendChild(el('span', 'feast-dim', t.togetherLastEnd(endWhy(tg.lastEnd.why))));
@@ -2920,7 +2864,7 @@ const togetherPanel = {
     style.textContent = CSS;
     root.appendChild(style);
     // 和别的面板一样先读一次 viewState（作用域/日期），失败就退回会话内。
-    await viewMemory(ctx, 'together');
+    const memory = await viewMemory(ctx, 'together');
     if (!alive()) return { dispose() {} };
     const status = el('div', 'feast-line');
     status.setAttribute('role', 'status');
@@ -2932,6 +2876,7 @@ const togetherPanel = {
     let request = 0;
     let msg = '';
     let msgBad = false;
+    const drafts = memory.drafts;
 
     function showStatus(message = '', bad = false) {
       if (!alive()) return;
@@ -3017,9 +2962,14 @@ const togetherPanel = {
         }
         const takePh = el('input', 'feast-search');
         takePh.placeholder = t.togetherTakePh;
+        takePh.value = drafts.noteDraft ?? '';
+        takePh.oninput = () => { drafts.noteDraft = String(takePh.value ?? ''); };
         takePh.setAttribute('aria-label', t.togetherOwnerAte);
         const take = el('button', null, t.togetherTake);
-        take.onclick = () => { const v = takePh.value.trim(); if (v) void act('take', [{ note: v }]); };
+        take.onclick = () => {
+          const v = takePh.value.trim();
+          if (v) { drafts.noteDraft = ''; void act('take', [{ note: v }]); }
+        };
         bar.append(takePh, take);
         strip.appendChild(bar);
       } else if (tg.invite) {
@@ -3035,10 +2985,16 @@ const togetherPanel = {
         strip.appendChild(bar);
       } else {
         const bar = el('div', 'feast-together-bar');
-        const note = el('input', 'feast-search');
+        const note = el('input', 'feast-search feast-invite-note');
         note.placeholder = t.togetherInvitePh;
+        note.value = drafts.inviteDraft ?? '';
+        note.oninput = () => { drafts.inviteDraft = String(note.value ?? ''); };
         const inv = el('button', 'feast-btn-primary', t.togetherInvite);
-        inv.onclick = () => void act('invite', [{ note: note.value.trim() }]);
+        inv.onclick = () => {
+          const said = String(note.value ?? '').trim();
+          drafts.inviteDraft = '';
+          void act('invite', [said ? { note: said } : undefined]);
+        };
         bar.append(note, inv);
         strip.appendChild(bar);
       }

@@ -822,8 +822,9 @@ test('菜单面板：没在一起吃时只有一个小按钮，点它就去邀�
 
     const ask = root.findByText('🍽 一起吃');
     assert.ok(ask, `会话条上该有邀请按钮：${bar.textContent}`);
+    assert.ok(!root.querySelector('.feast-invite-note'), '菜单顶部不再放邀请输入框（在「一起吃饭」页）');
     ask.fire('click');
-    await waitFor(() => root.findByText('散桌'), '开席后出现散桌');
+    await waitFor(() => root.textContent.includes('正一起吃'), '开席后显示正一起吃');
     assert.ok(invocations.some((i) => i.method === 'invite'), '没调 invite');
   } finally {
     panels.lastHandle?.dispose?.();
@@ -831,7 +832,7 @@ test('菜单面板：没在一起吃时只有一个小按钮，点它就去邀�
   await world.stop();
 });
 
-test('菜单面板：正一起吃时画出喂过几口、她分的一口（带接过来/下次吧），点散桌会调 end', async () => {
+test('菜单面板：正一起吃时只留一行状态，操作都在「一起吃饭」页', async () => {
   const { mount, invocations, world, panels } = await mountPanels();
   try {
     await world.inviteTogether();
@@ -841,17 +842,21 @@ test('菜单面板：正一起吃时画出喂过几口、她分的一口（带�
     const root = await mount('menu');
     const bar = root.querySelector('.feast-together');
     assert.ok(bar.textContent.includes('正一起吃'), `会话条该写着在吃：${bar.textContent}`);
-    assert.ok(bar.textContent.includes('喂过 1 口'), `该写喂过几口：${bar.textContent}`);
-    assert.ok(bar.textContent.includes(lib.dishes[1].name), `该写她分了哪一口：${bar.textContent}`);
-    assert.ok(root.findByText('接过来'), '她分过来的一口该有「接过来」');
-    assert.ok(root.findByText('下次吧'), '该有「下次吧」');
+    assert.ok(bar.textContent.includes('完整操作在'), `该指向一起吃饭页：${bar.textContent}`);
+    assert.ok(!root.findByText('散桌'), '菜单顶部不再放散桌，避免和页面重复');
+    assert.ok(!root.findByText('接过来'), '回喂也只在页面里处理');
 
-    root.findByText('接过来').fire('click');
+    const page = await mount('together');
+    assert.ok(page.textContent.includes('正一起吃'), page.textContent.slice(0, 120));
+    assert.ok(page.findByText('散桌'), '页面里能散桌');
+    assert.ok(page.findByText('接过来'), '页面里能接住她分的一口');
+
+    page.findByText('接过来').fire('click');
     await waitFor(() => invocations.some((i) => i.method === 'reply'), '调 reply');
     const call = invocations.filter((i) => i.method === 'reply').pop();
     assert.equal(call.args[0].ok, true, '接过来就是 ok:true');
 
-    root.findByText('散桌').fire('click');
+    page.findByText('散桌').fire('click');
     await waitFor(() => invocations.some((i) => i.method === 'end'), '调 end');
   } finally {
     panels.lastHandle?.dispose?.();
@@ -869,7 +874,7 @@ test('菜单面板：她挂着邀请时给出「好，一起吃」和「今天�
 
     root.findByText('好，一起吃').fire('click');
     await waitFor(() => invocations.some((i) => i.method === 'accept'), '调 accept');
-    await waitFor(() => root.findByText('散桌'), '接住之后就在一起吃');
+    await waitFor(() => root.textContent.includes('正一起吃'), '接住之后就在一起吃');
   } finally {
     panels.lastHandle?.dispose?.();
   }
@@ -903,12 +908,12 @@ test('菜单面板：她那边先收了这顿，走表一拍之后会话条跟�
   try {
     await world.inviteTogether();
     const root = await mount('menu');
-    assert.ok(root.findByText('散桌'), '先得在吃');
+    assert.ok(root.textContent.includes('正一起吃'), '先得在吃');
 
     await herTool(world, { action: 'end' });
     const ticker = intervals.find((e) => e.ms === 30_000);
     ticker.fn();
-    await waitFor(() => !root.findByText('散桌'), '她收摊后面板跟着收起会话条');
+    await waitFor(() => !root.textContent.includes('正一起吃'), '她收摊后面板跟着收起会话条');
   } finally {
     panels.lastHandle?.dispose?.();
   }
@@ -1217,33 +1222,21 @@ test('菜单面板：搜索框打完字重拉，焦点和光标还在输入框�
   await world.stop();
 });
 
-test('菜单面板：一起吃饭记一笔打到一半，她分一口过来重画也不丢字、不丢焦点', async () => {
-  const { mount, world, panels, intervals } = await mountPanels();
+test('一起吃饭页：记「我在吃」的草稿在同会话重开页面后还在', async () => {
+  const { mount, world, panels } = await mountPanels();
   try {
     await world.inviteTogether();
-    const root = await mount('menu');
+    let root = await mount('together');
     const noteOf = () => root.findAll((n) => n.tagName === 'INPUT').find((i) => i.placeholder.includes('我在吃'));
     const note = noteOf();
     assert.ok(note, '缺记一笔的输入框');
-    note.focus();
-    note.selectionStart = 4;
-    note.selectionEnd = 4;
     note.value = '我在吃一碗';
     note.fire('input');
-    assert.equal(document.activeElement, note, '焦点先落在输入框上');
 
-    // 她分了一口过来：会话条结构变了，走表一拍后整条重画
-    await herTool(world, { action: 'feed', dish: lib.dishes[1].id });
-    const ticker = intervals.find((e) => e.ms === 30_000);
-    assert.ok(ticker, '菜单面板该登记 30 秒的表');
-    ticker.fn();
-    await waitFor(() => root.findByText('接过来'), '她分的一口画出来');
-
+    root = await mount('together');
     const next = noteOf();
-    assert.ok(next && next !== note, '输入框被重画成了新节点');
+    assert.ok(next, '重开页面后缺记一笔的输入框');
     assert.equal(next.value, '我在吃一碗', '打了一半的字没被吞');
-    assert.equal(document.activeElement, next, '焦点放回了新的输入框');
-    assert.equal(next.selectionStart, 4, '光标位置放回去了');
   } finally {
     panels.lastHandle?.dispose?.();
   }
@@ -2411,7 +2404,6 @@ test('仅浏览状态可落盘：fresh bundle 恢复同 scope 菜单筛选，不
   const second = await mountPanels({ storage });
   await setup.decl.invoke('combo', 'save', [{ name: '确认状态测试桌', dishes: ['mapo-tofu'] }]);
   const root = await setup.mount('menu');
-  setInput(root.querySelector('.feast-invite-note'), '私人邀请草稿！');
   setInput(root.findAll((node) => node.tagName === 'INPUT').find((node) => node.placeholder.includes('搜菜名')), '豆腐');
   await waitFor(() => latestCall(setup.invocations, 'list')?.args[0]?.query === '豆腐' && latestCall(setup.invocations, 'list').result, '菜单浏览状态已更新');
   await setup.mount('combo');
@@ -2436,16 +2428,19 @@ test('仅浏览状态可落盘：fresh bundle 恢复同 scope 菜单筛选，不
   await setup.mount('combo');
   assert.equal(root.findAll((n) => n.tagName === 'INPUT').find((n) => n.placeholder.includes('名字')).value, '私人套餐草稿！', '同会话重挂保留套餐编辑');
   assert.ok(ownTable().findByText('删'), '未确认删除不能跨 mount 恢复');
-  await setup.mount('menu');
-  assert.equal(root.querySelector('.feast-invite-note').value, '私人邀请草稿！');
+  await setup.mount('together');
+  setInput(root.querySelector('.feast-invite-note'), '私人邀请草稿！');
+  await setup.mount('together');
+  assert.equal(root.querySelector('.feast-invite-note').value, '私人邀请草稿！', '同会话重挂保留邀请草稿');
   await setup.mount('today');
   assertDrafts(root);
   assert.equal(root.querySelector('.feast-preset-preview'), null, '提交确认与 revision 不跨 mount 恢复');
   await setup.mount('menu', { freshBundle: true });
   assert.equal(latestCall(setup.invocations, 'list').args[0].query, '豆腐', '仅凭落盘状态可恢复浏览');
+  await setup.mount('together', { freshBundle: true });
   assert.equal(root.querySelector('.feast-invite-note').value, '', '新入口不得从 localStorage 恢复私人草稿');
-  const otherRoot = await second.mount('menu');
-  assert.ok(!latestCall(second.invocations, 'list').args[0].query, '不同 scope 不共享筛选');
+  const otherRoot = await second.mount('together');
+  assert.ok(!latestCall(second.invocations, 'list').args[0]?.query, '不同 scope 不共享筛选');
   assert.equal(otherRoot.querySelector('.feast-invite-note').value, '');
 });
 
