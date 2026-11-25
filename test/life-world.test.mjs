@@ -37,8 +37,9 @@ async function makeWorld({ now = () => NOON, cfg = {}, dataDir: reuse = null, bo
   const dataDir = reuse ?? await mkdtemp(join(TMP_ROOT, 'lifew-'));
   const events = [];
   const ticks = [];
+  const warnings = [];
   const host = {
-    log: { info() {}, warn() {}, debug() {} },
+    log: { info() {}, warn(...args) { warnings.push(args); }, debug() {} },
     async pushEvent(e, opts) {
       events.push({ ...e, opts });
       return { ...e, cursor: events.length, origin: e.origin ?? 'external' };
@@ -66,7 +67,7 @@ async function makeWorld({ now = () => NOON, cfg = {}, dataDir: reuse = null, bo
   };
   const lifeEvents = (type = null) => events.filter((e) => e.type?.startsWith('feast.life')
     && (type === null || e.type === type));
-  return { world, host, events, tools, dataDir, runTick, lifeEvents };
+  return { world, host, events, warnings, tools, dataDir, runTick, lifeEvents };
 }
 
 /** 一份能通过 normalizePlan 的明天。 */
@@ -421,6 +422,31 @@ test('envPromptVars：饭点占位符按有效配置渲染，提醒关闭时明�
   assert.equal(world.envPromptVars().feast_meal_slots, '08:00 / 12:00 / 18:00');
   world.cfg.mealReminder = false;
   assert.equal(world.envPromptVars().feast_meal_slots, '已关闭');
+  await world.stop();
+});
+
+test('旧提示词覆盖只读告警并附到灯提示，缺占位符和旧版本均可见', async () => {
+  const botDir = await mkdtemp(join(TMP_ROOT, 'prompt-override-'));
+  const overrideDir = join(botDir, 'worlds', 'feast');
+  await mkdir(overrideDir, { recursive: true });
+  const file = join(overrideDir, 'ENV_PROMPT.md');
+  const oldText = '## 食时\n- 饭点（默认 11:30、18:00）\n{{feast_life_block}}\n## 报备时画一张\n用户自定义段保留';
+  await writeFile(file, oldText, 'utf8');
+  const { world, warnings } = await makeWorld({ botDir });
+  const hint = world.webUi().lamps[0].hint;
+  assert.ok(hint.includes('缺 {{feast_meal_origin_block}}'));
+  assert.ok(hint.includes('缺 {{feast_weather_block}}'));
+  assert.ok(hint.includes('仍使用旧名称'));
+  assert.ok(hint.includes('饭点写死默认 11:30'));
+  assert.ok(hint.includes('覆盖基于旧版'));
+  assert.ok(warnings.some(([message]) => String(message).includes('提示词覆盖已过期')));
+  assert.equal(await readFile(file, 'utf8'), oldText, '自检必须只读，不能覆盖用户自定义段');
+  await world.stop();
+});
+
+test('无提示词部署覆盖时灯提示不出现覆盖警告', async () => {
+  const { world } = await makeWorld();
+  assert.ok(!world.webUi().lamps[0].hint.includes('覆盖'));
   await world.stop();
 });
 

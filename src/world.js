@@ -14,7 +14,7 @@
  *
  * 状态是纯 JSON，落在 <dataDir>/feast/state.json。
  */
-import { readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, unlink } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
@@ -414,6 +414,7 @@ export class FeastWorld {
   #inputCfg = null;
   /** 宿主部署目录：可选联动配置的权威来源，不交给前端或其他 World。 */
   #botDir;
+  #promptOverrideHint = '';
   /** UI 只读上下文隔离标识：只返回 hash，不把 dataDir 暴露给前端。 */
   #uiScope;
   /** 月历摘要按月缓存 30 秒；写入相关日期时精准失效。 */
@@ -719,6 +720,30 @@ export class FeastWorld {
    * 所以精确状态改由 feast_life_now 工具与时段切换的 debounce 事件提供。
    * 这个方法绝不能抛错：契约里抛错会把整个 World 卸载掉。
    */
+  /** 部署覆盖整份替换包内模板；这里只读并提示，不替用户合并或删除。 */
+  #promptOverrideNotice() {
+    if (!this.#botDir) return '';
+    try {
+      const file = join(this.#botDir, 'worlds', this.id, 'ENV_PROMPT.md');
+      let text;
+      try { text = readFileSync(file, 'utf8'); }
+      catch (err) { if (err?.code === 'ENOENT') return ''; throw err; }
+      const missing = ['feast_life_block', 'feast_meal_origin_block', 'feast_weather_block']
+        .filter((key) => !new RegExp(`\\{\\{\\s*${key}\\s*(?:\\|[^}]*?)?\\}\\}`).test(text));
+      const revOf = (s) => s.match(/<!--\s*feast-env-prompt\s+rev=([^\s>]+)\s*-->/)?.[1];
+      const bundledRev = revOf(readFileSync(ENV_PROMPT, 'utf8'));
+      const reasons = [
+        ...missing.map((key) => `缺 {{${key}}}`),
+        /食时|一桌菜/.test(text) ? '仍使用旧名称「食时 / 一桌菜」' : '',
+        /默认\s*11:30/.test(text) ? '饭点写死默认 11:30' : '',
+        bundledRev && revOf(text) !== bundledRev ? `覆盖基于旧版（当前模板 ${bundledRev}）` : '',
+      ].filter(Boolean);
+      return reasons.length ? `提示词覆盖已过期：${reasons.join('；')}。请保留自定义段手动合并，改完请重启 Coo。` : '';
+    } catch (err) {
+      return `提示词覆盖自检失败：${msg(err)}。未改写覆盖文件。`;
+    }
+  }
+
   envPromptVars() {
     // 天气是独立的：哪怕「她的一天」整个关着，也该让鱼知道外面什么天气。
     const weather = this.#weatherLine();
@@ -2639,7 +2664,7 @@ export class FeastWorld {
       lamps: [{
         label: t.lamp,
         state: this.#started ? 'online' : 'offline',
-        hint: this.#started ? statusLine(state, this.cfg, now, this.timezone, this.#ownMealSlots()) : t.stopped,
+        hint: this.#started ? [statusLine(state, this.cfg, now, this.timezone, this.#ownMealSlots()), this.#promptOverrideHint].filter(Boolean).join(' ') : t.stopped,
       }],
       badges: [
         { label: t.badgeToday, value: eatenToday, tone: eatenToday > 0 ? 'on' : 'plain' },
@@ -3386,6 +3411,8 @@ export class FeastWorld {
       host?.log?.warn?.('鱼的每一天：吃过的记录读取失败，已停用吃饭写入，请到今天面板恢复', { err: msg(err) });
     }
     this.#started = true;
+    this.#promptOverrideHint = this.#promptOverrideNotice();
+    if (this.#promptOverrideHint) host?.log?.warn?.(this.#promptOverrideHint);
     // envPromptVars() 是同步的：启动就得把今天/明天读进内存。
     // 落占位与推事件在 #lifeEnsure 里，重启幂等，不会重复叫她写同一天。
     try {
