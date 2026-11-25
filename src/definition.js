@@ -78,10 +78,6 @@ const TOOL_SUMMARIES = {
     zh: '不用等叫醒：现在就想干点什么时，用它拿一份例子和记账办法。',
     en: 'Start without waiting for a wake-up: hands her example ideas and how to log it.',
   },
-  feast_life_journal: {
-    zh: '回看一天的计划与实际，手动写小标题，从真实记录保存文字纪念卡。',
-    en: 'Review plans and actual records, set a manual title, and save selected real moments as text keepsakes.',
-  },
   feast_life_style: {
     zh: '预览并按用户要求应用安静、日常或多一点互动的生活提醒设置。',
     en: 'Preview and apply quiet, daily or livelier reminders at the user’s request.',

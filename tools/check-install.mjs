@@ -31,6 +31,7 @@ for (const line of block[1].split('\n')) {
 }
 
 const unquote = (raw) => {
+  if (raw === '$null') return null;
   if (raw === '$true') return true;
   if (raw === '$false') return false;
   // 单引号：PowerShell 里原样字符串，不转义。

@@ -2,9 +2,9 @@
 
 先给她一天，再给她一桌饭。
 
-当前发布版本为 `0.13.1`（待发）：文案对齐「从0开始的肥鱼大冒险」0.7.5，并把用户可见的世界名从「娱乐时间」换成新名，只改文案与图标，不改逻辑与配置键，详见 [CHANGELOG.md](CHANGELOG.md)。`0.13.0` 已于 2026-11-23 发布：D1 的联动配置读取与候选说明、D2 的「明确选择从0开始的肥鱼大冒险为地点和故事来源」（新增 `lifeStoryOn`，默认关闭），连同未单独发布的 `0.12.1` 三项界面修复一起发布。此前 `0.12.0` 加入生活回顾、手动标题与文字纪念卡、菜单快捷入口和尝鲜推荐、可预览确认的生活提醒预设，以及首页视觉与键盘交互整理。
+当前发布版本为 `0.14.0`（2026-11-24 已发布）：把「她自己的时间」里原来的三个联动开关合并成一个「地点与故事来源」单选，已有配置自动迁移。本工作区在往 `0.15.0` 走：移除了「当天的小标题 + 文字纪念卡」，并把时间线精简成一行一段，详见 [CHANGELOG.md](CHANGELOG.md)。`0.13.0` 已于 2026-11-23 发布：D1 的联动配置读取与候选说明、D2 的地点与故事来源选择，连同未单独发布的 `0.12.1` 三项界面修复一起发布；`0.13.1` 只把文案与图标对齐「从0开始的肥鱼大冒险」0.7.5。npm 发布与推送仍由维护者本人执行。
 
-新增两条工具：`feast_life_journal` 按日期回看实际记录、设手动标题、从实际 ID 保存或导出文字卡；`feast_life_style` 列出/预览/按用户明确要求应用三套提醒预设。面板与工具共用实现。记录与日程始终分开，不自动生成纪念卡、完成小事或调用模型；预设只改七项已有提醒设置。当前为 20 个工具、7 个事件、43 项配置（默认值含 `enabled` 共 44 键），面板数量不变，详细操作见使用指南。
+新增工具 `feast_life_style`：列出/预览/按用户明确要求应用三套提醒预设。面板与工具共用实现。记录与日程始终分开，不自动完成小事或调用模型；预设只改七项已有提醒设置。当前为 19 个工具、7 个事件、41 项配置（默认值含 `enabled` 共 42 键），面板数量不变，详细操作见使用指南。
 
 本轮还补齐日期条与按需月历、独立往期阅读、跨面板浏览记忆、仅会话保留的文字草稿，以及就地反馈和稳定局部刷新。浏览偏好按实例隔离；计划、事实、保存结果和读取结果分别说明。UI只读接口不增加模型工具或提醒，详细交互见使用指南。
 
@@ -12,7 +12,7 @@
 
 记录正常更新时保留一份上次有效内容的 `.bak`。损坏记录在首页显示异常，支持重新读取；有有效备份才显示恢复，恢复前另存原文件为 `.corrupt-时间戳-标识`。主记录损坏时仍能打开首页恢复，吃饭相关写入暂停。等待她写明天超过十分钟后，可以手动重发邀请，原日程保留。
 
-> **只想学会怎么用？** 看 [`GUIDE.md`](GUIDE.md)：三分钟上手、四个面板怎么点、一起吃饭怎么玩、43 项配置（分 6 张卡；默认值含 `enabled` 共 44 键）、常见情况。
+> **只想学会怎么用？** 看 [`GUIDE.md`](GUIDE.md)：三分钟上手、四个面板怎么点、一起吃饭怎么玩、41 项配置（分 6 张卡；默认值含 `enabled` 共 42 键）、常见情况。
 > 这一份 README 讲的是"里面有什么、为什么这么做"。
 
 0.7.0 起她有自己的日子：每晚到点请她自己写明天怎么过，第二天按它过；主人能在「今天」面板看此刻她在哪儿、临时改掉某一段。下面「[她的一天](#她的一天)」一节讲这个。0.7.3 起她会看**真实天气**（默认关：填了你自己城市的名字才提，见下面「天气」一节）。
@@ -22,17 +22,17 @@
 | 扩展 | 联动内容 | 开关 |
 | --- | --- | --- |
 | 「鱼的生图包」`cortico-world-imggen` | 写日程时列出衣柜/场景，发图时穿着、地点对得上 | `lifeWardrobeOn` |
-| 「从0开始的肥鱼大冒险」`cortico-world-fun` | 保留旧出游提示；主动选择 D2 后，按需查询合并后的地点与故事 | `lifeFreeFunOn`、`lifeStoryOn` |
-| 「鱼的小世界」`cortico-world-map` | **已废弃**，旧路径仅为兼容保留；D2 生效时仅省略自动行 | `lifeFreeMapOn` |
+| 「从0开始的肥鱼大冒险」`cortico-world-fun` | `story` 显式选择故事来源；`legacy` 保留旧提示 | `lifePlaceSource` |
+| 「鱼的小世界」`cortico-world-map` | **已废弃**；旧提示仅由 `legacy` 兼容 | `lifePlaceSource` |
 | 「鱼的每一天」（别的扩展反过来用它） | 可在 `lifeFreeMenu` 里手写自由时间的例子 | — |
 
-鱼的小世界已废弃、不再更新，它的地点、住所、画风、封面和浏览能力已并入从0开始的肥鱼大冒险；旧提示与独立开关只为兼容保留，新用户不必安装。`lifeStoryOn` 默认 `false`，需由用户明确选择从0开始的肥鱼大冒险作为地点与故事来源；生效还要求 `lifeFreeFunOn !== false` 与 `worlds.fun.enabled === true`。开关、启用字段和包版本都不证明当前会话有工具或权限。D2 仅省略自动生成的旧 fun/map 行，保留用户候选、菜单、排序与两个独立开关；关闭后回到原有追加与去重路径。两边仍是独立来源，不自动合并两个“家”或迁移住所。
+鱼的小世界已废弃、不再更新，它的地点、住所、画风、封面和浏览能力已并入从0开始的肥鱼大冒险。`lifePlaceSource` 提供 `legacy`、`story`、`off` 三种选择：默认运行时迁移为 `legacy`；`story` 是明确 opt-in，不受旧 fun 提示开关否决，也不会在来源不可用时回退；`off` 不添加自动提示，用户手写内容照常保留。安装器会根据旧开关迁移缺失/null 的选择：旧 story 开且 fun 未关→`story`，fun/map 都关→`off`，其余→`legacy`；既有旧键保留供 legacy 细粒度兼容。
 
 旧用户无需卸载小世界，新用户无需为迁移额外安装旧插件。指定故事有两处入口：用户在从0开始的肥鱼大冒险「出游」面板确认开始，或直接在聊天里用 `fun_story_start` / `fun_story_act`（「文字通道也能玩故事」默认开启，关掉后聊天里只剩候选与详情）；会话里没有这两个工具或它们报未开启时，回到「出游」面板。你明确说选哪个时，她可以按你的原话（含序号）以你的名义提交并记为 owner；含糊的话只给待确认提议；轮到鱼时以 fish 身份提交；结束仍要你确认。计划、到点和普通 `fun_go` 都不等于指定故事开局。用户明确选择记生活后，才用 `feast_life_play(activity,note)` 留下实际摘要；保存成功才算记下。暂停、试玩、未完成不自动完成或记账，复制摘要不等于同步，也没有 `sourceRef` 幂等保证。操作见[使用指南](GUIDE.md#从计划到游玩记录)，准确接口见[D2 开发说明](#d2-故事查询契约开发说明)。
 
 ### D2 migration (English)
 
-`worlds.feast.lifeStoryOn` defaults to `false`. Opt in to choose Adventures of Fat Fish from Scratch for places and stories; this also requires `lifeFreeFunOn !== false` and `worlds.fun.enabled === true`. Switches and package versions do not prove tool access in the current session. Only generated legacy fun/map hints are omitted: your text, order and both independent switches remain. Turn D2 off to restore the legacy hint path. The two place sources remain separate; their homes are never merged automatically.
+`worlds.feast.lifePlaceSource` is the single visible choice: `legacy` keeps the old fun/map hints, `story` opts into Adventures of Fat Fish from Scratch places and stories, and `off` adds no generated place hints. Story mode does not fall back when the selected source is unavailable. Existing configurations are migrated from the three former switches, preserving their legacy fine-grained preferences.
 
 A specific story starts either after you confirm it in the Outing panel of Adventures of Fat Fish from Scratch, or directly from the conversation through `fun_story_start` / `fun_story_act` ("play stories from text" is on by default; with it off, chat keeps only the candidate and detail queries). If those tools are absent or report themselves disabled, go back to the Outing panel. When you explicitly say which option to take, the assistant may submit it on your behalf from your own words (including ordinals) and the receipt records `owner`; vague words only produce a proposal to confirm. On the fish's own turn it submits as `fish`, and closing still needs your confirmation. `fun_go` does not launch a specified story, and the management tool `fun_story` is not a query or launch substitute. Match a saved recap to the target trip ID or run ID; the most recent saved recap may be about an earlier trip. A free-time invitation is not consent to record. Record actual play only when you explicitly choose to, using `feast_life_play(activity,note)`. Its receipt is plain `text`; claim success only after saving succeeds. Paused, unfinished and playtest runs are never automatically completed or recorded. Copying a recap is not a sync, and repeated writes have no `sourceRef` idempotency guarantee. See the [developer contract notes](#d2-故事查询契约开发说明) for exact tools and version evidence.
 
@@ -278,25 +278,19 @@ Cortico 的 `envPromptVars()` **只在前缀重建时重算**，不是每轮请�
 - 发一条空间动态（qq_qzone action=post）
 ```
 
-### 和「从0开始的肥鱼大冒险」联动（0.7.4，旧路径）
+### 地点来源选择（`lifePlaceSource`）
 
-未选择 D2 或其前提不满足时，「从0开始的肥鱼大冒险」（`cortico-world-fun`）的 `worlds.fun.enabled` 为 `true` 且 `lifeFreeFunOn` 未关闭，例子末尾可追加原有提示：
+在「她自己的时间」卡选择一个模式：`legacy` 沿用旧 fun/map 自动提示；`story` 仅在肥鱼大冒险已启用时提供其地点与故事建议，不回退到旧地图；`off` 不自动添加地点提示，手写菜单照常保留。
 
-```
-- 出门去逛逛：fun_places 看今天能去哪 → fun_go 进门 → fun_wander 逛一处 → fun_home 收摊
-```
+### 鱼的小世界旧路径（由 `lifePlaceSource` 控制）
 
-鱼的每一天只读取启用字段。菜单已提到 `fun_*` 时跳过追加。关闭 `lifeFreeFunOn` 只停自动追加，手写内容仍保留。
-
-### 和「鱼的小世界」联动（0.7.5，旧路径）
-
-D2 未生效时，旧的「鱼的小世界」（`cortico-world-map`）的 `worlds.map.enabled` 为 `true` 且 `lifeFreeMapOn` 未关闭，例子里可追加原有提示：
+旧提示仅在 `lifePlaceSource: legacy` 时参与；手写 `map_*` 时会跳过自动地图行。地图世界已废弃，安装可选。
 
 ```
 - 看看周围、去个常去的地方：map_places 看有哪些地方 → map_look 看这一处长什么样
 ```
 
-菜单已提到 `map_*` 时跳过追加。两行可并存，从0开始的肥鱼大冒险在前。开关各自控制对应的自动提示，工具能否调用以当前会话为准。
+菜单已提到 `map_*` 时跳过追加。两行可并存，从0开始的肥鱼大冒险在前。菜单已提到 `map_*` 时跳过追加。旧 fun/map 提示仅由 `legacy` 来源选择统一控制，是否追加还取决于对应 World 是否启用；工具能否调用以当前会话为准。
 
 
 **记账单独存一份** `<数据目录>/feast/life/play-YYYY-MM-DD.json`，不写进日程：`feast_life_plan` 会整个重写一天，记进去她下次交回就覆盖了。计划和事实的生命周期不同，就该分开存。
@@ -405,7 +399,7 @@ D2 未生效时，旧的「鱼的小世界」（`cortico-world-map`）的 `world
 - 应用 15:00 才打开这种：一天一档都没叫过的话，补最近过去的那一顿，不让一整天白过
 - 上一顿挂太久（2 小时）就放掉，但**同一拍还会看下一档**——午饭没吃不该把晚饭一起吞掉
 
-配置项（`worlds.feast.*`，全是热改）：配置卡 43 项，`DEFAULTS` 含宿主管理的 `enabled` 共 44 键。
+配置项（`worlds.feast.*`，全是热改）：配置卡 41 项，`DEFAULTS` 含宿主管理的 `enabled` 共 42 键。
 
 | 键 | 默认 | 说明 |
 | --- | --- | --- |
@@ -444,9 +438,7 @@ D2 未生效时，旧的「鱼的小世界」（`cortico-world-map`）的 `world
 | `lifeFreeBusyCall` | `false` | **忙着的时候也叫**（0.8.0）。开=上班/通勤/开会那几档照样叫，但换成报备措辞；关=不叫、面板留痕。睡觉永远不叫 |
 | `lifeFreeMenu` | 4 条通用说法 | 叫醒时贴给她的菜单。**默认不点名任何别的扩展的工具**；要用具体工具自己填 |
 | `lifeFreeAskReport` | `true` | 做完要不要提醒她跟主人说一句 |
-| `lifeFreeFunOn` | `true` | **出门逛逛那一行**。旧路径中，从0开始的肥鱼大冒险配置启用且菜单未提到 `fun_*` 时追加旧提示；D2 同样要求此项未设为 `false`。关闭不删手写内容，配置启用不证明工具能力 |
-| `lifeFreeMapOn` | `true` | **看看周围那一行**。旧路径中，旧小世界配置启用且菜单未提到 `map_*` 时追加旧提示；D2 生效时省略自动行，但保留开关值与手写内容 |
-| `lifeStoryOn` | `false` | **用「从0开始的肥鱼大冒险」的地点和故事**。用户明确选择新来源；还需 `lifeFreeFunOn !== false` 和 `worlds.fun.enabled === true`。仅省略自动旧 fun/map 行，保留文本、排序和独立开关；关闭回旧路径，开关与版本不证明会话能力 |
+| `lifePlaceSource` | `legacy` | 地点与故事来源：`legacy` 沿用旧 fun/map 提示；`story` 选择肥鱼大冒险地点与故事，来源不可用时不回退；`off` 不自动添加，保留手写内容。旧配置升级时会迁移已有选择 |
 | `lifeWardrobeOn` | `true` | **生图联动总开关**：扫素材库、列给她、自动补穿着、提示词互指 |
 | `lifeWardrobeDir` | 空 | 素材库目录。留空自动跟 imggen 的 `libraryRoot`，再降级到 `<数据目录>/imggen-library`。配置页上有原生选目录按钮 |
 | `lifeWardrobeAutoOutfit` | `true` | 自动补 outfit（情境穿搭 > 情境默认 > 延续上一段 > 场景默认 > 默认服饰） |
@@ -489,7 +481,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -CooRoot "C:\Users\asus\C
 
 ## 从市场装
 
-这个包也发在 npm（`cortico-world-feast`），Coo 的市场会收录它。从市场装的话不用跑上面的脚本：市场会把包装进 `data\extensions\node_modules`，启用后在世界的配置里能看到同样的 43 项配置（分成 6 张卡；默认值含 `enabled` 共 44 键）。
+这个包也发在 npm（`cortico-world-feast`），Coo 的市场会收录它。从市场装的话不用跑上面的脚本：市场会把包装进 `data\extensions\node_modules`，启用后在世界的配置里能看到同样的 41 项配置（分成 6 张卡；默认值含 `enabled` 共 42 键）。
 
 包名和收录的细节、发版步骤见 [PUBLISHING.md](PUBLISHING.md)。
 

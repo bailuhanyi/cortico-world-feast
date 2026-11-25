@@ -631,64 +631,6 @@
       }
     },
     {
-      "name": "feast_life_journal",
-      "description": "回看计划与实际记录；手动设标题，或从实际记录ID保存1–2条为文字纪念卡。卡不会自动生成。",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "action": {
-            "type": "string",
-            "enum": [
-              "view",
-              "title",
-              "card",
-              "export"
-            ]
-          },
-          "date": {
-            "type": "string",
-            "description": "today / YYYY-MM-DD，默认今天。"
-          },
-          "title": {
-            "type": "string",
-            "maxLength": 60,
-            "description": "手动标题，title动作可用空串清除。"
-          },
-          "selectedIds": {
-            "type": "array",
-            "minItems": 1,
-            "maxItems": 2,
-            "uniqueItems": true,
-            "items": {
-              "type": "string"
-            },
-            "description": "card动作填view返回的实际记录ID。"
-          },
-          "cardId": {
-            "type": "string",
-            "description": "export动作填已有纪念卡ID。"
-          },
-          "offset": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "view的实际记录起始位置，默认0。"
-          }
-        },
-        "required": [
-          "action"
-        ],
-        "additionalProperties": false
-      },
-      "tags": [
-        "read",
-        "write"
-      ],
-      "summary": {
-        "zh": "回看一天的计划与实际，手动写小标题，从真实记录保存文字纪念卡。",
-        "en": "Review plans and actual records, set a manual title, and save selected real moments as text keepsakes."
-      }
-    },
-    {
       "name": "feast_life_style",
       "description": "生活提醒预设：list查询，preview查看差异；仅按用户明确要求apply并带回预览revision。保留工作规则与日程。",
       "parameters": {

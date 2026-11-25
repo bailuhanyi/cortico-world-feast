@@ -34,7 +34,6 @@ test('month boundaries include leap day and cross the year correctly', async () 
   assert.equal(feb.days.length, 29);
   assert.equal(feb.days.at(-1).date, '2024-02-29');
   assert.equal(day(feb, '2024-02-29').hasActual, null, 'future day facts are not read or marked');
-  assert.equal(day(feb, '2024-02-29').hasCards, null);
 
   const endOfYear = await readCalendarMonth(dataDir, '2023-12', {
     eaten: [{ id: 'retained-meal', at: ms('2023-12-31T22:00:00Z') }], recordsAvailable: true,
@@ -56,7 +55,6 @@ test('plans never count as actual, while only retained meal and play facts count
     nowMs: ms('2026-11-20T12:00:00Z'), timezone: UTC,
   });
   assert.equal(day(out, '2026-11-10').hasActual, false, 'plan-only dates are not facts');
-  assert.equal(day(out, '2026-11-10').hasCards, false);
   assert.equal(day(out, '2026-11-09').hasActual, true, 'retained meal fact is visible');
   assert.equal(day(out, '2026-11-08').hasActual, false, 'unrecorded day is false only when sources are readable');
 });
@@ -65,14 +63,11 @@ test('damaged sources become unknown with issues; known actual still yields true
   const dataDir = await tempDir();
   const lifeDir = join(dataDir, 'feast', 'life');
   await mkdir(lifeDir, { recursive: true });
-  await mkdir(join(dataDir, 'feast', 'journal'), { recursive: true });
   await writeFile(join(lifeDir, 'play-2026-11-19.json'), '{broken', 'utf8');
-  await writeFile(join(dataDir, 'feast', 'journal', '2026-11-19.json'), '{broken', 'utf8');
   const common = { recordsAvailable: true, nowMs: ms('2026-11-19T12:00:00Z'), timezone: UTC };
   const unknown = await readCalendarMonth(dataDir, '2026-11', { ...common, eaten: [] });
   assert.equal(day(unknown, '2026-11-19').hasActual, null);
-  assert.equal(day(unknown, '2026-11-19').hasCards, null);
-  assert.deepEqual(day(unknown, '2026-11-19').issues.map(({ key }) => key).sort(), ['journal', 'play']);
+  assert.deepEqual(day(unknown, '2026-11-19').issues.map(({ key }) => key).sort(), ['play']);
 
   const known = await readCalendarMonth(dataDir, '2026-11', {
     ...common, eaten: [{ id: 'retained-meal', at: ms('2026-11-19T11:00:00Z') }],
@@ -93,16 +88,14 @@ test('unavailable meals and unreadable play remain unknown rather than false', a
   assert.ok(day(out, '2026-11-19').issues.some(({ key }) => key === 'play'));
 });
 
-test('future play and journal files are not read', async () => {
+test('future play files are not read', async () => {
   const dataDir = await tempDir();
   const future = '2026-11-20';
   await mkdir(join(dataDir, 'feast', 'life', `play-${future}.json`), { recursive: true });
-  await mkdir(join(dataDir, 'feast', 'journal', `${future}.json`), { recursive: true });
   const out = await readCalendarMonth(dataDir, '2026-11', {
     eaten: [], recordsAvailable: true, nowMs: ms('2026-11-19T12:00:00Z'), timezone: UTC,
   });
   assert.equal(day(out, future).hasActual, null);
-  assert.equal(day(out, future).hasCards, null);
   assert.deepEqual(day(out, future).issues, []);
 });
 

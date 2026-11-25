@@ -166,7 +166,6 @@ const CSS = `
 /* 宿主隐藏原生勾选框后，通用 input 背景会盖住勾选态；记录选择交回浏览器绘制。 */
 .feast .feast-actual-row>input[type="checkbox"]{appearance:auto;-webkit-appearance:auto;flex:none;width:18px;height:18px;padding:0;margin:0;accent-color:var(--fe-accent)}
 .feast-category{display:inline-block;font-size:11.5px;font-weight:400;line-height:1.5;padding:1px 6px;border:1px solid var(--fe-line);border-radius:999px;color:var(--fe-dim);white-space:normal;max-width:100%;flex:none}
-.feast-tl-a .feast-category{margin-left:7px;vertical-align:baseline}
 .feast-tl-row[data-category="sleep"]{--fe-timeline-tone:#8fa0bd}
 .feast-tl-row[data-category="work"]{--fe-timeline-tone:#c3a274}
 .feast-tl-row[data-category="commute"]{--fe-timeline-tone:#86b7aa}
@@ -175,9 +174,6 @@ const CSS = `
 .feast-tl-dot{position:absolute;left:7.5px;top:17px;width:8px;height:8px;border-radius:50%;background:var(--fe-timeline-tone,var(--fe-line));pointer-events:none}
 .feast-tl-row.is-now .feast-tl-dot{background:var(--fe-accent);outline:3px solid color-mix(in srgb,var(--fe-accent) 18%,var(--fe-card));outline-offset:2px}
 .feast-tl-row.is-past .feast-tl-dot{opacity:.5}
-.feast-tl-detail{margin-top:3px;font-size:12.5px}
-.feast-tl-detail summary{color:var(--fe-dim)}
-.feast-tl-detail[open] summary{margin-bottom:5px}
 .feast-work-preview{border:1px solid var(--fe-accent);border-radius:var(--radius-md,10px);padding:9px 11px;margin-top:9px;background:color-mix(in srgb,var(--fe-accent) 5%,var(--fe-card))}
 .feast-work-compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:8px}
 .feast-work-side{border:1px solid var(--fe-line);border-radius:var(--radius-sm,6px);padding:7px 9px;min-width:0}
@@ -240,10 +236,6 @@ const CSS = `
 .feast-calendar-grid button:disabled{opacity:.4;cursor:default}
 .feast-calendar-marks{font-size:11.5px;line-height:1;color:var(--fe-accent);min-height:1em}
 .feast-view-status:empty{display:none}.feast-view-status{margin-bottom:8px}
-.feast-journal-records{display:flex;flex-direction:column;gap:5px;min-width:0}
-.feast-journal-cards>details>summary{cursor:pointer;font-size:13px;line-height:1.65}
-.feast-journal-cards>details[open]>summary{margin-bottom:7px}
-.feast-journal-tools{margin-top:7px}
 @media(prefers-reduced-motion:reduce){.feast,.feast *,.feast *::before,.feast *::after{animation:none!important;transition:none!important;transform:none!important;scroll-behavior:auto!important}}
 `;
 
@@ -257,8 +249,6 @@ const TABLE = {
     uiRetry: "重试读取",
     uiInviteSent: "邀请已发出，等待她回应。",
     uiServeWaiting: (name) => `${name || "餐点"}已上桌，等待她来吃。`,
-    uiTitleSaved: (date) => `${date}的小标题已保存。`,
-    uiCardSaved: (date) => `${date}的纪念卡已保存，可展开下载文字。`,
     uiPresetSaved: (name) => `已应用${name}，已有日程保持原样。`,
     uiReviewTitle: (date) => `${date}的回顾`,
     uiReviewLoading: (date) => `正在读取${date}的回顾…`,
@@ -270,19 +260,19 @@ const TABLE = {
     uiNextMonth: "下个月",
     uiCalendarLoading: "正在读取这个月的记录标记…",
     uiCalendarFailed: "日期标记暂未更新，仍可选择日期。",
-    uiCalendarLegend: "● 可用实际记录　◇ 纪念卡；无标记不代表当天没有活动。",
+  uiCalendarLegend: "● 有实际记录；无标记不代表当天没有活动。",
     uiHasActual: "有可用实际记录",
-    uiHasCards: "有纪念卡",
     uiUnknownRecords: "部分记录暂时无法读取",
     uiNoAvailableRecords: "当前没有可用记录标记",
     uiNewDay: "已经进入新的一天，当前阅读内容和草稿仍保留。",
     uiPlanSent: "邀请已发出，原计划保留，等待她回应。",
     uiRecordsUpdated: "有新记录，已更新实际记录列表。",
-    uiCardBody: "展开纪念卡正文",
     uiExpandRecords: "展开全部实际记录",
     uiCollapseRecords: "收起较早记录",
     uiHistoryPlan: "当时的计划",
     uiHistoryActual: "这一天留下的实际记录",
+  actualEmpty: "这一天没有可用的实际记录。",
+  actualCoverage: "只列当前仍保存的实际记录；没有记录不代表当天什么也没做。日程只是打算。",
     uiNothingSelected: "请选择日期查看回顾。",
     quickAll: "全部",
     quickLiked: "她喜欢的",
@@ -296,26 +286,6 @@ const TABLE = {
     previewing: "正在预览…",
     controlsTitle: "生活设置与调整",
     pastTitle: "生活回顾与往期",
-    journalTitle: "当天的小标题",
-    journalTitlePh: "手动留一句标题（最多60字）",
-    journalSaveTitle: "保存小标题",
-    journalUseTitle: "用作小标题",
-    journalTools: "留个小标题或纪念卡",
-    journalEmpty: "这一天没有可用的实际记录。",
-    journalCoverage: "这里只展示当前仍保存的实际记录；没有记录不代表当天什么也没做。日程仍然只是打算。",
-    journalSelect: "选择1–2条实际记录，留成文字纪念卡。",
-    journalCardTitle: "纪念卡标题（可选）",
-    journalSaveCard: "保存纪念卡",
-    journalCards: "已保存的纪念卡",
-    journalManual: "手动标题",
-    journalDownload: "下载文字卡",
-    journalExporting: "正在导出…",
-    journalExportReady: "文字已展开，可下载或手动复制。",
-    journalDownloadUnavailable: "当前环境不支持下载，请复制下方文字。",
-    journalBadSelection: "请选择1–2条实际记录。",
-    journalDate: "回看日期",
-    journalOpen: "查看这一天",
-    journalMissing: "这一天尚未保存小标题或纪念卡。",
     presetTitle: "生活提醒预设",
     presetHint: "只调整下面列出的提醒设置，不改工作规则、饭点时刻、联动或已有日程。应用后仍能单独调整。",
     presetQuiet: "安静陪伴",
@@ -523,8 +493,6 @@ const TABLE = {
     uiRetry: "Retry reading",
     uiInviteSent: "Invitation sent; waiting for her response.",
     uiServeWaiting: (name) => `${name || "The meal"} is on the table, waiting for her.`,
-    uiTitleSaved: (date) => `The title for ${date} is saved.`,
-    uiCardSaved: (date) => `The memory card for ${date} is saved. Expand it to download the text.`,
     uiPresetSaved: (name) => `${name} applied. Existing plans stay as they are.`,
     uiReviewTitle: (date) => `Review of ${date}`,
     uiReviewLoading: (date) => `Loading the review for ${date}…`,
@@ -536,18 +504,18 @@ const TABLE = {
     uiNextMonth: "Next month",
     uiCalendarLoading: "Loading this month’s record markers…",
     uiCalendarFailed: "Could not update the markers. Dates are still selectable.",
-    uiCalendarLegend: "● Available actual records   ◇ Memory cards. No marker does not mean nothing happened.",
+  uiCalendarLegend: "● Actual records available. No marker does not mean nothing happened.",
     uiHasActual: "Actual records available",
-    uiHasCards: "Memory cards saved",
     uiUnknownRecords: "Some records could not be read",
     uiNoAvailableRecords: "No available record markers",
     uiNewDay: "A new day has started. Your current view and drafts are still here.",
     uiPlanSent: "Invitation sent. The original plan stays until she responds.",
     uiRecordsUpdated: "New actual records are shown below.",
-    uiCardBody: "Expand memory-card text",
     uiExpandRecords: "Show all actual records",
     uiCollapseRecords: "Hide earlier records",
     uiHistoryPlan: "The plan for that day",
+  actualEmpty: "No actual records are available for this day.",
+  actualCoverage: "Only records still stored are listed. Missing records do not mean nothing happened. Plans remain intentions.",
     uiHistoryActual: "Actual records for this day",
     uiNothingSelected: "Choose a date to review.",
     quickAll: "All",
@@ -562,26 +530,6 @@ const TABLE = {
     previewing: "Preparing preview…",
     controlsTitle: "Life settings and adjustments",
     pastTitle: "Life reviews and past days",
-    journalTitle: "A title for this day",
-    journalTitlePh: "A manual title (up to 60 characters)",
-    journalSaveTitle: "Save day title",
-    journalUseTitle: "Use as day title",
-    journalTools: "Keep a title or a memory card",
-    journalEmpty: "No actual records are available for this day.",
-    journalCoverage: "Only records still stored are shown. Missing records do not mean nothing happened. Plans remain intentions.",
-    journalSelect: "Choose 1–2 actual records for a text memory card.",
-    journalCardTitle: "Memory-card title (optional)",
-    journalSaveCard: "Save memory card",
-    journalCards: "Saved memory cards",
-    journalManual: "Manual title",
-    journalDownload: "Download text card",
-    journalExporting: "Exporting…",
-    journalExportReady: "Text is expanded below for download or copying.",
-    journalDownloadUnavailable: "Downloads are unavailable here. Copy the text below.",
-    journalBadSelection: "Choose 1–2 actual records.",
-    journalDate: "Review date",
-    journalOpen: "View this day",
-    journalMissing: "No title or memory cards saved for this day yet.",
     presetTitle: "Life reminder presets",
     presetHint: "Only the reminder settings listed below change. Work rules, meal times, integrations and existing plans stay as they are. You can still adjust settings individually.",
     presetQuiet: "Quiet company",
@@ -1875,8 +1823,7 @@ const todayPanel = {
       const changeDraft = changeInputs && [changeInputs.startIn, changeInputs.endIn, changeInputs.actIn, changeInputs.categoryIn]
         .some((node) => node.value || node === document.activeElement);
       const threadInput = wrap.querySelector('input.feast-activity');
-      const journalDraft = [...journalDrafts.values()].some((draft) => draft.titleDirty || draft.cardDirty || draft.selected.size);
-      return Boolean(changeDraft || threadDraft || journalDraft || presetPreview || (threadInput && threadInput === document.activeElement));
+      return Boolean(changeDraft || threadDraft || presetPreview || (threadInput && threadInput === document.activeElement));
     };
 
     /** 改主意表单的三个输入框，点时间线时往里填。 */
@@ -1891,12 +1838,6 @@ const todayPanel = {
     let presetMessage = '';
     let presetBad = false;
     let presetId = ['quiet','daily','lively'].includes(browse.presetId) ? browse.presetId : 'daily';
-    const journalDrafts = session.journalDrafts instanceof Map ? session.journalDrafts : new Map(); session.journalDrafts = journalDrafts;
-    for (const [date,draft] of journalDrafts) { draft.message=''; draft.bad=false; if(!(draft.selected instanceof Set))draft.selected=new Set(); }
-    for (const [date,flags] of Object.entries(browse.journalViews || {})) {
-      if (!validViewDate(date) || !flags || typeof flags !== 'object' || journalDrafts.has(date)) continue;
-      journalDrafts.set(date,{title:'',cardTitle:'',titleDirty:false,cardDirty:false,selected:new Set(),message:'',bad:false,toolsOpen:flags.toolsOpen===true,recordsExpanded:flags.recordsExpanded===true,openCards:new Set(Array.isArray(flags.openCards)?flags.openCards.filter(id=>typeof id==='string').slice(0,12):[])});
-    }
     const downloadUrls = new Set();
     const dateLabel = (v) => v?.sourceDate ?? v?.date ?? '';
 
@@ -1942,21 +1883,12 @@ const todayPanel = {
         const where = it.scene || it.location;
         const activity = el('div', 'feast-tl-a');
         activity.appendChild(document.createTextNode(`${it.activity ?? ''}${where ? `（${where}）` : ''}`));
-        if (category) activity.appendChild(el('span', 'feast-category', t.todayCategory[category]));
         mid.appendChild(activity);
+        // 精简：一行活动名 +（有的话）一行她写的细节；穿着只在她真写了时并进这一行。
         const bits = [];
         if (it.detail) bits.push(it.detail);
         if (it.outfit) bits.push(`穿着${it.outfit}`);
-        if (it.props?.length) bits.push(`手边有${it.props.join('、')}`);
-        if (it.with?.length) bits.push(`和${it.with.join('、')}`);
-        if (bits.length) {
-          const details = el('details', 'feast-tl-detail');
-          details.appendChild(el('summary', null, category ? t.todayCategory[category] : (where || it.activity || '')));
-          details.appendChild(el('div', 'feast-tl-d', bits.join('；')));
-          details.addEventListener('click', (event) => event.stopPropagation());
-          details.addEventListener('keydown', (event) => event.stopPropagation());
-          mid.appendChild(details);
-        }
+        if (bits.length) mid.appendChild(el('div', 'feast-tl-d', bits.join('；')));
         row.appendChild(mid);
 
         // 饭点标记：这一段时间里落进了哪一档，就在行尾挂一个小标。
@@ -2478,8 +2410,7 @@ const todayPanel = {
       if(staging||!alive()||!viewPainted)return;
       stashCurrent();
       const safePositions={};for(const [key,value]of Object.entries(positions).slice(-14))if((key==='today'||validViewDate(key))&&Number.isFinite(Number(value)))safePositions[key]=Math.max(0,Math.min(1e7,Number(value)));
-      const journalViews={};for(const [date,draft]of [...journalDrafts.entries()].slice(-12))if(validViewDate(date))journalViews[date]={toolsOpen:draft.toolsOpen===true,recordsExpanded:draft.recordsExpanded===true,openCards:[...(draft.openCards||[])].slice(0,12)};
-      memory.saveBrowse({mode:viewing?'history':'today',date:viewing||'today',month:calendarMonth,positions:safePositions,timelineOpen:todayTimelineOpen,tomorrowOpen:tomorrowTimelineOpen,controlsOpen,pastOpen,workDailyOpen,presetId,journalViews});
+      memory.saveBrowse({mode:viewing?'history':'today',date:viewing||'today',month:calendarMonth,positions:safePositions,timelineOpen:todayTimelineOpen,tomorrowOpen:tomorrowTimelineOpen,controlsOpen,pastOpen,workDailyOpen,presetId});
     }
     function setViewStatus(message='',bad=false,retry=null) {
       if(!alive())return;
@@ -2518,10 +2449,10 @@ const todayPanel = {
       for(let i=1;i<=end.getUTCDate();i++){
         const date=calendarMonth+'-'+String(i).padStart(2,'0');const marker=markers.get(date);const future=date>latestDate;
         const day=el('button');day.setAttribute('data-date',date);day.setAttribute('aria-pressed',String(date===selected));day.disabled=future;
-        const labels=[date];if(marker?.hasActual===true)labels.push(t.uiHasActual);if(marker?.hasCards===true)labels.push(t.uiHasCards);
-        const unknown=!future&&(marker?.hasActual===null||marker?.hasCards===null);if(unknown)labels.push(t.uiUnknownRecords);else if(marker&&marker.hasActual===false&&marker.hasCards===false)labels.push(t.uiNoAvailableRecords);
+        const labels=[date];if(marker?.hasActual===true)labels.push(t.uiHasActual);
+        const unknown=!future&&marker?.hasActual===null;if(unknown)labels.push(t.uiUnknownRecords);else if(marker&&marker.hasActual===false)labels.push(t.uiNoAvailableRecords);
         day.setAttribute('aria-label',labels.join(' · '));day.title=labels.join(' · ');day.appendChild(el('span',null,String(i)));
-        day.appendChild(el('span','feast-calendar-marks',(marker?.hasActual===true?'● ':'')+(marker?.hasCards===true?'◇ ':'')+(unknown?'?':'')));
+        day.appendChild(el('span','feast-calendar-marks',(marker?.hasActual===true?'● ':'')+(unknown?'?':'')));
         day.onclick=()=>{calendarOpen=false;calendarSequence++;void openDay(date);};
         day.addEventListener('keydown',(event)=>{const amount={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7}[event.key];if(!amount)return;event.preventDefault();const destination=shiftDate(date,amount);const button=[...grid.querySelectorAll('button')].find(item=>item.getAttribute('data-date')===destination&&!item.disabled);button?.focus();});
         grid.appendChild(day);
@@ -2560,7 +2491,7 @@ const todayPanel = {
       if(!currentReview){seen.appendChild(el('div','feast-empty',t.uiNothingSelected));wrap.appendChild(seen);return;}
       const plan=el('details');plan.open=browse.historyPlanOpen===true;plan.appendChild(el('summary',null,t.uiHistoryPlan));plan.appendChild(daySection(viewing,currentReview.day,null));seen.appendChild(plan);
       for(const issue of currentReview.issues||[])seen.appendChild(el('div','feast-note is-bad',issue.message));
-      const actual=el('div','feast-today-actual');actual.appendChild(el('div','feast-block-t',t.uiHistoryActual));actual.appendChild(journalSection(viewing,currentReview.actual||[],currentReview.journal));seen.appendChild(actual);wrap.appendChild(seen);
+      const actual=el('div','feast-today-actual');actual.appendChild(el('div','feast-block-t',t.uiHistoryActual));actual.appendChild(actualSection(viewing,currentReview.actual||[]));seen.appendChild(actual);wrap.appendChild(seen);
     }
 
     function feedback(text = '', bad = false) {
@@ -2569,119 +2500,19 @@ const todayPanel = {
       return node;
     }
 
-    function journalSection(date, actual, journal) {
-      let draft = journalDrafts.get(date);
-      if (!draft) {
-        draft = { title: journal?.title ?? '', cardTitle: '', titleDirty: false, cardDirty: false, selected: new Set(), message: '', bad: false };
-        journalDrafts.set(date, draft);
-      } else if (!draft.titleDirty) draft.title = journal?.title ?? '';
-      if(!(draft.openCards instanceof Set))draft.openCards=new Set();
-      const box = el('div', 'feast-journal');
-      const heading=mark(el('div'),'journal-title');if(journal?.title)heading.appendChild(el('div','feast-today-title',t.journalManual+': '+journal.title));box.appendChild(heading);
-      const recordsHost=mark(el('div','feast-journal-records'),'journal-records');box.appendChild(recordsHost);
-      const actuals = actual ?? [];
-      const available = new Set(actuals.map((entry) => entry.id));
-      for (const id of draft.selected) if (!available.has(id)) draft.selected.delete(id);
-      if (!actuals.length) recordsHost.appendChild(el('div', 'feast-empty', t.journalEmpty));
-      const visibleRecords=draft.recordsExpanded?actuals:actuals.slice(-5);
-      for (const entry of visibleRecords) {
-        const row = el('label', 'feast-actual-row');
-        const check = el('input'); check.type = 'checkbox'; check.checked = draft.selected.has(entry.id);
-        check.disabled = !journal || operating;
-        check.setAttribute('aria-label', entry.hm + ' ' + entry.text);
-        check.onchange = () => {
-          if (check.checked && draft.selected.size >= 2) { check.checked = false; notify(t.journalBadSelection, true); return; }
-          if (check.checked) draft.selected.add(entry.id); else draft.selected.delete(entry.id);
-        };
-        row.appendChild(check);
+    /** 实际记录：只列已经发生的事，不提供勾选、标题或纪念卡。 */
+    function actualSection(date, actual) {
+      const box = mark(el('div', 'feast-journal'), 'actual-list');
+      const list = Array.isArray(actual) ? actual : [];
+      if (!list.length) { box.appendChild(el('div', 'feast-empty', t.actualEmpty)); return box; }
+      for (const entry of list) {
+        const row = el('div', 'feast-actual-row');
         row.appendChild(el('span', 'feast-item-t', entry.hm || ''));
         row.appendChild(el('span', 'feast-category', entry.kind === 'meal' ? t.todayActualMeal : t.todayActualActivity));
         row.appendChild(el('span', 'feast-item-n', (entry.text || '') + (entry.note ? ' · ' + entry.note : '')));
-        const useTitle = el('button', null, t.journalUseTitle);
-        useTitle.disabled = !journal || operating;
-        useTitle.onclick = (event) => {
-          event?.preventDefault?.();
-          draft.title = [...entry.text].slice(0, 60).join(''); draft.titleDirty = true;
-          tools.open = true;
-          title.value = draft.title; title.focus();
-        };
-        row.appendChild(useTitle);
-        recordsHost.appendChild(row);
+        box.appendChild(row);
       }
-      if(actuals.length>5){const more=el('button',null,draft.recordsExpanded?t.uiCollapseRecords:t.uiExpandRecords+' ('+actuals.length+')');more.onclick=()=>{draft.recordsExpanded=!draft.recordsExpanded;render();rememberView();};recordsHost.appendChild(more);}
-      box.appendChild(el('div', 'feast-note', t.journalCoverage));
-      if (!journal) return box;
-      const tools = mark(el('details','feast-journal-tools'),'journal-tools');
-      tools.open = Boolean(draft.toolsOpen || draft.titleDirty || draft.cardDirty || draft.selected.size || draft.message);
-      tools.addEventListener('toggle',()=>{if(!alive()||staging||!root.contains(tools))return;draft.toolsOpen=tools.open;if(!tools.open)draft.message='';rememberView();});
-      tools.appendChild(el('summary', null, t.journalTools));
-      const titleForm = el('div', 'feast-form');
-      const title = el('input', 'feast-journal-title'); title.value = draft.title; title.maxLength = 120;
-      title.placeholder = t.journalTitlePh; title.setAttribute('aria-label', t.journalTitle);
-      title.oninput = () => { draft.title = title.value; draft.titleDirty = true; };
-      const saveTitle = el('button', null, t.journalSaveTitle); saveTitle.disabled = operating;
-      const status = feedback(draft.message, draft.bad);
-      const save = async (button, payload) => {
-        if (operating) return;
-        operating = true; button.disabled = true; button.textContent = t.saving;
-        status.textContent = t.saving; draft.message = t.saving; draft.bad = false;
-        try {
-          const result = await ctx.invoke('journal', [{ date, ...payload }]);
-          if (result?.ok === false) throw new Error(result.message || t.sayNo);
-          draft.message = payload.action === 'title' ? t.uiTitleSaved(date) : t.uiCardSaved(date); draft.bad = false;
-          if(payload.action==='title'){if(draft.title===payload.title)draft.titleDirty=false;}
-          else {if(draft.cardTitle===payload.title&&JSON.stringify([...draft.selected])===JSON.stringify(payload.selectedIds)){draft.selected.clear();draft.cardDirty=false;draft.cardTitle='';cardTitle.value='';for(const check of recordsHost.querySelectorAll('input'))if(check.type==='checkbox')check.checked=false;}if(result.card?.id)draft.openCards.add(result.card.id);}
-          operating=false;if(!alive())return;status.textContent=draft.message;
-          if((viewing||data.date)===date){if(!viewing)await refresh({saved:true});else await openDay(date,{saved:true});}else notify(draft.message);
-        } catch (err) {
-          draft.bad = true; draft.message = t.failed(err?.message ?? err);
-          status.textContent = draft.message; status.classList.add('is-bad');
-        } finally { operating = false; button.disabled = false; button.textContent = payload.action === 'title' ? t.journalSaveTitle : t.journalSaveCard; }
-      };
-      saveTitle.onclick = () => void save(saveTitle, { action: 'title', title: draft.title });
-      titleForm.appendChild(title); titleForm.appendChild(saveTitle); tools.appendChild(titleForm);
-      tools.appendChild(el('div', 'feast-note', t.journalSelect));
-      const cardForm = el('div', 'feast-form');
-      const cardTitle = el('input', 'feast-card-title'); cardTitle.value = draft.cardTitle; cardTitle.maxLength = 120;
-      cardTitle.placeholder = t.journalCardTitle; cardTitle.setAttribute('aria-label', t.journalCardTitle);
-      cardTitle.oninput = () => { draft.cardTitle = cardTitle.value; draft.cardDirty = true; };
-      const saveCard = el('button', 'feast-btn-primary', t.journalSaveCard); saveCard.disabled = operating || !actuals.length;
-      saveCard.onclick = () => {
-        if (draft.selected.size < 1 || draft.selected.size > 2) { status.textContent = t.journalBadSelection; status.classList.add('is-bad'); return; }
-        void save(saveCard, { action: 'card', title: draft.cardTitle, selectedIds: [...draft.selected] });
-      };
-      cardForm.appendChild(cardTitle); cardForm.appendChild(saveCard); tools.appendChild(cardForm); tools.appendChild(status); box.appendChild(tools);
-      const cardsHost=mark(el('div','feast-journal-cards'),'journal-cards');box.appendChild(cardsHost);
-      if (journal.cards?.length) cardsHost.appendChild(el('div', 'feast-combo-h', t.journalCards));
-      for (const card of journal.cards ?? []) {
-        const saved = el('details', 'feast-memory-card');saved.setAttribute('data-card-id',card.id);saved.open=draft.openCards.has(card.id);
-        saved.addEventListener('toggle',()=>{if(saved.open)draft.openCards.add(card.id);else draft.openCards.delete(card.id);rememberView();});
-        saved.appendChild(el('summary',null,(card.title?t.journalManual+': '+card.title:date)+' · '+(card.entries[0]?.text||'').slice(0,48)));
-        for (const entry of card.entries) saved.appendChild(el('div', 'feast-note', entry.hm + ' · ' + entry.text + (entry.note ? ' · ' + entry.note : '')));
-        const download = el('button', null, t.journalDownload);
-        const exportStatus = feedback();
-        download.onclick = async () => {
-          download.disabled = true; download.textContent = t.journalExporting;
-          try {
-            const result = await ctx.invoke('journal', [{ action: 'export', date, cardId: card.id }]);
-            if (!alive()) return;
-            if (result?.ok === false || typeof result?.text !== 'string') throw new Error(result?.message || t.sayNo);
-            let output = saved.querySelector('textarea');
-            if (!output) { output = el('textarea'); output.readOnly = true; output.setAttribute('aria-label', t.journalCards); saved.appendChild(output); }
-            output.value = result.text; output.rows = 7;
-            exportStatus.textContent = t.journalExportReady;
-            if (typeof Blob !== 'function' || typeof URL?.createObjectURL !== 'function') { exportStatus.textContent = t.journalDownloadUnavailable; return; }
-            const url = URL.createObjectURL(new Blob(['\ufeff', result.text], { type: 'text/plain;charset=utf-8' }));
-            downloadUrls.add(url);
-            const link = el('a'); link.href = url; link.download = 'fish-day-' + date + '-' + card.id.slice(0, 8) + '.txt';
-            saved.appendChild(link);
-            try { link.click(); } finally { link.remove(); }
-            ctx.timeout(() => { URL.revokeObjectURL(url); downloadUrls.delete(url); }, 1000);
-          } catch (err) { exportStatus.textContent = t.failed(err?.message ?? err); exportStatus.classList.add('is-bad'); }
-          finally { download.disabled = false; download.textContent = t.journalDownload; }
-        };
-        saved.appendChild(download); saved.appendChild(exportStatus); cardsHost.appendChild(saved);
-      }
+      box.appendChild(el('div', 'feast-note', t.actualCoverage));
       return box;
     }
 
@@ -2778,7 +2609,7 @@ const todayPanel = {
       const storageHost=mark(el('div'),'storage');const storage=storageSection();if(storage)storageHost.appendChild(storage);wrap.appendChild(storageHost);
       if (!data.enabled) {
         wrap.appendChild(el('div', 'feast-empty', t.dayOff));
-        wrap.appendChild(journalSection(data.date, data.actual ?? [], data.journal));
+        wrap.appendChild(actualSection(data.date, data.actual ?? []));
         wrap.appendChild(pastSection());
         return;
       }
@@ -2827,7 +2658,7 @@ const todayPanel = {
       home.appendChild(nextCard);
       const actualCard = el('div', 'feast-stat feast-today-actual');
       actualCard.appendChild(el('div', 'feast-block-t', t.todayActualTitle));
-      actualCard.appendChild(journalSection(data.date, data.actual ?? [], data.journal));
+      actualCard.appendChild(actualSection(data.date, data.actual ?? []));
       home.appendChild(actualCard);
       wrap.appendChild(home);
 
@@ -2857,7 +2688,8 @@ const todayPanel = {
         tomorrowMeta.appendChild(el('span', 'feast-dim', data.tomorrow.source === 'pending'
           ? t.todayTomorrowRequestAt(formatted) : t.todayTomorrowUpdatedAt(formatted)));
       }
-      tomorrow.appendChild(tomorrowMeta);
+      // 没请求、也没有安排时，只显示邀请按钮，不单独挂一条空状态。
+      if (data.tomorrow?.source === 'pending' || data.tomorrow?.items?.length) tomorrow.appendChild(tomorrowMeta);
       if (data.tomorrow?.title || data.tomorrow?.dayType?.name || data.tomorrow?.items?.length) {
         const summary = el('div', 'feast-tomorrow-state');
         summary.appendChild(el('b', null, t.todayTomorrowSummary));
@@ -3003,13 +2835,7 @@ const todayPanel = {
       replace('current',!equal([previous.nowItem,previous.nowHm],[next.nowItem,next.nowHm]));
       replace('next',!equal([previous.upcoming,previous.reminders,previous.pending,previous.together],[next.upcoming,next.reminders,next.pending,next.together]));
       replace('storage',!equal(previous.storageIssues,next.storageIssues));
-      replace('journal-title',previous.journal?.title!==next.journal?.title);
-      replace('journal-records',!equal(previous.actual,next.actual));
-      const copying=[...live.querySelectorAll('textarea')].includes(document.activeElement);
-      if(!equal(previous.journal?.cards,next.journal?.cards))deferredCards=true;
-      replace('journal-cards',deferredCards,copying);if(!copying)deferredCards=false;
-      const title=live.querySelector('.feast-journal-title');const draft=journalDrafts.get(next.date);if(title&&draft&&!draft.titleDirty&&title!==document.activeElement)title.value=next.journal?.title||'';
-      if(!next.journal){const tools=island(live,'journal-tools');for(const button of tools?.querySelectorAll('button')||[])button.disabled=true;}
+      replace('actual-list',!equal(previous.actual,next.actual));
       const timelineChanged=!equal([previous.today?.items,previous.mealSlots,previous.eatenToday],[next.today?.items,next.mealSlots,next.eatenToday]);
       if(timelineChanged){
         const expanded=new Set([...island(live,'timeline')?.querySelectorAll('.feast-tl-row')||[]].filter(row=>row.querySelector('details')?.open).map(row=>row.getAttribute('data-start')+'|'+row.getAttribute('data-end')));
@@ -3034,8 +2860,7 @@ const todayPanel = {
       }catch(err){if(alive()&&sequence===requestSequence)setViewStatus(saved?t.uiSavedRefreshFailed:t.uiRefreshFailed,true,()=>refresh());return false;}
     }
     let lastCalendarSource='';
-    let deferredCards=false;
-    function equalCalendarSource(next){const value=JSON.stringify([next.actual,next.journal]);const same=value===lastCalendarSource;lastCalendarSource=value;return same;}
+    function equalCalendarSource(next){const value=JSON.stringify(next.actual);const same=value===lastCalendarSource;lastCalendarSource=value;return same;}
     try{
       data=await ctx.invoke('list',[]);if(!alive())return{dispose(){disposed=true;}};latestDate=data.date;
       if(viewing&&viewing<latestDate){const target=viewing;viewing=null;await openDay(target);}else{viewing=null;render();}

@@ -20,19 +20,20 @@ import { mkdir, unlink } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { readStoredJson, writeStoredJson, inspectStoredJson, restoreStoredJson } from './storage.js';
 import { readThreads, writeThreads, addThread, updateThread, threadHint } from './life/threads.js';
-import { actualForDate, cleanJournal, journalPath, readJournal, writeJournal, withJournalTitle, withMemoryCard, memoryCardText } from './life/journal.js';
+import { actualForDate } from './life/actual.js';
 import { readCalendarMonth, isValidCalendarMonth } from './life/calendar.js';
 import { LIFE_PRESETS, lifePresetPreview, assertLifePresetRevision } from './life/presets.js';
 import { fileURLToPath } from 'node:url';
 
+import { resolvePlaceSource, placeLinks } from './life/places.js';
 import {
   DEFAULTS, EVENT_FEED, EVENT_LIFE_FREE, EVENT_LIFE_MOMENT, EVENT_LIFE_PLAN, EVENT_MEAL, EVENT_TABLE,
   EVENT_TOGETHER, ID, configGroups, panelText, text,
 } from './config.js';
 import {
   DEFAULT_DAY_TYPES, addDays, applyChange, classifyItem, cleanDay, cleanMealSlots, clearDays, clearPlays, dateLabel,
-  dayText, doingsFor, envBlock, findItem, freeEventText, funMenuLine, isAsleepActivity, isDateKey, isWorkDayType,
-  LIFE_KEEP_DAYS, lifeDir, listDays, MAX_OWN_MEAL_SLOTS, mapMenuLine, markFreeNudged, markFreeSkipped,
+  dayText, doingsFor, envBlock, findItem, freeEventText, isAsleepActivity, isDateKey, isWorkDayType,
+  LIFE_KEEP_DAYS, lifeDir, listDays, MAX_OWN_MEAL_SLOTS, markFreeNudged, markFreeSkipped,
   momentLine, newPlay, nextFreeSlotText, normalizePlan, nowText, parseClock, parseDoings, parseSlots, pendingDay,
   pickDayType, planEventText, planFreeTick, playDoneText, readDay, readFunEnabled, readMapEnabled, readPlay,
   removeWorkEvents, isWorkEvent, workScheduleKey, categoryOf, validCategory, ACTIVITY_CATEGORIES, clock,
@@ -357,18 +358,6 @@ export const FEAST_TOOL_DECLS = [
     },
   },
   {
-    name: 'feast_life_journal', tags: ['read', 'write'],
-    description: '回看计划与实际记录；手动设标题，或从实际记录ID保存1–2条为文字纪念卡。卡不会自动生成。',
-    parameters: { type: 'object', properties: {
-      action: { type: 'string', enum: ['view', 'title', 'card', 'export'] },
-      date: { type: 'string', description: 'today / YYYY-MM-DD，默认今天。' },
-      title: { type: 'string', maxLength: 60, description: '手动标题，title动作可用空串清除。' },
-      selectedIds: { type: 'array', minItems: 1, maxItems: 2, uniqueItems: true, items: { type: 'string' }, description: 'card动作填view返回的实际记录ID。' },
-      cardId: { type: 'string', description: 'export动作填已有纪念卡ID。' },
-      offset: { type: 'integer', minimum: 0, description: 'view的实际记录起始位置，默认0。' },
-    }, required: ['action'], additionalProperties: false },
-  },
-  {
     name: 'feast_life_style', tags: ['read', 'write'],
     description: '生活提醒预设：list查询，preview查看差异；仅按用户明确要求apply并带回预览revision。保留工作规则与日程。',
     parameters: { type: 'object', properties: {
@@ -436,6 +425,7 @@ export class FeastWorld {
     // 不让一个漏写的 mealReminder 悄悄把饭点关掉。
     this.#inputCfg = opts.cfg ?? {};
     this.cfg = { ...DEFAULTS, ...this.#inputCfg };
+    this.cfg.lifePlaceSource = resolvePlaceSource(this.cfg);
     this.dataDir = opts.dataDir ?? process.cwd();
     this.#botDir = opts.botDir;
     this.#uiScope = createHash('sha256').update(`${resolve(this.dataDir)}\u0000${this.id}`).digest('hex');
@@ -453,10 +443,9 @@ export class FeastWorld {
 
   /**
    * 对宿主传入的稀疏配置补充默认值，不覆盖已有值。
-   * 宿主可能已合并默认值，此时不写盘；磁盘缺键不代表运行时缺值。
-   * 没有 persist 或持久化失败时，运行时仍使用合并后的配置。
+   * lifePlaceSource 的 null 是旧配置迁移哨兵：将解析后的单选值写回，避免升级后每次启动都重复推导。
    */
-  #ensureConfigSection() {
+  async #ensureConfigSection() {
     if (!this.#persist) return;
     try {
       const input = this.#inputCfg ?? {};
@@ -464,12 +453,13 @@ export class FeastWorld {
       for (const [key, value] of Object.entries(DEFAULTS)) {
         // enabled 归宿主管（部署决定），不在这里写。
         if (key === 'enabled') continue;
-        if (key in input) continue;
-        patch[key] = value;
+        if (key === 'lifePlaceSource' && input[key] == null) patch[key] = this.cfg[key];
+        else if (!(key in input)) patch[key] = value;
       }
       const keys = Object.keys(patch);
       if (!keys.length) return;
-      this.#persist(patch);
+      const result = await this.#persist(patch);
+      if (result === false || result?.ok === false) throw new Error(result?.message || '配置保存被拒绝');
       // 活对象同步一次：persist 会深合并进同一份 cfg，这里只是保险。
       Object.assign(this.cfg, patch);
       Object.assign(input, patch);
@@ -630,12 +620,13 @@ export class FeastWorld {
 
   /** 娱乐时间联动总开关。关掉=不管装没装都不往「例子」里加那一行。 */
   #funLinkOn() {
-    return this.#freeOn() && this.cfg?.lifeFreeFunOn !== false;
+    const links = placeLinks(this.cfg);
+    return this.#freeOn() && (links.story || links.fun);
   }
 
   /** 小地图联动总开关。关掉=不管装没装都不往「例子」里加那一行。 */
   #mapLinkOn() {
-    return this.#freeOn() && this.cfg?.lifeFreeMapOn !== false;
+    return this.#freeOn() && placeLinks(this.cfg).map;
   }
 
   /**
@@ -807,18 +798,6 @@ export class FeastWorld {
       case 'feast_life_skip': return await this.#lifeFreeSkipTool(args);
       case 'feast_life_start': return await this.#lifeFreeStartTool(args);
       case 'feast_life_day': return await this.#lifeDayTool(args);
-      case 'feast_life_journal': {
-        const out = await this.#journalAction(args);
-        if (!out.ok) return { failed: true, text: out.message };
-        if (args.action === 'view') {
-          const offset = clampInt(args.offset, 0, 250, 0);
-          return { text: JSON.stringify({ date: out.date, plan: out.day, actual: out.actual.slice(offset, offset + 20),
-            actualTotal: out.actual.length, nextOffset: offset + 20 < out.actual.length ? offset + 20 : null,
-            title: out.journal?.title ?? '', cards: out.journal?.cards.map(({ id, title, createdAt }) => ({ id, title, createdAt })) ?? [],
-            issues: out.issues, note: '计划不是事实；实际仅为当前仍保存的记录。' }) };
-        }
-        return { text: out.text ?? JSON.stringify({ message: out.message, card: out.card }) };
-      }
       case 'feast_life_style': {
         const out = await this.#styleAction(args);
         return { text: JSON.stringify(out), ...(out.ok ? {} : { failed: true }) };
@@ -1959,9 +1938,10 @@ export class FeastWorld {
     // 主人按日型备的「能做的事」：留空就是空数组，那段整段不出现。
     const doings = doingsFor(parseDoings(this.cfg?.lifeDoings), type);
     // 写日程的地点联动不依赖自由时间提醒。
+    const links = placeLinks(this.cfg);
     const [mapOn, funOn] = await Promise.all([
-      this.cfg?.lifeFreeMapOn !== false && readMapEnabled(this.dataDir, { botDir: this.#botDir }),
-      this.cfg?.lifeFreeFunOn !== false && readFunEnabled(this.dataDir, { botDir: this.#botDir }),
+      links.map && readMapEnabled(this.dataDir, { botDir: this.#botDir }),
+      (links.story || links.fun) && readFunEnabled(this.dataDir, { botDir: this.#botDir }),
     ]);
     let continuation = '';
     try { continuation = threadHint(await readThreads(this.dataDir)); }
@@ -2764,7 +2744,6 @@ export class FeastWorld {
       { key: 'tomorrow', label: '明天的安排', file: join(this.lifeDirectory(), `${addDays(date, 1)}.json`) },
       { key: 'play', label: '今天留下的事', file: join(this.lifeDirectory(), `play-${date}.json`) },
       { key: 'threads', label: '还想继续的小事', file: join(this.dataDir, 'feast', 'threads.json') },
-      { key: 'journal', label: '今天的生活回顾', file: journalPath(this.dataDir, date) },
     ];
   }
 
@@ -2773,12 +2752,8 @@ export class FeastWorld {
     if (!target || !['reload', 'restore'].includes(opts?.action)) return { ok: false, message: '请选择可恢复的记录和操作。' };
     try {
       if (opts.action === 'restore') {
-        if (target.key === 'journal') {
-          const date = zonedNow(this.timezone, this.#now()).date;
-          cleanJournal(await readStoredJson(target.file + '.bak'), date);
-        }
         await restoreStoredJson(target.file);
-        if (['state', 'play', 'journal'].includes(target.key)) {
+        if (['state', 'play'].includes(target.key)) {
           this.#invalidateCalendar(target.key === 'state' ? null : zonedNow(this.timezone, this.#now()).date);
         }
       }
@@ -2799,15 +2774,13 @@ export class FeastWorld {
         await this.#workSchedulingEnabled();
       } else if (target.key === 'threads') {
         await readThreads(this.dataDir);
-      } else if (target.key === 'journal') {
-        await readJournal(this.dataDir, zonedNow(this.timezone, this.#now()).date);
       } else {
         const date = zonedNow(this.timezone, this.#now()).date;
         const day = await readDay(this.dataDir, target.key === 'today' ? date : addDays(date, 1));
         if (target.key === 'today') this.#lifeToday = day;
         else this.#lifeTomorrow = day;
       }
-      if (opts.action === 'reload' && ['state', 'play', 'journal'].includes(target.key)) {
+      if (opts.action === 'reload' && ['state', 'play'].includes(target.key)) {
         this.#invalidateCalendar(target.key === 'state' ? null : zonedNow(this.timezone, this.#now()).date);
       }
       return { ok: true, message: opts.action === 'restore' ? '已从备份恢复，原文件已另存保留。' : '已重新读取记录。' };
@@ -2832,46 +2805,16 @@ export class FeastWorld {
   }
 
   async #reviewDay(date) {
-    journalPath(this.dataDir, date); // 严格日期校验，绝不接受路径。
     const issues = [];
     const read = async (key, task, fallback) => {
       try { return await task(); } catch (err) { issues.push({ key, message: msg(err) }); return fallback; }
     };
     const day = await read('plan', () => readDay(this.dataDir, date), null);
     const play = await read('play', () => readPlay(this.dataDir, date), newPlay(date));
-    const journal = await read('journal', () => readJournal(this.dataDir, date), null);
     if (!this.#stateLoaded) issues.push({ key: 'meals', message: '饮食记录读取失败；请到首页恢复。' });
     const actual = actualForDate(this.#stateLoaded ? this.#state.eaten : [], play, date, this.timezone)
       .filter((entry) => entry.at <= this.#now());
-    return { date, day: this.#presentDay(day), actual, journal, issues };
-  }
-
-  async #journalAction(opts = {}) {
-    try {
-      const date = this.#lifeDate(opts.date ?? 'today', this.#now());
-      if (!date) throw new Error('日期用 today / YYYY-MM-DD。');
-      journalPath(this.dataDir, date);
-      if (Object.hasOwn(opts, 'actual') || Object.hasOwn(opts, 'entries')) throw new Error('只能选择已有实际记录的ID。');
-      if (opts.action === 'view') return { ok: true, ...await this.#reviewDay(date) };
-      const journal = await readJournal(this.dataDir, date);
-      if (opts.action === 'export') {
-        const card = journal.cards.find((item) => item.id === opts.cardId);
-        if (!card) throw new Error('找不到这张纪念卡。');
-        return { ok: true, date, card, text: memoryCardText(date, card) };
-      }
-      if (date > dayIn(this.timezone, this.#now())) throw new Error('请为今天或过去的一天留下回顾。');
-      let next;
-      if (opts.action === 'title') next = withJournalTitle(journal, { title: opts.title });
-      else if (opts.action === 'card') {
-        const review = await this.#reviewDay(date);
-        next = withMemoryCard(journal, { title: opts.title, selectedIds: opts.selectedIds,
-          actual: review.actual, nowMs: this.#now(), timezone: this.timezone });
-      } else throw new Error('action 用 view/title/card/export。');
-      await writeJournal(this.dataDir, next);
-      this.#invalidateCalendar(date);
-      return { ok: true, date, journal: next, card: opts.action === 'card' ? next.cards.at(-1) : null,
-        message: opts.action === 'title' ? '当天的小标题已保存。' : '文字纪念卡已保存。' };
-    } catch (err) { return { ok: false, message: msg(err) }; }
+    return { date, day: this.#presentDay(day), actual, issues };
   }
 
   async #styleAction(opts = {}) {
@@ -2913,7 +2856,6 @@ export class FeastWorld {
       return this.#freePendingSave?.date === z.date ? this.#freePendingSave : value ?? newPlay(z.date);
     }, newPlay(z.date));
     const threads = await safeRead('threads', () => readThreads(this.dataDir), { items: [] });
-    const journal = await safeRead('journal', () => readJournal(this.dataDir, z.date), null);
     for (const target of this.#recordTargets().filter((item) => ['state', 'combos'].includes(item.key))) {
       const status = await inspectStoredJson(target.file);
       if (status.status === 'error' || (target.key === 'state' && !this.#stateLoaded)) {
@@ -2985,7 +2927,7 @@ export class FeastWorld {
         && this.#freePlanSlots(today, now).length),
       fillFreeAvailable: this.#freePlanSlots(today, now).length > 0
         && (!today?.freePlanRequest || now - today.freePlanRequest.at >= REWRITE_COOLDOWN_MS),
-      actual, threads, journal, lifePresets: LIFE_PRESETS, canApplyLifePreset: Boolean(this.#persist), storageIssues: issues,
+      actual, threads, lifePresets: LIFE_PRESETS, canApplyLifePreset: Boolean(this.#persist), storageIssues: issues,
       pending: this.#stateLoaded ? this.#servedView() : null,
       together: this.#stateLoaded ? this.#togetherView() : null,
       planRetryAvailable: tomorrow?.source === 'pending' && now - tomorrow.generatedAt >= REWRITE_COOLDOWN_MS
@@ -3257,8 +3199,7 @@ export class FeastWorld {
           try { return await this.#calendarMonth(args[0]); }
           catch (err) { return { ok: false, message: msg(err) }; }
         }
-        case 'review': return await this.#journalAction({ action: 'view', date: args[0] });
-        case 'journal': return await this.#journalAction(args[0]);
+        case 'review': return { ok: true, ...await this.#reviewDay(this.#lifeDate(args[0] ?? 'today', this.#now())) };
         case 'style': return await this.#styleAction(args[0]);
         case 'fillFree': return await this.#lifeFillFree();
         case 'recovery': return await this.#recovery(args[0]);
@@ -3431,7 +3372,7 @@ export class FeastWorld {
   async start(host) {
     if (this.#started) return;
     this.#host = host;
-    this.#ensureConfigSection();
+    await this.#ensureConfigSection();
     this.#lib = await loadDishes(host?.log);
     try {
       this.#state = await this.#load();

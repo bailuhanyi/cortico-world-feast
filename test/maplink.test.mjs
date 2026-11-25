@@ -5,7 +5,7 @@
  * 只有 world id（`map`）和文案（`MAP_LINE`）不同：
  *   1. 小地图装了并启用 → 叫醒事件的例子里多那一行；
  *   2. 没装 / 没启用 / config 读不到 / config 坏 → 那一行整段不出现；
- *   3. `lifeFreeMapOn` 关掉 → 装了也不加；
+ *   3. 地点来源设为 `off` → 装了也不加；
  *   4. 用户自己在菜单里抄过 map_* → 不重复加；
  *   5. 读 config 全程不抛错（抛错会把 World 卸载）。
  *
@@ -98,7 +98,7 @@ async function makeWorld({ now = () => FREE_SLOT, cfg = {}, dataDir } = {}) {
 test('mapMenuLine：装了才给那一行，没装给空串', () => {
   assert.equal(mapMenuLine('a\nb', true, {}), MAP_LINE);
   assert.equal(mapMenuLine('a\nb', false, {}), '');
-  assert.equal(mapMenuLine('a\nb', true, { lifeFreeMapOn: false }), '');
+  assert.equal(mapMenuLine('a\nb', true, { lifePlaceSource: 'off' }), '');
 });
 
 test('mapMenuLine：菜单里已经有 map_* 就不再叠一条', () => {
@@ -201,9 +201,9 @@ test('装了但 worlds.map.enabled 是 false：也不出现 map_*', async () => 
   await world.stop();
 });
 
-test('lifeFreeMapOn 关掉：装了小地图也不加那一行', async () => {
+test('地点来源 off：装了小地图也不加那一行', async () => {
   const dataDir = await makeDataDir({ map: { enabled: true } });
-  const { world, runTick, freeEvents } = await makeWorld({ dataDir, cfg: { lifeFreeMapOn: false } });
+  const { world, runTick, freeEvents } = await makeWorld({ dataDir, cfg: { lifePlaceSource: 'off' } });
   await runTick();
   const ev = freeEvents().at(-1);
   assert.ok(ev);

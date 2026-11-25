@@ -72,7 +72,7 @@ test('scope is stable per World and differs for different data directories', asy
   } finally { await a.world.stop(); await b.world.stop(); }
 });
 
-test('calendar cache hits, then invalidates after meal/activity/journal writes', async () => {
+test('calendar cache hits, then invalidates after meal/activity writes', async () => {
   const s = await makeWorld();
   try {
     const first = ok(await invoke(s.ui, 'today', 'calendar', [MONTH]));
@@ -89,20 +89,12 @@ test('calendar cache hits, then invalidates after meal/activity/journal writes',
     assert.equal(afterPlay.days.find((item) => item.date === '2026-11-19').hasActual, true);
 
     const beforeMeal = ok(await invoke(s.ui, 'today', 'calendar', [MONTH]));
-    assert.equal(beforeMeal.days.find((item) => item.date === '2026-11-19').hasCards, false);
     const dish = (await invoke(s.ui, 'menu', 'list', [{ limit: 1 }])).items[0];
     const eaten = await s.tools.feast_eat({ dish: dish.id });
     assert.equal(eaten.failed, undefined, eaten.text);
     const afterMeal = ok(await invoke(s.ui, 'today', 'calendar', [MONTH]));
     assert.equal(afterMeal.days.find((item) => item.date === '2026-11-19').hasActual, true);
 
-    ok(await invoke(s.ui, 'today', 'journal', [{ action: 'title', title: '留下这天' }]));
-    const afterJournal = ok(await invoke(s.ui, 'today', 'calendar', [MONTH]));
-    assert.equal(afterJournal.days.find((item) => item.date === '2026-11-19').hasCards, false, 'title alone is not a card');
-    const review = ok(await invoke(s.ui, 'today', 'review', ['2026-11-19']));
-    ok(await invoke(s.ui, 'today', 'journal', [{ action: 'card', selectedIds: [review.actual[0].id], title: '真实记录' }]));
-    const afterCard = ok(await invoke(s.ui, 'today', 'calendar', [MONTH]));
-    assert.equal(afterCard.days.find((item) => item.date === '2026-11-19').hasCards, true);
   } finally { await s.world.stop(); }
 });
 

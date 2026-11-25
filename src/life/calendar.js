@@ -1,5 +1,4 @@
 import { dayIn } from '../state.js';
-import { readJournal } from './journal.js';
 import { readStoredJson } from '../storage.js';
 import { playPath } from './store.js';
 
@@ -59,7 +58,7 @@ function hasActualInPlay(play, date, timezone, nowMs) {
 
 /**
  * Read a single calendar month without consulting plan files or scanning history.
- * At most four date workers run concurrently; each reads only that day's play and journal files.
+ * At most four date workers run concurrently; each reads only that day's play file.
  */
 export async function readCalendarMonth(dataDir, month, {
   eaten = [], recordsAvailable = Array.isArray(eaten), nowMs = Date.now(), timezone = DEFAULT_TIMEZONE,
@@ -75,7 +74,6 @@ export async function readCalendarMonth(dataDir, month, {
   const days = datesInMonth(month).map((date) => ({
     date,
     hasActual: null,
-    hasCards: null,
     issues: [],
   }));
   const due = days.filter((day) => day.date <= today);
@@ -90,7 +88,6 @@ export async function readCalendarMonth(dataDir, month, {
       const date = day.date;
       const mealFact = hasActualInEaten(knownEaten, date, timezone, nowMs);
       let playFact = false;
-      let cardsFact = false;
       let playAvailable = true;
 
       if (!mealSourceAvailable) {
@@ -110,19 +107,10 @@ export async function readCalendarMonth(dataDir, month, {
         playAvailable = false;
         day.issues.push({ key: 'play', message: '活动记录损坏或不可读取。' });
       }
-      try {
-        const journal = await readJournal(dataDir, date);
-        cardsFact = journal.cards.some((card) => card.createdAt <= nowMs
-          && card.entries.every((entry) => entry.at <= nowMs));
-      } catch {
-        day.issues.push({ key: 'journal', message: '纪念卡记录损坏或不可读取。' });
-      }
 
       if (mealFact || playFact) day.hasActual = true;
       else if (mealSourceAvailable && playAvailable) day.hasActual = false;
       else day.hasActual = null;
-      day.hasCards = cardsFact;
-      if (day.issues.some((issue) => issue.key === 'journal')) day.hasCards = null;
     }
   };
 

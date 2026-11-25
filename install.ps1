@@ -171,9 +171,7 @@ $defaults = [ordered]@{
   lifeFreeBusyCall  = $false
   lifeFreeMenu      = "- 出去转转，走一小段路，看看外面现在什么样`n- 找点想看的东西看一会儿（视频、番、随便什么都行）`n- 发一条自己的动态，写一两句今天的心情`n- 就在家待着，听点东西、发会儿呆"
   lifeFreeAskReport = $false
-  lifeFreeFunOn     = $true
-  lifeFreeMapOn     = $true
-  lifeStoryOn       = $false
+  lifePlaceSource   = $null
   lifeWardrobeOn    = $true
   lifeWardrobeDir   = ""
   lifeWardrobeAutoOutfit = $true
@@ -195,6 +193,20 @@ if (-not (Test-Path $companionCfg)) {
   } else {
     $sec = [pscustomobject]@{}
     $cfg.worlds | Add-Member -MemberType NoteProperty -Name feast -Value $sec
+  }
+  # Resolve the migration sentinel before filling defaults. Preserve any explicit non-null selection.
+  $sourceProp = $sec.PSObject.Properties['lifePlaceSource']
+  if (($null -eq $sourceProp) -or ($null -eq $sourceProp.Value)) {
+    $oldFun = $sec.PSObject.Properties['lifeFreeFunOn']
+    $oldMap = $sec.PSObject.Properties['lifeFreeMapOn']
+    $oldStory = $sec.PSObject.Properties['lifeStoryOn']
+    $funOff = ($null -ne $oldFun) -and ($oldFun.Value -eq $false)
+    $mapOff = ($null -ne $oldMap) -and ($oldMap.Value -eq $false)
+    $storyOn = ($null -ne $oldStory) -and ($oldStory.Value -eq $true)
+    if ($storyOn -and -not $funOff) { $resolvedSource = 'story' }
+    elseif ($funOff -and $mapOff) { $resolvedSource = 'off' }
+    else { $resolvedSource = 'legacy' }
+    $sec | Add-Member -MemberType NoteProperty -Name lifePlaceSource -Value $resolvedSource -Force
   }
   foreach ($k in $defaults.Keys) {
     $has = @($sec.PSObject.Properties.Name) -contains $k
@@ -220,7 +232,7 @@ if (-not $WhatIf) {
 Say ""
 Say "下一步："
 Say "  1) 重启 Coo（完全退出再打开）"
-Say "  2) 面板 → 世界 →「鱼的每一天」，确认状态 active；配置里能看到 43 项（分 6 张卡），第一项是「饭点提醒」开关"
+Say "  2) 面板 → 世界 →「鱼的每一天」，确认状态 active；配置里能看到 41 项（分 6 张卡），第一项是「饭点提醒」开关"
 Say "  3) 面板里四个页签：菜单点一道菜看味道档案、右边「端给她」就会端过去；套餐整桌端；吃过什么看口味画像；今天看她的一天"
 Say "  4) 不想按点被叫：把「饭点提醒」关掉即可（面板上的菜和工具都还在）"
 Say ""

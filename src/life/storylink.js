@@ -1,10 +1,11 @@
 /** Optional host-conversation guidance only. No foreign tool calls or business-file reads. */
+import { resolvePlaceSource } from './places.js';
 import { withFunLine } from './funlink.js';
 import { withMapLine } from './maplink.js';
 
 export const STORY_MIN_VERSION = 'cortico-world-fun@0.3.2-story.2';
 export function storyLinkOn(funOn, cfg = {}) {
-  return funOn === true && cfg?.lifeStoryOn === true && cfg?.lifeFreeFunOn !== false;
+  return funOn === true && resolvePlaceSource(cfg) === 'story';
 }
 
 // Kept in event bodies, never the persistent environment prompt. No catalog is loaded here.

@@ -25,7 +25,7 @@ const copy = (value) => structuredClone(value);
 async function makeWorld({ clock = { t: NOON }, cfg = {}, dataDir, persist } = {}) {
   dataDir ??= await mkdtemp(join(tmpdir(), 'feast-experience-'));
   // 完整配置避免启动时的默认值补齐冒充本次预设的 persist 调用。
-  const inputCfg = { ...DEFAULTS, enabled: true, weatherEnabled: false, lifeWardrobeOn: false, ...cfg };
+  const inputCfg = { ...DEFAULTS, lifePlaceSource: 'legacy', enabled: true, weatherEnabled: false, lifeWardrobeOn: false, ...cfg };
   const events = [];
   const ticks = [];
   const host = {
@@ -94,208 +94,6 @@ function outsideStyle(cfg) {
 }
 function itemIds(out) { return out.items.map((item) => item.id); }
 function menuLines(out) { return toolOk(out).text.split('\n').filter((line) => line.startsWith('- ')); }
-
-// 回顾与纪念卡 ---------------------------------------------------------------
-
-test('往期已过的计划仍只是计划，不能冒充实际或选入纪念卡', async () => {
-  await usingWorld({}, async (s) => {
-    const plan = templateDay(PAST, { now: NOON - DAY_MS, dayTypeId: 'restday' });
-    plan.title = '计划去旧书店';
-    await writeDay(s.dataDir, plan);
-    const review = uiOk(await s.today('review', PAST));
-    assert.equal(review.date, PAST);
-    assert.equal(review.day.title, plan.title);
-    assert.ok(review.day.items.length > 0);
-    assert.deepEqual(review.actual, []);
-    assert.deepEqual(review.issues, []);
-    assert.deepEqual(review.journal, { version: 1, date: PAST, title: '', cards: [] });
-    const rejected = await s.today('journal', { action: 'card', date: PAST,
-      selectedIds: [review.day.items[0].id ?? review.day.items[0].activity], title: '并未去过' });
-    assert.equal(rejected.ok, false);
-    assert.equal(await bytes(journalFile(s, PAST)), null, '拒绝计划卡不能创建回顾档');
-    const viaTool = await toolJson(s, 'feast_life_journal', { action: 'view', date: PAST });
-    assert.deepEqual(viaTool.actual, []);
-    assert.equal(viaTool.plan.title, plan.title);
-  });
-});
-
-test('回顾现取真实饭菜和活动、稳定ID、时区与未来过滤，工具与面板一致', async () => {
-  await usingWorld({}, async (s) => {
-    assert.deepEqual(uiOk(await s.today('review', DAY)).actual, []);
-    const first = await recordPair(s);
-    assert.deepEqual(first.map(({ kind, text, hm }) => ({ kind, text, hm })), [
-      { kind: 'meal', text: '麻婆豆腐', hm: '12:05' },
-      { kind: 'activity', text: '读完两章书', hm: '12:06' },
-    ]);
-    assert.ok(first.every((entry) => typeof entry.id === 'string' && entry.id.length > 0));
-    assert.equal(new Set(first.map((entry) => entry.id)).size, 2);
-    const play = await readPlay(s.dataDir, DAY);
-    // 用真实存储接口模拟活动源独立更新，不能依赖 World 里先前的 play 缓存。
-    play.done.push({ at: NOON + 30_000, activity: '刚把花浇好', note: '' },
-      { at: NOON - DAY_MS, activity: '昨天的事', note: '' },
-      { at: s.clock.t + 60_000, activity: '尚未发生的事', note: '' });
-    await writePlay(s.dataDir, play);
-    const fresh = uiOk(await s.today('review', DAY));
-    assert.deepEqual(fresh.actual.map((entry) => entry.text), ['麻婆豆腐', '刚把花浇好', '读完两章书']);
-    for (const entry of first) assert.ok(fresh.actual.some((now) => now.id === entry.id));
-    assert.deepEqual((await toolJson(s, 'feast_life_journal', { action: 'view', date: DAY })).actual, fresh.actual);
-    assert.deepEqual(uiOk(await s.today('journal', { action: 'view', date: DAY })), fresh);
-  });
-});
-
-test('手动标题独立于日程，UI和工具互相可见，清标题也不改计划', async () => {
-  await usingWorld({}, async (s) => {
-    const before = await bytes(join(s.world.lifeDirectory(), `${DAY}.json`));
-    const count = s.events.length;
-    uiOk(await s.today('journal', { action: 'title', date: DAY, title: '  小猫和热豆腐  ' }));
-    assert.equal((await toolJson(s, 'feast_life_journal', { action: 'view', date: DAY })).title, '小猫和热豆腐');
-    toolOk(await s.tools.feast_life_journal({ action: 'title', date: DAY, title: '工具留下的小标题' }));
-    assert.equal(uiOk(await s.today('review', DAY)).journal.title, '工具留下的小标题');
-    toolOk(await s.tools.feast_life_journal({ action: 'title', date: DAY, title: '   ' }));
-    assert.equal(uiOk(await s.today('review', DAY)).journal.title, '');
-    assert.equal(await bytes(join(s.world.lifeDirectory(), `${DAY}.json`)), before);
-    assert.equal(s.events.length, count, '写回顾不能唤醒模型');
-  });
-});
-
-test('保存真实快照后可导出，源记录清空与重启不丢纪念卡或独立标题', async () => {
-  const s = await makeWorld();
-  let restarted;
-  try {
-    const actual = await recordPair(s);
-    const count = s.events.length;
-    uiOk(await s.today('journal', { action: 'title', title: '值得留住的一天' }));
-    const saved = uiOk(await s.today('journal', { action: 'card', title: '<窗边 & 热饭>',
-      selectedIds: actual.map((entry) => entry.id).reverse() }));
-    assert.deepEqual(saved.card.entries, actual, '卡按发生时间保存完整快照');
-    const snapshot = copy(saved.card);
-    const exportArgs = { action: 'export', date: DAY, cardId: snapshot.id };
-    const exported = uiOk(await s.today('journal', exportArgs));
-    assert.match(exported.text, /生活纪念卡.*2026-11-05/);
-    assert.ok(exported.text.includes('<窗边 & 热饭>'));
-    assert.ok(exported.text.includes('麻婆豆腐（吃过）'));
-    assert.ok(exported.text.includes('读完两章书（窗边的小猫睡着了）'));
-    assert.equal(toolOk(await s.tools.feast_life_journal(exportArgs)).text, exported.text);
-    uiOk(await s.today('journal', { action: 'title', title: '后来改的小标题' }));
-    assert.equal(uiOk(await s.today('review', DAY)).journal.cards[0].title, snapshot.title);
-    const beforeClear = await bytes(journalFile(s));
-    await s.ui.storage.find((item) => item.key === 'feast-life').clear();
-    await s.ui.storage.find((item) => item.key === 'state').clear();
-    const cleared = uiOk(await s.today('review', DAY));
-    assert.equal(cleared.day, null);
-    assert.deepEqual(cleared.actual, []);
-    assert.deepEqual(cleared.journal.cards, [snapshot]);
-    assert.equal(await bytes(journalFile(s)), beforeClear, '清日程与吃过记录不能触碰回顾档');
-    assert.equal(uiOk(await s.today('journal', exportArgs)).text, exported.text);
-    assert.equal(s.events.length, count);
-    await s.world.stop();
-    restarted = await makeWorld({ dataDir: s.dataDir, clock: s.clock });
-    const restored = uiOk(await restarted.today('review', DAY));
-    assert.equal(restored.journal.title, '后来改的小标题');
-    assert.deepEqual(restored.journal.cards, [snapshot]);
-    assert.equal(toolOk(await restarted.tools.feast_life_journal(exportArgs)).text, exported.text);
-  } finally {
-    await s.world.stop();
-    await restarted?.world.stop();
-  }
-});
-
-test('无效、重复、伪造与客户端自编entries在两条通路均拒绝且不改主档/备份', async () => {
-  await usingWorld({}, async (s) => {
-    const actual = await recordPair(s);
-    uiOk(await s.today('journal', { action: 'title', title: '原有标题' }));
-    uiOk(await s.today('journal', { action: 'card', selectedIds: [actual[0].id], title: '原有卡' }));
-    const before = await journalBytes(s);
-    const invalid = [
-      { action: 'card', selectedIds: [] },
-      { action: 'card', selectedIds: [actual[0].id, actual[0].id] },
-      { action: 'card', selectedIds: actual.map((entry) => entry.id).concat('extra') },
-      { action: 'card', selectedIds: ['invented-meal-id'] },
-      { action: 'card', selectedIds: [actual[0].id], entries: [actual[0]] },
-      { action: 'card', selectedIds: [actual[0].id], actual },
-      { action: 'card', selectedIds: [actual[0].id], title: 'x'.repeat(61) },
-      { action: 'title', title: '伪造\n换行' },
-      { action: 'title', title: null },
-      { action: 'title', title: 'x'.repeat(61) },
-      { action: 'title', date: '2026-02-30', title: '坏日期' },
-      { action: 'title', date: '../outside', title: '越界日期' },
-      { action: 'card', date: '2026-11-06', selectedIds: [actual[0].id] },
-      { action: 'export', cardId: 'missing-card' },
-    ];
-    for (const args of invalid) {
-      assert.equal((await s.today('journal', args)).ok, false, JSON.stringify(args));
-      assert.equal((await s.tools.feast_life_journal(args)).failed, true, JSON.stringify(args));
-      assert.deepEqual(await journalBytes(s), before, '拒绝输入也不能重写备份');
-    }
-    await s.ui.storage.find((item) => item.key === 'state').clear();
-    assert.equal((await s.today('journal', { action: 'card', selectedIds: [actual[0].id] })).ok, false,
-      '页面先前拿到但源记录已移除的ID也必须拒绝');
-    assert.deepEqual(await journalBytes(s), before);
-  });
-});
-
-test('工具分页保留实际ID，第二页记录可直接保存并从UI导出', async () => {
-  await usingWorld({}, async (s) => {
-    for (let i = 0; i < 22; i += 1) {
-      toolOk(await s.tools.feast_life_play({ activity: `实做的第${i + 1}件事` }));
-      s.clock.t += 1000;
-    }
-    const first = await toolJson(s, 'feast_life_journal', { action: 'view' });
-    assert.equal(first.actualTotal, 22);
-    assert.equal(first.actual.length, 20);
-    assert.equal(first.nextOffset, 20);
-    const second = await toolJson(s, 'feast_life_journal', { action: 'view', offset: first.nextOffset });
-    assert.equal(second.actual.length, 2);
-    assert.equal(second.nextOffset, null);
-    const all = uiOk(await s.today('review', DAY));
-    assert.deepEqual([...first.actual, ...second.actual], all.actual);
-    const saved = await toolJson(s, 'feast_life_journal', { action: 'card', title: '末尾的事',
-      selectedIds: [second.actual[1].id] });
-    assert.deepEqual(saved.card.entries, [second.actual[1]]);
-    assert.ok(uiOk(await s.today('journal', { action: 'export', cardId: saved.card.id })).text.includes('第22件事'));
-  });
-});
-
-for (const corruption of ['syntax', 'semantic']) {
-  test(`journal ${corruption}坏档明确报issue、禁止覆盖，并可从备份恢复且保留坏档`, async () => {
-    await usingWorld({}, async (s) => {
-      uiOk(await s.today('journal', { action: 'title', title: '备份中的标题' }));
-      uiOk(await s.today('journal', { action: 'title', title: '较新的标题' }));
-      const file = journalFile(s);
-      const backup = await bytes(`${file}.bak`);
-      const broken = corruption === 'syntax' ? '{broken journal' : JSON.stringify({ version: 1, date: DAY, title: 7, cards: [] });
-      await writeFile(file, broken, 'utf8');
-      const review = uiOk(await s.today('review', DAY));
-      assert.equal(review.journal, null);
-      assert.ok(review.issues.some((issue) => issue.key === 'journal' && /损坏|无效/.test(issue.message)));
-      const home = await s.today('list');
-      assert.ok(home.storageIssues.some((issue) => issue.key === 'journal' && issue.backupAvailable));
-      assert.equal((await s.today('recovery', { key: 'journal', action: 'reload' })).ok, false);
-      assert.equal((await s.today('journal', { action: 'title', title: '不能盖过去' })).ok, false);
-      assert.equal((await s.tools.feast_life_journal({ action: 'card', selectedIds: ['fake'] })).failed, true);
-      assert.equal(await bytes(file), broken);
-      assert.equal(await bytes(`${file}.bak`), backup);
-      uiOk(await s.today('recovery', { key: 'journal', action: 'restore' }));
-      assert.equal(uiOk(await s.today('review', DAY)).journal.title, '备份中的标题');
-      const preserved = (await readdir(join(s.dataDir, 'feast', 'journal'))).filter((name) => name.startsWith(`${DAY}.json.corrupt-`));
-      assert.equal(preserved.length, 1);
-      assert.equal(await bytes(join(s.dataDir, 'feast', 'journal', preserved[0])), broken);
-      assert.equal((await s.today('list')).storageIssues.some((issue) => issue.key === 'journal'), false);
-    });
-  });
-}
-
-test('journal恢复拒绝语义损坏备份，健康主档不能被坏备份替换', async () => {
-  await usingWorld({}, async (s) => {
-    uiOk(await s.today('journal', { action: 'title', title: '必须保住的健康主档' }));
-    const file = journalFile(s);
-    const before = await bytes(file);
-    await writeFile(`${file}.bak`, JSON.stringify({ version: 1, date: DAY, title: '', cards: [{ id: 'broken' }] }), 'utf8');
-    assert.equal((await s.today('recovery', { key: 'journal', action: 'restore' })).ok, false);
-    assert.equal(await bytes(file), before, '语义坏备份被拒绝前不能替换健康主档');
-    assert.equal(uiOk(await s.today('review', DAY)).journal.title, '必须保住的健康主档');
-  });
-});
 
 // 提醒预设 -------------------------------------------------------------------
 
@@ -604,14 +402,13 @@ test('推荐最多3道真实且不重复，排除讨厌、优先未尝；UI/工�
   });
 });
 
-test('工具声明公开journal/style和menu快捷推荐参数，运行时handler真实可调用', async () => {
+test('工具声明公开style和menu快捷推荐参数，运行时handler真实可调用', async () => {
   await usingWorld({}, async (s) => {
     const declarations = Object.fromEntries(FEAST_TOOL_DECLS.map((tool) => [tool.name, tool]));
-    assert.deepEqual(declarations.feast_life_journal.parameters.properties.action.enum, ['view', 'title', 'card', 'export']);
     assert.deepEqual(declarations.feast_life_style.parameters.properties.action.enum, ['list', 'preview', 'apply']);
     assert.deepEqual(declarations.feast_menu.parameters.properties.quick.enum, ['all', 'liked', 'untried', 'recent']);
     assert.equal(declarations.feast_menu.parameters.properties.recommend.type, 'boolean');
-    for (const name of ['feast_life_journal', 'feast_life_style', 'feast_menu']) {
+    for (const name of ['feast_life_style', 'feast_menu']) {
       assert.equal(typeof s.tools[name], 'function');
       assert.equal(declarations[name].parameters.additionalProperties, false);
     }

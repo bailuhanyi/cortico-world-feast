@@ -178,13 +178,12 @@ test('写日程和重写按当前配置独立联动小世界与娱乐时间', as
   }
 
   await writeFile(configPath, enableBoth);
-  const optOut = await makeWorld({ dataDir, cfg: { lifeFreeMapOn: false } });
+  const optOut = await makeWorld({ dataDir, cfg: { lifePlaceSource: 'off' } });
   try {
     const rewrite = await optOut.world.webUi('zh').invoke('today', 'plan', []);
     assert.ok(rewrite.ok, rewrite.message);
     const last = optOut.lifeEvents(EVENT_LIFE_PLAN).at(-1);
-    assert.match(last.text, /fun_places/);
-    assert.doesNotMatch(last.text, /map_places|map_look/);
+    assert.doesNotMatch(last.text, /fun_places|fun_go|map_places|map_look/);
   } finally {
     await optOut.world.stop();
   }

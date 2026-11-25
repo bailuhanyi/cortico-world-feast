@@ -954,7 +954,8 @@ test('启动时只补宿主传入配置中缺失的键，已有值不覆盖', as
   await world.stop();
 
   // 已经齐了的情况：再起一个 World，不该再 persist。
-  const full = { ...DEFAULTS, enabled: true };
+  assert.equal(patch.lifePlaceSource, 'legacy');
+  const full = { ...DEFAULTS, ...patch, enabled: true };
   const more = [];
   const w2 = new FeastWorld({
     cfg: full,
@@ -986,7 +987,7 @@ test('启动时只补宿主传入配置中缺失的键，已有值不覆盖', as
 test('宿主已合并默认值时不补写配置，保留 false、零和空字符串', async () => {
   const dataDir = await mkdtemp(join(TMP_ROOT, 'mergedcfg-'));
   dirs.push(dataDir);
-  const cfg = { ...DEFAULTS, enabled: true, lifeFreeFunOn: false, lifeFreeGraceMin: 0, lifeFreeMenu: '' };
+  const cfg = { ...DEFAULTS, enabled: true, lifePlaceSource: 'off', lifeFreeGraceMin: 0, lifeFreeMenu: '' };
   const writes = [];
   const world = feastDefinition.create({
     cfg, dataDir, timezone: TZ,
@@ -994,7 +995,7 @@ test('宿主已合并默认值时不补写配置，保留 false、零和空字�
   });
   await world.start({ log: { info() {}, warn() {} }, async pushEvent(event) { return event; } });
   assert.equal(writes.length, 0);
-  assert.equal(world.cfg.lifeFreeFunOn, false);
+  assert.equal(world.cfg.lifePlaceSource, 'off');
   assert.equal(world.cfg.lifeFreeGraceMin, 0);
   assert.equal(world.cfg.lifeFreeMenu, '');
   assert.equal(world.cfg.lifeEnabled, DEFAULTS.lifeEnabled);
@@ -1006,12 +1007,12 @@ test('默认值持久化失败仍可启动，不把磁盘缺键误报为界面�
   dirs.push(dataDir);
   const warnings = [];
   const world = new FeastWorld({
-    cfg: { enabled: true, lifeFreeFunOn: false }, dataDir, timezone: TZ,
+    cfg: { enabled: true, lifePlaceSource: 'off' }, dataDir, timezone: TZ,
     timers: { setInterval: () => 1, clearInterval() {}, setTimeout: () => 1 },
-    persist: () => { throw new Error('模拟配置写入失败'); },
+    persist: async () => { throw new Error('模拟配置写入失败'); },
   });
   await world.start({ log: { info() {}, warn(message) { warnings.push(message); } }, async pushEvent(event) { return event; } });
-  assert.equal(world.cfg.lifeFreeFunOn, false);
+  assert.equal(world.cfg.lifePlaceSource, 'off');
   assert.equal(world.cfg.lifeEnabled, DEFAULTS.lifeEnabled);
   assert.ok(warnings.some((message) => message.includes('运行时仍使用默认值')));
   assert.ok(!warnings.some((message) => message.includes('界面')));
@@ -1025,6 +1026,14 @@ test('面板与配置声明齐全', async () => {
   assert.ok(zh.config[0].schema.properties['worlds.feast.mealReminder'], '缺饭点开关');
   assert.ok(zh.config[0].schema.properties['worlds.feast.mealSlots']);
   for (const language of ['zh', 'en']) {
+    const groups = world.webUi(language).config;
+    const props = groups.flatMap(g => Object.entries(g.schema.properties));
+    const freeGroup = groups.find(g => g.id.endsWith(':free'));
+    assert.ok(freeGroup?.schema.properties['worlds.feast.lifePlaceSource']);
+    const sourceField = freeGroup.schema.properties['worlds.feast.lifePlaceSource'];
+    assert.deepEqual([...sourceField.enum].sort(), ['legacy', 'off', 'story']);
+    assert.equal(sourceField['x-hot'], true);
+    assert.ok(!props.some(([key]) => /\.(lifeFreeFunOn|lifeFreeMapOn|lifeStoryOn)$/.test(key)));
     const field = world.webUi(language).config[0].schema.properties['worlds.feast.selfCooked'];
     assert.equal(field.type, 'boolean');
     assert.equal(field['x-hot'], true);

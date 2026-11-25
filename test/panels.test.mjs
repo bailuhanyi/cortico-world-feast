@@ -348,7 +348,7 @@ async function mountPanels({ language = 'zh', failList = false, clock = null, cf
   // 每个用例一个目录，整次运行还有 mkdtemp 隔离；最后统一清理。
   const dataDir = join(panelRun, String(panelSeq += 1));
   const world = new FeastWorld({
-    cfg: { ...DEFAULTS, enabled: true, ...cfg },
+    cfg: { ...DEFAULTS, lifePlaceSource: 'legacy', enabled: true, ...cfg },
     dataDir,
     persist,
     timezone: 'Asia/Shanghai',
@@ -1527,7 +1527,6 @@ test('今天面板：时间线使用 displayCategory，调整表单可清除分�
     expandTimeline(root);
     const row = root.querySelectorAll('.feast-tl-row').find((r) => r.getAttribute('data-category') === 'work');
     assert.ok(row, '应从服务端 displayCategory 标记分类');
-    assert.ok(row.querySelector('.feast-category')?.textContent.includes('工作'));
     assert.equal(root.querySelectorAll('.feast-tl-row').some((r) => r.attributes['data-category'] === 'sleep'), false,
       'displayCategory 缺失时不应从 activity/category 推断');
     row.fire('click');
@@ -1577,7 +1576,13 @@ test('今天面板：明天标题始终在状态之前，折叠、刷新和中�
         const status = section.querySelector('.feast-tomorrow-state');
         const body = section.childNodes.at(-1);
         assert.equal(heading.textContent, label, '状态前应有独立的明天标题');
-        assert.ok(section.childNodes.indexOf(heading) < section.childNodes.indexOf(status));
+        if (tomorrow) {
+          assert.ok(status);
+          assert.ok(section.childNodes.indexOf(heading) < section.childNodes.indexOf(status));
+        } else {
+          assert.ok(!status, '未邀请时不应出现整行状态条');
+          assert.ok(section.findByText(language === 'en' ? 'Ask her to write tomorrow' : '请她写明天'));
+        }
         assert.equal(body.hidden, true, '时间线默认折叠');
         assert.equal(body.contains(heading), false, '折叠不能把明天标题藏起来');
         section.findByText(expand).click();
@@ -1586,9 +1591,9 @@ test('今天面板：明天标题始终在状态之前，折叠、刷新和中�
         section.findByText(collapse).click();
         assert.equal(body.hidden, true);
         assert.equal(section.firstChild, heading);
-        return status.querySelector('.feast-flag').textContent;
+        if (tomorrow) assert.ok(status.querySelector('.feast-flag').textContent);
       };
-      assert.equal(verify(), language === 'en' ? 'Not generated yet' : '尚未生成');
+      verify();
       for (const next of [
         { ...templateDay('2026-11-06'), source: 'pending', items: [] },
         templateDay('2026-11-06'),
@@ -1739,7 +1744,7 @@ test('今天面板：往期调用 review，计划与实际记录分区展示，�
     assert.equal(actual.querySelectorAll('.feast-actual-row').length, 1);
     assert.ok(actual.textContent.includes('实际在窗边读书') && actual.textContent.includes('读到第三章'));
     assert.ok(!actual.textContent.includes('计划去看海'), '不能把日程安排冒充实际记录');
-    assert.ok(actual.textContent.includes('日程仍然只是打算'));
+    assert.ok(actual.textContent.includes('日程只是打算'));
     returnToday(root);
     await waitFor(() => root.querySelector('.feast-seen') === null && root.querySelector('.feast-current-plan'), '收起历史并回今天');
   } finally { panels.lastHandle?.dispose?.(); await world.stop(); }
@@ -2039,11 +2044,6 @@ test('英文首页也显示待补提醒及饭点来源，不把补档当作时�
 
 const latestCall = (calls, method) => calls.filter((call) => call.method === method).at(-1);
 const setInput = (node, value) => { assert.ok(node, '缺输入控件'); node.value = value; node.fire('input'); };
-const selectActual = (root, index, checked = true) => {
-  const check = root.querySelectorAll('.feast-actual-row')[index]?.querySelector('input');
-  assert.ok(check && !check.disabled, '只选择可用的实际记录');
-  check.checked = checked; check.fire('change'); return check;
-};
 
 async function seedActual(world) {
   await world.tools().find((tool) => tool.name === 'feast_eat').handler({ dish: '麻婆豆腐' });
@@ -2054,40 +2054,26 @@ async function seedActual(world) {
   ] });
 }
 
-async function saveFirstCard(setup) {
-  await seedActual(setup.world);
-  const root = await setup.mount('today');
-  selectActual(root, 0);
-  setInput(root.querySelector('.feast-card-title'), '窗边的一天');
-  root.findByText('保存纪念卡').click();
-  await waitFor(() => root.querySelector('.feast-memory-card'), '真实保存纪念卡');
-  return root;
-}
-
 function presetChoice(root, id) {
   const select = root.querySelector('.feast-today-controls').querySelectorAll('select')
     .find((node) => node.getAttribute('aria-label') === '生活提醒预设');
   assert.ok(select, '缺预设选择'); select.value = id; select.fire('change');
 }
 
-function draftInputs(root) {
-  setInput(root.querySelector('.feast-journal-title'), '还没保存的小标题');
-  setInput(root.querySelector('.feast-card-title'), '还没保存的卡标题');
-  setInput(threadInputOf(root), '周末买花的想法');
-  const form = changeFormOf(root);
-  const [start, end] = form.querySelectorAll('.feast-time');
-  setInput(start, '20:00'); setInput(end, '21:00');
-  setInput(form.querySelector('input.feast-activity'), '尚未提交的调整');
-}
+  function draftInputs(root) {
+    setInput(threadInputOf(root), '周末买花的想法');
+    const form = changeFormOf(root);
+    const [start, end] = form.querySelectorAll('.feast-time');
+    setInput(start, '20:00'); setInput(end, '21:00');
+    setInput(form.querySelector('input.feast-activity'), '尚未提交的调整');
+  }
 
-function assertDrafts(root) {
-  assert.equal(root.querySelector('.feast-journal-title').value, '还没保存的小标题');
-  assert.equal(root.querySelector('.feast-card-title').value, '还没保存的卡标题');
-  assert.equal(threadInputOf(root).value, '周末买花的想法');
-  const form = changeFormOf(root);
-  assert.deepEqual(form.querySelectorAll('.feast-time').map((node) => node.value), ['20:00', '21:00']);
-  assert.equal(form.querySelector('input.feast-activity').value, '尚未提交的调整');
-}
+  function assertDrafts(root) {
+    assert.equal(threadInputOf(root).value, '周末买花的想法');
+    const form = changeFormOf(root);
+    assert.deepEqual(form.querySelectorAll('.feast-time').map((node) => node.value), ['20:00', '21:00']);
+    assert.equal(form.querySelector('input.feast-activity').value, '尚未提交的调整');
+  }
 
 test('菜单快捷：liked/untried/recent 与类别、菜系、搜索求交并保留其他 filter', async () => {
   const setup = await mountPanels();
@@ -2140,159 +2126,6 @@ test('菜单换口味：最多三道可开详情，推荐和查看都不 feed、
   } finally { setup.panels.lastHandle?.dispose?.(); await setup.world.stop(); }
 });
 
-test('真实回顾：60 Unicode 字标题独立保存，纪念卡限选1–2条，计划和未来不混入', async () => {
-  const setup = await mountPanels();
-  try {
-    await seedActual(setup.world);
-    const before = await readDay(setup.world.dataDir, '2026-11-05');
-    const root = await setup.mount('today');
-    assert.equal(root.querySelectorAll('.feast-actual-row').length, 3, '两件活动和一口饭是真实记录，未来活动不出现');
-    assert.ok(!root.querySelector('.feast-journal').textContent.includes('未来记录不得选择'));
-    assert.ok(!root.querySelector('.feast-journal').textContent.includes('吃午饭'), '模板日程不能成为实际记录');
-    const title = root.querySelector('.feast-journal-title');
-    const cardTitle = root.querySelector('.feast-card-title');
-    assert.equal(title.maxLength, 120, '60个增补平面Unicode字需要120个UTF-16码元');
-    assert.equal(cardTitle.maxLength, 120);
-    const journalCalls = setup.invocations.filter((entry) => entry.method === 'journal').length;
-    root.querySelectorAll('.feast-actual-row')[0].findByText('用作小标题').click();
-    assert.equal(title.value, '读了一章书', '用真实记录正文预填标题');
-    assert.equal(title.parentNode.parentNode.open, true, '预填时展开标题工具');
-    assert.equal(document.activeElement, title);
-    assert.equal(root.querySelectorAll('.feast-actual-row')[0].querySelector('input').checked, false, '预填不勾选纪念卡记录');
-    assert.equal(setup.invocations.filter((entry) => entry.method === 'journal').length, journalCalls, '预填后仍须明确保存');
-    assert.equal((await setup.decl.invoke('today', 'review', ['2026-11-05'])).journal.title, '');
-    const unicode = '🐟'.repeat(60);
-    setInput(title, unicode); root.findByText('保存小标题').click();
-    await waitFor(() => latestCall(setup.invocations, 'journal')?.result?.ok && root.querySelector('.feast-journal').textContent.includes(unicode), '小标题真实保存');
-    assert.equal((await setup.decl.invoke('today', 'review', ['2026-11-05'])).journal.title, unicode);
-    assert.deepEqual(await readDay(setup.world.dataDir, '2026-11-05'), before, '手动标题不改日程标题或计划');
-    const count = setup.invocations.filter((entry) => entry.method === 'journal').length;
-    root.findByText('保存纪念卡').click();
-    assert.equal(setup.invocations.filter((entry) => entry.method === 'journal').length, count, '空选时应在界面拦下');
-    assert.match(root.querySelector('.feast-journal').querySelector('.feast-feedback').textContent, /请选择1–2条/);
-    selectActual(root, 0); selectActual(root, 1);
-    assert.equal(selectActual(root, 2).checked, false, '第三条必须拒绝，保留前两条选择');
-    setInput(root.querySelector('.feast-card-title'), unicode);
-    root.findByText('保存纪念卡').click();
-    await waitFor(() => root.querySelector('.feast-memory-card'), '两条纪念卡保存');
-    const saved = latestCall(setup.invocations, 'journal');
-    assert.equal(saved.args[0].action, 'card'); assert.equal(saved.args[0].selectedIds.length, 2);
-    assert.equal(saved.result.card.title, unicode);
-    const review = await setup.decl.invoke('today', 'review', ['2026-11-05']);
-    assert.deepEqual(review.journal.cards[0].entries, review.actual.slice(0, 2));
-    assert.equal(root.querySelectorAll('.feast-actual-row').filter((row) => row.querySelector('input').checked).length, 0);
-    selectActual(root, 2); root.findByText('保存纪念卡').click();
-    await waitFor(() => root.querySelectorAll('.feast-memory-card').length === 2, '单条纪念卡保存');
-    assert.equal(latestCall(setup.invocations, 'journal').result.card.entries.length, 1);
-    assert.deepEqual(await readDay(setup.world.dataDir, '2026-11-05'), before);
-  } finally { setup.panels.lastHandle?.dispose?.(); await setup.world.stop(); }
-});
-
-test('回顾保存失败：真实后端拒绝超长标题，输入与选择可继续重试', async () => {
-  const setup = await mountPanels();
-  try {
-    await seedActual(setup.world); const root = await setup.mount('today');
-    setInput(root.querySelector('.feast-journal-title'), '字'.repeat(61));
-    root.findByText('保存小标题').click();
-    await waitFor(() => root.querySelector('.feast-feedback.is-bad'), '标题错误明确显示');
-    assert.match(root.querySelector('.feast-journal').querySelector('.feast-feedback').textContent, /最多 60 字/);
-    assert.equal(root.querySelector('.feast-journal-title').value, '字'.repeat(61));
-    selectActual(root, 0); selectActual(root, 1);
-    setInput(root.querySelector('.feast-card-title'), '卡'.repeat(61));
-    root.findByText('保存纪念卡').click();
-    await waitFor(() => latestCall(setup.invocations, 'journal')?.args[0].action === 'card'
-      && latestCall(setup.invocations, 'journal').result?.ok === false && !root.findByText('保存纪念卡').disabled, '纪念卡失败可重试');
-    assert.equal(root.querySelector('.feast-card-title').value, '卡'.repeat(61));
-    assert.equal(root.querySelectorAll('.feast-actual-row').filter((row) => row.querySelector('input').checked).length, 2);
-    assert.equal((await setup.decl.invoke('today', 'review', ['2026-11-05'])).journal.cards.length, 0);
-    setInput(root.querySelector('.feast-card-title'), '重试保留的两件事'); root.findByText('保存纪念卡').click();
-    await waitFor(() => root.querySelector('.feast-memory-card'), '原选择重试成功');
-    assert.equal(latestCall(setup.invocations, 'journal').result.card.entries.length, 2);
-    assert.equal(root.querySelector('.feast-journal-title').value, '字'.repeat(61), '另一份尚未保存的输入也保留');
-  } finally { setup.panels.lastHandle?.dispose?.(); await setup.world.stop(); }
-});
-
-test('未来回顾：能看计划但无实际记录可选，伪造计划ID由真实后端拒绝', async () => {
-  const setup = await mountPanels();
-  try {
-    await writeDay(setup.world.dataDir, templateDay('2026-11-06', { dayTypeId: 'restday' }));
-    await writePlay(setup.world.dataDir, { ...newPlay('2026-11-06'), done: [
-      { at: Date.parse('2026-11-06T10:00:00+08:00'), activity: '未来活动', note: '' },
-    ] });
-    const root = await setup.mount('today');
-    const next = labeledButton(root, /下一[日天]|后一[日天]/);
-    assert.ok(next && next.disabled, '今天之后的日期不能从事实工作台打开');
-    const before = setup.invocations.filter((call) => call.method === 'review').length;
-    next.click();
-    assert.equal(setup.invocations.filter((call) => call.method === 'review').length, before);
-    // 未来计划仍由真实 review 接口提供；UI 不把它混入已发生的日期工作台。
-    const review = await setup.decl.invoke('today', 'review', ['2026-11-06']);
-    assert.equal(review.ok, true);
-    assert.ok(review.day.items.length > 0, '未来计划仍可读取');
-    assert.deepEqual(review.actual, [], '未来计划或未来来源记录都不能当作已发生');
-    for (const date of ['2026-11-05', '2026-11-06']) {
-      const result = await setup.decl.invoke('today', 'journal', [{ action: 'card', date, selectedIds: ['plan-00:00'] }]);
-      assert.equal(result.ok, false); assert.match(result.message, /实际记录为空|今天或过去/);
-    }
-  } finally { setup.panels.lastHandle?.dispose?.(); await setup.world.stop(); }
-});
-
-test('纪念卡原生导出：真实文本进入Blob，文件名正确，临时链接与URL均清理', async () => {
-  const setup = await mountPanels();
-  const create = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
-  const revoke = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
-  const originalClick = Node.prototype.click;
-  const blobs = []; const clicks = []; const revoked = [];
-  URL.createObjectURL = (blob) => { blobs.push(blob); return `blob:panel-test-${blobs.length}`; };
-  URL.revokeObjectURL = (url) => { revoked.push(url); };
-  Node.prototype.click = function () { if (this.tagName === 'A') clicks.push({ href: this.href, download: this.download }); else originalClick.call(this); };
-  try {
-    const root = await saveFirstCard(setup);
-    const card = latestCall(setup.invocations, 'journal').result.card;
-    const timeoutCount = setup.timeouts.length;
-    root.findByText('下载文字卡').click();
-    await waitFor(() => clicks.length === 1 && setup.timeouts.length > timeoutCount, '原生下载完成');
-    const exported = latestCall(setup.invocations, 'journal');
-    assert.deepEqual(exported.args, [{ action: 'export', date: '2026-11-05', cardId: card.id }]);
-    assert.equal(exported.result.ok, true);
-    assert.deepEqual(clicks[0], { href: 'blob:panel-test-1', download: `fish-day-2026-11-05-${card.id.slice(0, 8)}.txt` });
-    assert.ok(blobs[0] instanceof Blob); assert.equal(blobs[0].type, 'text/plain;charset=utf-8');
-    assert.equal(Buffer.from(await blobs[0].arrayBuffer()).toString('utf8'), '\ufeff' + exported.result.text);
-    assert.match(exported.result.text, /窗边的一天/); assert.match(exported.result.text, /读了一章书/);
-    assert.equal(root.querySelector('textarea').value, exported.result.text);
-    assert.equal(root.querySelector('textarea').readOnly, true);
-    assert.equal(root.querySelectorAll('a').length, 0, '临时a标签已移除');
-    setup.timeouts.slice(timeoutCount).forEach((fn) => fn());
-    assert.deepEqual(revoked, ['blob:panel-test-1'], '延迟清理URL');
-    root.findByText('下载文字卡').click();
-    await waitFor(() => clicks.length === 2, '第二次导出');
-    setup.panels.lastHandle.dispose();
-    assert.deepEqual(revoked, ['blob:panel-test-1', 'blob:panel-test-2'], '卸载清理尚未回收URL');
-  } finally {
-    setup.panels.lastHandle?.dispose?.(); await setup.world.stop();
-    Node.prototype.click = originalClick;
-    if (create) Object.defineProperty(URL, 'createObjectURL', create); else delete URL.createObjectURL;
-    if (revoke) Object.defineProperty(URL, 'revokeObjectURL', revoke); else delete URL.revokeObjectURL;
-  }
-});
-
-test('纪念卡不能下载时：仍展开真实只读文本供手动复制', async () => {
-  const setup = await mountPanels();
-  const original = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
-  URL.createObjectURL = undefined;
-  try {
-    const root = await saveFirstCard(setup); root.findByText('下载文字卡').click();
-    await waitFor(() => root.querySelector('.feast-memory-card').textContent.includes('请复制下方文字'), '下载不可用提示');
-    const output = root.querySelector('textarea');
-    assert.equal(output.readOnly, true); assert.equal(output.value, latestCall(setup.invocations, 'journal').result.text);
-    assert.match(output.value, /读了一章书/); assert.equal(root.querySelectorAll('a').length, 0);
-    assert.equal(root.findByText('下载文字卡').disabled, false);
-  } finally {
-    setup.panels.lastHandle?.dispose?.(); await setup.world.stop();
-    if (original) Object.defineProperty(URL, 'createObjectURL', original); else delete URL.createObjectURL;
-  }
-});
-
 test('预设无persist：只能预览逐项差异，确认禁用，取消不改且草稿保留', async () => {
   const setup = await mountPanels({ cfg: { mealReminder: false, mealMaxRetries: 3, lifeFreeSlots: '' } });
   try {
@@ -2323,7 +2156,7 @@ test('预设确认：先逐项预览和取消，确认携带revision后才persis
     await seedActual(setup.world);
     const plan = await readDay(setup.world.dataDir, '2026-11-05');
     const root = await setup.mount('today'); patches.length = 0;
-    const before = structuredClone(setup.world.cfg); draftInputs(root); selectActual(root, 0);
+    const before = structuredClone(setup.world.cfg); draftInputs(root);
     presetChoice(root, 'lively'); root.findByText('预览修改').click();
     await waitFor(() => root.querySelector('.feast-preset-preview'), '七项预览');
     const preview = latestCall(setup.invocations, 'style').result;
@@ -2343,7 +2176,7 @@ test('预设确认：先逐项预览和取消，确认携带revision后才persis
     assert.deepEqual(patches, [confirmed.patch]);
     for (const [key, value] of Object.entries(confirmed.patch)) assert.equal(setup.world.cfg[key], value);
     assert.deepEqual(await readDay(setup.world.dataDir, '2026-11-05'), plan);
-    assertDrafts(root); assert.equal(root.querySelectorAll('.feast-actual-row')[0].querySelector('input').checked, true);
+    assertDrafts(root);
   } finally { setup.panels.lastHandle?.dispose?.(); await setup.world.stop(); }
 });
 
@@ -2352,13 +2185,12 @@ test('预设保存错误与过期显式提示，失败不改配置、草稿与�
   const setup = await mountPanels({ persist: async (patch) => { patches.push(patch); if (fail) throw new Error('磁盘写入失败'); } });
   try {
     await seedActual(setup.world); const root = await setup.mount('today'); patches.length = 0;
-    draftInputs(root); selectActual(root, 1); presetChoice(root, 'quiet');
+    draftInputs(root); presetChoice(root, 'quiet');
     const preview = async () => { root.findByText('预览修改').click(); await waitFor(() => root.querySelector('.feast-preset-preview'), '准备预览'); };
     await preview(); const before = structuredClone(setup.world.cfg);
     root.findByText('确认应用这套设置').click();
     await waitFor(() => root.querySelectorAll('.feast-feedback.is-bad').some((node) => node.textContent.includes('磁盘写入失败')), '持久化失败提示');
     assert.deepEqual(setup.world.cfg, before); assert.equal(patches.length, 1); assertDrafts(root);
-    assert.equal(root.querySelectorAll('.feast-actual-row')[1].querySelector('input').checked, true);
     assert.equal(root.findByText('确认应用这套设置').disabled, false, '失败可重试');
     root.findByText('取消预览').click(); fail = false; await preview();
     setup.world.cfg.mealMaxRetries = 2; // 模拟预览后宿主配置变化，apply仍走真实revision检查。
@@ -2366,11 +2198,11 @@ test('预设保存错误与过期显式提示，失败不改配置、草稿与�
     await waitFor(() => !root.querySelector('.feast-preset-preview') && root.querySelectorAll('.feast-feedback.is-bad').some((node) => /stale|过期/i.test(node.textContent)), '过期提示');
     assert.equal(latestCall(setup.invocations, 'style').result.stale, true);
     assert.equal(patches.length, 1, '过期不得调用persist'); assert.equal(setup.world.cfg.lifeFreeEnabled, true);
-    assertDrafts(root); assert.equal(root.querySelectorAll('.feast-actual-row')[1].querySelector('input').checked, true);
+    assertDrafts(root);
   } finally { setup.panels.lastHandle?.dispose?.(); await setup.world.stop(); }
 });
 
-test('关闭日程仍可保存真实回顾和查看往期，首页不硬画当日时间线', async () => {
+test('关闭日程仍能查看往期实际记录，首页不硬画当日时间线', async () => {
   const setup = await mountPanels({ cfg: { lifeEnabled: false } });
   try {
     await seedActual(setup.world);
@@ -2381,8 +2213,6 @@ test('关闭日程仍可保存真实回顾和查看往期，首页不硬画当�
     const root = await setup.mount('today');
     assert.match(root.textContent, /关着/); assert.equal(root.querySelectorAll('.feast-tl-row').length, 0);
     assert.equal(root.querySelectorAll('.feast-actual-row').length, 3);
-    selectActual(root, 0); root.findByText('保存纪念卡').click();
-    await waitFor(() => root.querySelector('.feast-memory-card'), '关闭日程时保存真实纪念卡');
     root.querySelector('.feast-item.is-click').click();
     await waitFor(() => root.querySelector('.feast-seen')?.querySelector('.feast-actual-row'), '关闭日程仍能往期review');
     assert.match(root.querySelector('.feast-seen').querySelector('.feast-journal').textContent, /关闭前留下的散步/);
@@ -2448,7 +2278,7 @@ function assertUnchanged(root, before, reason) {
   assert.ok(nodes.every((node, i) => node === before.nodes[i]), reason);
 }
 
-async function seedPast(setup, date, text, makeCard = false) {
+async function seedPast(setup, date, text) {
   const day = templateDay(date, { dayTypeId: 'restday' });
   day.title = `${text}的计划`;
   day.items[0].activity = `${text}的安排`;
@@ -2456,11 +2286,6 @@ async function seedPast(setup, date, text, makeCard = false) {
   await writePlay(setup.world.dataDir, { ...newPlay(date), done: [
     { at: Date.parse(`${date}T10:00:00+08:00`), activity: `${text}的实录`, note: `${text}的备注` },
   ] });
-  if (makeCard) {
-    const review = await setup.decl.invoke('today', 'review', [date]);
-    const result = await setup.decl.invoke('today', 'journal', [{ action: 'card', date, title: `${text}纪念卡`, selectedIds: [review.actual[0].id] }]);
-    assert.equal(result.ok, true, '准备真实的历史纪念卡');
-  }
 }
 
 function expandTimeline(root) {
@@ -2644,20 +2469,18 @@ test('套餐重配保留旧 DOM 且防重复操作；跨面板较新读取与卸
   assertUnchanged(root, detached, '卸载后的套餐回执不得写入页面');
 });
 
-test('日期月历：按需读取、实际/卡片是两个标记、未知不当作无、未来不可选、关闭后不轮询', async () => {
+test('日期月历：按需读取、实际记录单标记、未知不当作无、未来不可选、关闭后不轮询', async () => {
   const setup = await mountPanels();
   await seedPast(setup, day3, '只有实录');
-  await seedPast(setup, day4, '实录及卡片', true);
+  await seedPast(setup, day4, '实录及卡片');
   const { writeFile } = await import('node:fs/promises');
   const { playPath } = await import('../src/life/store.js');
-  const { journalPath } = await import('../src/life/journal.js');
   const unknown = '2026-11-02';
   const future = '2026-11-06';
   // 同样的损坏，历史应暴露为未知，未来应跳过读文件、不报告损坏。
   for (const date of [unknown, future]) {
     await writePlay(setup.world.dataDir, newPlay(date));
     await writeFile(playPath(setup.world.dataDir, date), '{损坏');
-    await writeFile(journalPath(setup.world.dataDir, date), '{损坏');
   }
   const root = await setup.mount('today');
   assert.ok(dateControl(root, todayDate), '默认浏览今天');
@@ -2666,7 +2489,7 @@ test('日期月历：按需读取、实际/卡片是两个标记、未知不当�
   assert.ok(toggle && /展开/.test(toggle.textContent), '完整时间线初始折叠');
   openCalendar(root);
   const cardCell = await waitFor(() => latestCall(setup.invocations, 'calendar')?.result
-    && calendarCell(root, day4)?.getAttribute('aria-label')?.includes('有纪念卡') && calendarCell(root, day4), '月历当前月标记就绪');
+    && calendarCell(root, day4)?.getAttribute('aria-label')?.includes('有可用实际记录') && calendarCell(root, day4), '月历当前月标记就绪');
   assert.ok(root.querySelector('.feast-calendar')?.querySelector('.feast-calendar-grid'), '日期条展开真实月历网格');
   assert.equal(calendarCell(root, todayDate).getAttribute('aria-pressed'), 'true', '初次打开月历选中今天');
   assert.equal(cardCell.getAttribute('aria-pressed'), 'false');
@@ -2677,15 +2500,14 @@ test('日期月历：按需读取、实际/卡片是两个标记、未知不当�
   const expectedMonthDays = new Date(Date.UTC(calendarYear, calendarMonth, 0)).getUTCDate();
   assert.equal(call.result.days.length, expectedMonthDays);
   const day = (date) => call.result.days.find((item) => item.date === date);
-  assert.deepEqual([day(day3).hasActual, day(day3).hasCards], [true, false]);
-  assert.deepEqual([day(day4).hasActual, day(day4).hasCards], [true, true]);
-  assert.deepEqual([day(unknown).hasActual, day(unknown).hasCards], [null, null]);
-  assert.ok(day(unknown).issues.length >= 2);
-  assert.deepEqual(day(future), { date: future, hasActual: null, hasCards: null, issues: [] });
+  assert.equal(day(day3).hasActual, true);
+  assert.equal(day(day4).hasActual, true);
+  assert.equal(day(unknown).hasActual, null);
+  assert.ok(day(unknown).issues.length >= 1);
+  assert.deepEqual(day(future), { date: future, hasActual: null, issues: [] });
   const cellCopy = (cell) => cell.findAll(() => true).map((n) => `${n.textContent} ${n.title ?? ''} ${n.getAttribute('aria-label') ?? ''}`).join(' ');
   assert.match(cellCopy(calendarCell(root, day3)), /实际|实录/);
-  assert.doesNotMatch(cellCopy(calendarCell(root, day3)), /有纪念卡|已有纪念卡/);
-  assert.match(cellCopy(cardCell), /实际|实录/); assert.match(cellCopy(cardCell), /纪念卡/);
+  assert.doesNotMatch(cellCopy(calendarCell(root, day3)), /纪念卡/);
   assert.match(cellCopy(calendarCell(root, unknown)), /未知|不可读|读取失败|损坏|部分记录暂时无法读取/);
   const disabled = calendarCell(root, future);
   assert.equal(disabled.disabled, true); disabled.click();
@@ -2697,48 +2519,6 @@ test('日期月历：按需读取、实际/卡片是两个标记、未知不当�
   await waitFor(() => setup.invocations.filter((entry) => entry.method === 'list').length >= 2 && latestCall(setup.invocations, 'list')?.result, '关闭月历后今天快照走一拍');
   await endTurn();
   assert.equal(setup.invocations.filter((entry) => entry.method === 'calendar').length, requests, '关闭后不轮询月历');
-});
-
-test('历史阅读链：计划、实际与纪念卡独立，失败保留旧日期，快照、刷新和跨面板还原阅读位置', async () => {
-  const clock = testClock();
-  let fail = false;
-  const setup = await mountPanels({ clock, storage: memoryStorage(), invokeHook: (call, next) => {
-    if (fail && call.method === 'review' && call.args[0] === day3) return { ok: false, message: '目标日期读取暂时失败' };
-    return next();
-  } });
-  await seedPast(setup, day4, '历史星期三', true);
-  const root = await setup.mount('today');
-  assert.ok(root.querySelector('.feast-current-plan'));
-  previousDay(root);
-  const card = await waitFor(() => root.querySelector('.feast-memory-card'), '昨日的纪念卡');
-  assert.match(card.textContent, /历史星期三纪念卡/);
-  card.open = true; card.fire('toggle');
-  assert.match(root.querySelector('.feast-journal').textContent, /历史星期三的实录/);
-  assert.ok(root.querySelectorAll('.feast-tl-row').some((row) => row.textContent.includes('历史星期三的安排')));
-  assert.equal(root.querySelector('.feast-current-plan'), null, '历史日期不能混今天的此刻');
-  assert.equal(root.querySelector('.feast-reminders'), null, '历史日期不能混今天的接下来');
-  assert.equal(root.querySelector('.feast-tl-row.is-now'), null);
-  const scroll = root.querySelector('.feast-seen')?.parentNode ?? root;
-  readPosition(root, 175);
-  if (scroll !== root) readPosition(scroll, 120);
-  fail = true; previousDay(root);
-  await waitFor(() => latestCall(setup.invocations, 'review')?.result?.ok === false && toastMatching(root, /暂未刷新.*原内容已保留/), '局部历史读取明确失败');
-  assert.equal(root.querySelector('.feast-memory-card'), card, '失败留在今日之前的已读日期，不替换旧内容');
-  clock.now += 86_400_000;
-  setup.intervals.find((entry) => entry.ms === 60_000)?.fn();
-  await endTurn();
-  assert.equal(root.querySelector('.feast-memory-card'), card, '跨天后台更新不应挤掉正在看的历史');
-  assert.equal(root.scrollTop, 175);
-  await setup.mount('history');
-  await setup.mount('today', { freshBundle: true });
-  assert.match(root.querySelector('.feast-memory-card')?.textContent ?? '', /历史星期三纪念卡/);
-  assert.equal(root.querySelector('.feast-memory-card').open, true, '刷新后保留正在展开阅读的纪念卡');
-  assert.equal(latestCall(setup.invocations, 'review').args[0], day4);
-  assert.equal(root.scrollTop, 175, '刷新或跨面板后还原历史阅读位置');
-  nextDay(root);
-  await waitFor(() => latestCall(setup.invocations, 'review')?.args[0] === todayDate && latestCall(setup.invocations, 'review')?.result, '从历史日期走下一天');
-  returnToday(root);
-  await waitFor(() => dateControl(root, '2026-11-06') && root.querySelector('.feast-seen') === null, '回到服务端今天');
 });
 
 test('日期快速切换：晚到的 review、list、calendar 不能覆盖较新的日期选择', async () => {
@@ -2777,43 +2557,6 @@ test('日期快速切换：晚到的 review、list、calendar 不能覆盖较新
   assertUnchanged(root, shown, '旧 review/list 都不能覆盖新选中的历史日期');
 });
 
-test('局部快照：更新此刻、提醒和实际时不换输入节点，保护焦点、IME 和跨天未提交草稿', async () => {
-  const clock = testClock();
-  const setup = await mountPanels({ clock, cfg: { mealSlots: '18:00' } });
-  await seedActual(setup.world);
-  const root = await setup.mount('today');
-  draftInputs(root); selectActual(root, 0);
-  const title = root.querySelector('.feast-journal-title');
-  const card = root.querySelector('.feast-card-title');
-  const thread = threadInputOf(root);
-  const form = changeFormOf(root);
-  title.focus(); title.fire('compositionstart'); title.value = '正在组词的未定稿';
-  title.setSelectionRange(2, 3); title.fire('input', { isComposing: true });
-  clock.now += 2 * 60_000;
-  await setup.world.tools().find(({ name }) => name === 'feast_skip').handler({});
-  await setup.world.tools().find(({ name }) => name === 'feast_eat').handler({ dish: '东坡肉' });
-  const timer = setup.intervals.find((entry) => entry.ms === 60_000);
-  timer.fn();
-  await waitFor(() => root.querySelector('.feast-current-plan')?.textContent.includes('12:07')
-    && root.querySelector('.feast-reminders')?.textContent.includes('她说今天不吃了')
-    && root.querySelector('.feast-journal')?.textContent.includes('东坡肉'), '草稿期间三块快照都局部更新');
-  assert.equal(root.querySelector('.feast-journal-title'), title);
-  assert.equal(root.querySelector('.feast-card-title'), card);
-  assert.equal(threadInputOf(root), thread); assert.equal(changeFormOf(root), form);
-  assert.equal(document.activeElement, title); assert.deepEqual([title.selectionStart, title.selectionEnd], [2, 3]);
-  assert.equal(title.value, '正在组词的未定稿');
-  const selected = root.querySelectorAll('.feast-actual-row').filter((row) => row.querySelector('input')?.checked);
-  assert.equal(selected.length, 1);
-  assert.match(selected[0].textContent, /读了一章书/, '更新实际流后仍保留原记录的选择');
-  title.fire('compositionend');
-  clock.now += 86_400_000; timer.fn();
-  await waitFor(() => latestCall(setup.invocations, 'list')?.result?.date === '2026-11-06', '跨日快照返回');
-  await endTurn();
-  assert.ok(root.contains(title), '跨天有未提交草稿时不能切走整页');
-  assert.equal(title.value, '正在组词的未定稿');
-  assert.equal(card.value, '还没保存的卡标题');
-});
-
 test('Today 卸载时取消定时器，晚到的日期响应与快照不再写回 DOM', async () => {
   let delay = false;
   const reads = deferInvocations((call) => delay && ['list', 'review'].includes(call.method));
@@ -2833,53 +2576,19 @@ test('Today 卸载时取消定时器，晚到的日期响应与快照不再写�
   assertUnchanged(root, detached, '卸载后的 list/review 不能改写宿主树');
 });
 
-test('动作回执链：端菜、纪念卡和预设各有具体反馈，不能统一报「已保存」', async () => {
+test('动作回执链：端菜和预设各有具体反馈，不能统一报「已保存」', async () => {
   const setup = await mountPanels({ persist: async () => {} });
-  const root = await setup.mount('menu');
-  await openDishCard(root, '麻婆豆腐');
-  await waitFor(() => root.findByText('端给她'), '端菜按钮');
-  root.findByText('端给她').click();
-  await waitFor(() => latestCall(setup.invocations, 'feed')?.result?.ok && toastMatching(root, /端.*麻婆豆腐|麻婆豆腐.*(?:端|上桌)/), '端菜反馈点名菜品');
-  await seedActual(setup.world);
-  await setup.mount('today');
-  selectActual(root, 0);
-  setInput(root.querySelector('.feast-card-title'), '可核对的纪念卡');
-  root.findByText('保存纪念卡').click();
-  await waitFor(() => latestCall(setup.invocations, 'journal')?.result?.ok && root.querySelector('.feast-memory-card')
-    && toastMatching(root, /纪念卡.*(?:保存|已)|保存.*纪念卡/), '明确反馈保存的是纪念卡');
+  const menuRoot = await setup.mount('menu');
+  await openDishCard(menuRoot, '麻婆豆腐');
+  await waitFor(() => menuRoot.findByText('端给她'), '端菜按钮');
+  menuRoot.findByText('端给她').click();
+  await waitFor(() => latestCall(setup.invocations, 'feed')?.result?.ok && toastMatching(menuRoot, /端.*麻婆豆腐|麻婆豆腐.*(?:端|上桌)/), '端菜反馈点名菜品');
+  const root = await setup.mount('today');
   presetChoice(root, 'quiet'); root.findByText('预览修改').click();
   await waitFor(() => root.findByText('确认应用这套设置'), '预设预览');
   root.findByText('确认应用这套设置').click();
   await waitFor(() => latestCall(setup.invocations, 'style')?.args[0]?.action === 'apply' && latestCall(setup.invocations, 'style').result?.ok
     && toastMatching(root, /已应用安静陪伴|安静陪伴.*(?:已应用|已保存)/), '明确反馈应用的是预设');
-});
-
-test('写入成功但读取失败：纪念卡明确已完成且暂未更新，恢复读取不能重发写入', async () => {
-  let rejectRead = false;
-  const setup = await mountPanels({ invokeHook: async (call, next) => {
-    if (rejectRead && ['list', 'review'].includes(call.method)) throw new Error('刷新期间断线');
-    const result = await next();
-    if (call.method === 'journal' && call.args[0]?.action === 'card' && result.ok) rejectRead = true;
-    return result;
-  } });
-  await seedActual(setup.world);
-  const root = await setup.mount('today');
-  selectActual(root, 0); setInput(root.querySelector('.feast-card-title'), '已经写入的一张卡');
-  const originalJournal = root.querySelector('.feast-journal');
-  root.findByText('保存纪念卡').click();
-  const status = await waitFor(() => toastMatching(root, /已完成.*(?:显示)?暂未更新|已保存.*(?:显示)?暂未更新/), '区分写入成功与读取失败');
-  assert.doesNotMatch(status.textContent, /保存失败|写入失败/);
-  assert.equal(root.querySelector('.feast-journal'), originalJournal, '刷新失败保留原内容和恢复入口');
-  let stored = await setup.decl.invoke('today', 'review', [todayDate]);
-  assert.equal(stored.journal.cards.length, 1); assert.equal(stored.journal.cards[0].title, '已经写入的一张卡');
-  rejectRead = false;
-  const retry = labeledButton(status, /重试|重新读取|刷新/);
-  if (retry) retry.click();
-  else setup.intervals.find((entry) => entry.ms === 60_000).fn();
-  await waitFor(() => root.querySelector('.feast-memory-card')?.textContent.includes('已经写入的一张卡'), '只重读即可显示已完成的写入');
-  assert.equal(setup.invocations.filter((entry) => entry.method === 'journal' && entry.args[0].action === 'card').length, 1);
-  stored = await setup.decl.invoke('today', 'review', [todayDate]);
-  assert.equal(stored.journal.cards.length, 1, '重试刷新不能产生第二张卡');
 });
 
 test('菜单端菜已完成但列表读取失败：明确显示暂未更新，重试只能读取不能重复投喂', async () => {

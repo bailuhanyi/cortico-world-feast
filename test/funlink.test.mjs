@@ -4,7 +4,7 @@
  * 钉住五件事（这五条任何一条松了，用户就会看到指向不存在工具的例子）：
  *   1. 娱乐时间装了并启用 → 叫醒事件的例子里多那一行；
  *   2. 没装 / 没启用 / config 读不到 / config 坏 → 那一行整段不出现；
- *   3. `lifeFreeFunOn` 关掉 → 装了也不加；
+ *   3. 地点来源设为 `off` → 装了也不加；
  *   4. 用户自己在菜单里抄过 fun_* → 不重复加；
  *   5. 读 config 全程不抛错（抛错会把 World 卸载）。
  *
@@ -90,7 +90,7 @@ async function makeWorld({ now = () => FREE_SLOT, cfg = {}, dataDir } = {}) {
 test('funMenuLine：装了才给那一行，没装给空串', () => {
   assert.equal(funMenuLine('a\nb', true, {}), FUN_LINE);
   assert.equal(funMenuLine('a\nb', false, {}), '');
-  assert.equal(funMenuLine('a\nb', true, { lifeFreeFunOn: false }), '');
+  assert.equal(funMenuLine('a\nb', true, { lifePlaceSource: 'off' }), '');
 });
 
 test('funMenuLine：菜单里已经有 fun_* 就不再叠一条', () => {
@@ -168,9 +168,9 @@ test('装了但 worlds.fun.enabled 是 false：也不出现 fun_*', async () => 
   await world.stop();
 });
 
-test('lifeFreeFunOn 关掉：装了娱乐时间也不加那一行', async () => {
+test('地点来源 off：装了娱乐时间也不加那一行', async () => {
   const dataDir = await makeDataDir({ fun: { enabled: true } });
-  const { world, runTick, freeEvents } = await makeWorld({ dataDir, cfg: { lifeFreeFunOn: false } });
+  const { world, runTick, freeEvents } = await makeWorld({ dataDir, cfg: { lifePlaceSource: 'off' } });
   await runTick();
   const ev = freeEvents().at(-1);
   assert.ok(ev);

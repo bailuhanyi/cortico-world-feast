@@ -112,14 +112,8 @@ export const DEFAULTS = Object.freeze({
   ].join('\n'),
   /** 做完要不要提醒她跟主人说一句。 */
   lifeFreeAskReport: false,
-  // ---- 娱乐时间联动（0.7.4）----
-  /** 「出门逛逛」那一行要不要加。娱乐时间没装/没启用时，这一项写了也不会加。 */
-  lifeFreeFunOn: true,
-  // ---- 小地图联动（0.7.4）----
-  /** 「看看周围」那一行要不要加。小地图没装/没启用时，这一项写了也不会加。 */
-  lifeFreeMapOn: true,
-  /** 用户明确选择娱乐时间的合并地点/故事提示；不代表工具能力。 */
-  lifeStoryOn: false,
+  /** Place/story source selector; null is the migration sentinel for hosts that pre-merge defaults. Runtime resolves and persists legacy by default. */
+  lifePlaceSource: null,
   // ---- 生图工作室联动（0.7.1）----
   /** 联动总开关：扫素材库、列给 Coo、自动补 outfit、注入指向句。关掉=纯文本日程，不碰库。 */
   lifeWardrobeOn: true,
@@ -223,12 +217,8 @@ const ZH = {
     lifeFreeMenuDesc: '自由时间邀请时给的例子，选不选都行，不会自动写进日程。默认用通用说法。工具只在当前会话确实提供时使用。',
     lifeFreeAskReport: '做完说一声',
     lifeFreeAskReportDesc: '开启时，叫醒和记账回执都会提醒她「跟主人说一句你刚才玩了什么」。',
-    lifeFreeFunOn: '出门逛逛那一行',
-    lifeFreeFunOnDesc: '开启时，若从0开始的肥鱼大冒险配置已启用且菜单未提到 fun_*，追加原有出游提示。启用不保证工具或会话权限。关闭只停自动追加，手写菜单照常。',
-    lifeStoryOn: '用「从0开始的肥鱼大冒险」的地点和故事',
-    lifeStoryOnDesc: '默认关闭。主动选择后，在写计划和自由时间邀请中使用从0开始的肥鱼大冒险的地点、故事建议，省略自动追加的旧地图提示；手写内容保留。需开启出游提示及该世界，工具仍以当前会话为准。开始故事可在「出游」面板确认；聊天里默认也能开局推进（「文字通道也能玩故事」默认开启，关掉后只剩候选与详情）。记生活另行选择。',
-    lifeFreeMapOn: '看看周围那一行',
-    lifeFreeMapOnDesc: '开启时，若旧小世界配置已启用且菜单未提到 map_*，追加原有看地点提示。启用不保证工具或会话权限。关闭只停自动追加，手写菜单照常。',
+    lifePlaceSource: '地点与故事来源',
+    lifePlaceSourceDesc: '控制写计划与自由时间邀请里的自动地点/故事提示：legacy 沿用旧 fun/map 提示（升级会迁移原选择）；story 选择肥鱼大冒险地点与故事，仅在该世界已启用时生效，不回退旧提示；off 不自动追加，手写内容照常保留。工具权限仍以当前会话为准。',
     lifeWardrobeOn: '生图联动',
     lifeWardrobeOnDesc: '扫鱼的生图包的素材库（<数据目录>/imggen-library），写日程时列出衣柜/场景/道具和穿搭习惯，模型没填 outfit 时按习惯自动补，并在提示词里加一句指向鱼的生图包。关掉=纯文本日程，不碰库、不联动。库读不到时自动静默降级，不影响她的一天。',
     lifeWardrobeDir: '素材库目录',
@@ -339,12 +329,8 @@ const EN = {
     lifeFreeMenuDesc: 'Optional examples for free-time invitations. They are never added to the schedule automatically. The default uses generic ideas. Use tools only when available in the current session.',
     lifeFreeAskReport: 'Tell the owner',
     lifeFreeAskReportDesc: 'When on, both the wake-up and the logging receipt remind her to say one sentence about what she just did.',
-    lifeFreeFunOn: 'Add the going-out line',
-    lifeFreeFunOnDesc: 'When on, append the existing outing hint if Adventures of Fat Fish from Scratch is enabled in config and the menu does not mention fun_*. Enabled status does not guarantee tool access in this session. Turning this off keeps your menu as written.',
-    lifeStoryOn: 'Use places and stories from Adventures of Fat Fish from Scratch',
-    lifeStoryOnDesc: 'Off by default. Opt in to place and story suggestions from Adventures of Fat Fish from Scratch in planning and free-time invitations, omitting automatic legacy map hints while keeping your text. Requires the outing hint switch and that world enabled; tools still depend on this session. Confirm story launch in its Outing panel; chat can also start and advance stories while "play stories from text" is on (on by default; turning it off leaves only the candidate and detail queries). Choose life recording separately.',
-    lifeFreeMapOn: 'Add the look-around line',
-    lifeFreeMapOnDesc: 'When on, append the existing place hint if the legacy Little World is enabled in config and the menu does not mention map_*. Enabled status does not guarantee tool access in this session. Turning this off keeps your menu as written.',
+    lifePlaceSource: 'Place and story source',
+    lifePlaceSourceDesc: 'Choose generated place/story hints for plans and free-time invitations: legacy keeps the old fun/map hints (existing choices are migrated); story opts into Adventures of Fat Fish from Scratch places and stories, only when that world is enabled, with no legacy fallback; off adds none and preserves handwritten text. Tool access still depends on the current session.',
     lifeWardrobeOn: 'Image-gen link',
     lifeWardrobeOnDesc: 'Scans the image-gen studio library (<dataDir>/imggen-library), lists wardrobe/scene/props and outfit habits when she writes her day, auto-fills outfit from habits when the model leaves it blank, and adds one line in the prompt pointing at the studio. Off = plain-text schedule, no library, no link. Degrades silently when the library is missing; her day is never affected.',
     lifeWardrobeDir: 'Library root',
@@ -623,22 +609,11 @@ function configProperties(language = 'zh') {
           description: t.lifeFreeAskReportDesc,
           'x-hot': true,
         },
-        [`${K}.lifeFreeFunOn`]: {
-          type: 'boolean',
-          title: t.lifeFreeFunOn,
-          description: t.lifeFreeFunOnDesc,
-          'x-hot': true,
-        },
-        [`${K}.lifeStoryOn`]: {
-          type: 'boolean',
-          title: t.lifeStoryOn,
-          description: t.lifeStoryOnDesc,
-          'x-hot': true,
-        },
-        [`${K}.lifeFreeMapOn`]: {
-          type: 'boolean',
-          title: t.lifeFreeMapOn,
-          description: t.lifeFreeMapOnDesc,
+        [`${K}.lifePlaceSource`]: {
+          type: 'string',
+          enum: ['legacy', 'story', 'off'],
+          title: t.lifePlaceSource,
+          description: t.lifePlaceSourceDesc,
           'x-hot': true,
         },
         [`${K}.lifeWardrobeOn`]: {
@@ -708,11 +683,11 @@ export const CONFIG_GROUPS = Object.freeze([
   },
   {
     key: 'life',
-    pick: (k) => k.startsWith('life') && !k.startsWith('lifeFree') && !k.startsWith('lifeWardrobe'),
+    pick: (k) => k.startsWith('life') && !k.startsWith('lifeFree') && !k.startsWith('lifeWardrobe') && k !== 'lifePlaceSource',
   },
   {
     key: 'free',
-    pick: (k) => k.startsWith('lifeFree'),
+    pick: (k) => k.startsWith('lifeFree') || k === 'lifePlaceSource',
   },
   {
     key: 'wardrobe',

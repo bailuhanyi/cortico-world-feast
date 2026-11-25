@@ -90,7 +90,7 @@ test('不碰工作安排、日型、饭点时刻、已有日程、联动、天�
     mealSlots: '08:00,20:00', mealSlotsByHer: false,
     lifeEnabled: false, lifeDayType: 'overtime', lifeGenerateAt: '23:00',
     lifeDoings: '自定义清单', lifeFreeMenu: '保留工具示例', lifeAdjustPast: true,
-    lifeFreeFunOn: false, lifeFreeMapOn: false, lifeWardrobeOn: false,
+    lifePlaceSource: 'off', lifeWardrobeOn: false,
     lifeWardrobeDir: 'custom', lifeWardrobeAutoOutfit: false,
     weatherEnabled: true, weatherCity: '成都',
     workSchedule: Object.freeze({ days: [1, 3, 5] }),
@@ -198,7 +198,7 @@ test('无关键的变化不会使 revision 失效，也不会读取它们的 get
   const unrelated = {
     ...cfg, mealSlots: '', mealSlotsByHer: false, lifeDayType: 'overtime',
     lifeEnabled: false, lifeDoings: '另一张清单', lifeFreeMenu: '',
-    lifeFreeFunOn: false, lifeFreeMapOn: false, lifeWardrobeOn: false,
+    lifePlaceSource: 'off', lifeWardrobeOn: false,
     weatherEnabled: true, weatherCity: '上海', workSchedule: [], days: [],
   };
   unrelated.unknown = unrelated;

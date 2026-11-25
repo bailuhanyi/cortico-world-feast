@@ -16,7 +16,7 @@ const MENU = '- 先给阳台浇水\n  保留缩进与标点！\n\n- 然后听唱
 const HANDWRITTEN = `${MENU}\n- 手写 map_look 备忘\n- 手写 fun_go 备忘`;
 const STORY = /\bfun_story_candidates\b/, LEGACY_FUN = /\bfun_places\b/, LEGACY_MAP = /\bmap_places\b/;
 const ENTRY = { activity: '玩了故事', note: '走到第一幕，停在桥边' };
-const ON = { enabled: true }, BOTH = { fun: ON, map: ON }, STORY_ON = { lifeStoryOn: true };
+const ON = { enabled: true }, BOTH = { fun: ON, map: ON }, STORY_ON = { lifePlaceSource: 'story' };
 async function removeBlocker(path) {
   assert.ok(resolve(path).startsWith(resolve(TMP) + sep), 'only remove this test-owned blocker');
   assert.match(path, /play-\d{4}-\d{2}-\d{2}\.json$/);
@@ -48,11 +48,16 @@ const cases = [
   ['默认关闭保留旧双边联动', BOTH, {}, [false, true, true]],
   ['无插件', {}, STORY_ON, [false, false, false]],
   ['仅 fun', { fun: ON }, STORY_ON, [true, false, false]],
-  ['仅 map', { map: ON }, STORY_ON, [false, false, true]],
+  ['仅 map，不擅自替换所选故事来源', { map: ON }, STORY_ON, [false, false, false]],
   ['双边启用时隐藏自动旧提示', BOTH, STORY_ON, [true, false, false]],
-  ['fun 配置禁用时回到旧 map', { fun: { enabled: false }, map: ON }, STORY_ON, [false, false, true]],
-  ['旧 fun 开关关闭时回到旧 map', BOTH, { ...STORY_ON, lifeFreeFunOn: false }, [false, false, true]],
-  ['旧 map 开关仍控制旧路径', BOTH, { lifeStoryOn: false, lifeFreeMapOn: false }, [false, true, false]],
+  ['fun 配置禁用时不给故事提示', { fun: { enabled: false }, map: ON }, STORY_ON, [false, false, false]],
+  ['明确选故事，旧 fun 开关不能否决', BOTH, { ...STORY_ON, lifeFreeFunOn: false }, [true, false, false]],
+  ['明确关闭，即使旧故事开着也不追加', BOTH, { lifePlaceSource: 'off', lifeStoryOn: true }, [false, false, false]],
+  ['原先全关后主动选择旧提示', BOTH, { lifePlaceSource: 'legacy', lifeFreeFunOn: false, lifeFreeMapOn: false }, [false, true, true]],
+  ['迁移旧故事选择', BOTH, { lifeStoryOn: true }, [true, false, false]],
+  ['迁移旧的双关闭状态', BOTH, { lifeFreeFunOn: false, lifeFreeMapOn: false }, [false, false, false]],
+  ['迁移旧故事开关被旧 fun 关闭时保留地图提示', BOTH, { lifeStoryOn: true, lifeFreeFunOn: false }, [false, false, true]],
+  ['迁移旧 map 关闭时保留 fun 提示', BOTH, { lifeStoryOn: false, lifeFreeMapOn: false }, [false, true, false]],
   ['旧 map 开关不约束故事路径', BOTH, { ...STORY_ON, lifeFreeMapOn: false }, [true, false, false]],
 ];
 for (const [label, worlds, cfg, expected] of cases) test(`计划和三个自由入口按配置联动：${label}`, async () => {
@@ -118,7 +123,7 @@ test('提醒存储受阻后，成功显式记账保留提醒状态和新经历',
   });
 });
 test('故事提示只在邀请中，envPromptVars 不随故事开关变化', async () => {
-  await withWorld({}, async ({ world, tick, ofType }) => { await tick('21:02'); assert.match(ofType(EVENT_LIFE_PLAN)[0].text, STORY); assert.match(ofType(EVENT_LIFE_FREE)[0].text, STORY); const enabled = world.envPromptVars(); assert.ok(enabled.feast_life_block); world.cfg.lifeStoryOn = false; assert.deepEqual(world.envPromptVars(), enabled); assert.doesNotMatch(JSON.stringify(enabled), /fun_story_|可选故事协作/); });
+  await withWorld({}, async ({ world, tick, ofType }) => { await tick('21:02'); assert.match(ofType(EVENT_LIFE_PLAN)[0].text, STORY); assert.match(ofType(EVENT_LIFE_FREE)[0].text, STORY); const enabled = world.envPromptVars(); assert.ok(enabled.feast_life_block); world.cfg.lifePlaceSource = 'off'; assert.deepEqual(world.envPromptVars(), enabled); assert.doesNotMatch(JSON.stringify(enabled), /fun_story_|可选故事协作/); });
 });
 test('实际无业务工具的宿主仍给条件降级指引，不推断查询或完成', async () => {
   await withWorld({}, async ({ tools }) => {

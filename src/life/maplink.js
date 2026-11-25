@@ -14,6 +14,7 @@
  *     绝不让她看到指向不存在工具的例子；
  *   · 任何异常都吞掉，**绝不抛错**（抛错会把整个 World 卸载）。
  */
+import { placeLinks } from './places.js';
 import { readLinkedWorldEnabled } from './linked-config.js';
 
 /**
@@ -51,17 +52,17 @@ export async function readMapEnabled(dataDir, options = {}) {
  * 该不该把那一行加进「例子」里。
  *
  * 三个条件都满足才加：
- *   1. `lifeFreeMapOn` 没被关掉（默认开）；
+ *   1. 地点来源包含 `legacy` 时；
  *   2. 小地图装了并且启用着（`worlds.map.enabled === true`）；
  *   3. **现有菜单里还没有指向 map_* 的一行**——用户自己抄过的话就别再叠一条。
  *
  * @param {string} menu 现有菜单（`cfg.lifeFreeMenu`、DEFAULTS，或已经被 funlink 拼过的菜单）
  * @param {boolean} mapOn 小地图是否装了并启用
- * @param {object} cfg 配置段（判 lifeFreeMapOn）
+ * @param {object} cfg 配置段（判地点来源）
  * @returns {string} 要追加的一行；不该加就是空串
  */
 export function mapMenuLine(menu, mapOn, cfg = {}) {
-  if (cfg?.lifeFreeMapOn === false) return '';
+  if (!placeLinks(cfg).map) return '';
   if (!mapOn) return '';
   if (HAS_MAP_RE.test(typeof menu === 'string' ? menu : '')) return '';
   return MAP_LINE;
