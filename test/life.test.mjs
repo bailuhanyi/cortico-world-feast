@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 import { test, report } from './harness.mjs';
 import {
-  cleanDay, cleanMealSlots, DEFAULT_DAY_TYPES, DEFAULT_VOICE, TOOL_LINE, addDays, applyChange, clock, dateLabel, isWorkEvent, removeWorkEvents,
+  cleanDay, cleanMealSlots, DEFAULT_DAY_TYPES, WFH_DAY_TYPE, dayTypesFor, DEFAULT_VOICE, TOOL_LINE, addDays, applyChange, clock, dateLabel, isWorkEvent, removeWorkEvents,
   dayText, envBlock, findItem, isDateKey, isWorkDayType, lifeDir, listDays, momentLine, normalizeDayTypes, categoryOf,
   normalizeItems, normalizePlan, nowText, parseClock, pendingDay, pickDayType, planEventText, readDay,
   recentSummary, segmentKey, templateDay, templateItems, voiceText, weekdayOf, writeDay, zonedNow,
@@ -169,7 +169,7 @@ test('不上班清理：替换工作事件但保留非工作安排和原时段',
 });
 
 test('模板日程：六种日型都能排满一天', () => {
-  for (const type of DEFAULT_DAY_TYPES) {
+  for (const type of [...DEFAULT_DAY_TYPES, WFH_DAY_TYPE]) {
     const items = templateItems(type);
     assert.equal(items[0].start, '00:00', `${type.id} 没从 00:00 开始`);
     assert.equal(items.at(-1).end, '24:00', `${type.id} 没排到 24:00`);
@@ -274,10 +274,40 @@ test('isWorkDayType：上班日/加班日/摸鱼日算上班，其余不算', ()
   assert.equal(isWorkDayType('workday'), true);
   assert.equal(isWorkDayType('overtime'), true);
   assert.equal(isWorkDayType('slacking'), true);
+  assert.equal(isWorkDayType('wfh'), true);
   assert.equal(isWorkDayType('restday'), false);
   assert.equal(isWorkDayType('outing'), false);
   assert.equal(isWorkDayType({ id: 'workday' }), true);
   assert.equal(isWorkDayType(null), false);
+});
+
+test('lifeWorkStyle：commute 默认六个日型，wfh 改为工作类居家，已写日程不被改判', async () => {
+  const commute = dayTypesFor();
+  assert.deepEqual(commute.map((t) => t.id), ['workday', 'restday', 'outing', 'homebody', 'overtime', 'slacking', 'wfh']);
+  assert.equal(commute.find((t) => t.id === 'wfh').enabled, false);
+  assert.equal(commute.filter((t) => t.enabled).length, 6);
+  const wfh = dayTypesFor('wfh');
+  for (const id of ['workday', 'overtime', 'slacking']) assert.equal(wfh.find((t) => t.id === id).enabled, false, `${id} 在 wfh 下仍可被抽到`);
+  assert.equal(wfh.find((t) => t.id === 'wfh').enabled, true);
+  assert.equal(wfh.find((t) => t.id === 'restday').enabled, true);
+
+  const dataDir = await tmp();
+  const planned = cleanDay({
+    dayType: 'wfh', source: 'coo', by: 'coo',
+    items: [{ start: '00:00', end: '24:00', activity: '在家工作', location: '家' }],
+  }, '2026-11-05', { types: dayTypesFor('wfh') });
+  assert.equal(planned.dayType.id, 'wfh');
+  assert.equal(planned.work, true);
+  await writeDay(dataDir, planned);
+  const reread = await readDay(dataDir, '2026-11-05');
+  assert.equal(reread.dayType.id, 'wfh', '已写好的居家日读回时被改判');
+  const afterSwitch = cleanDay({ ...reread }, '2026-11-05', { types: dayTypesFor('commute') });
+  assert.equal(afterSwitch.dayType.id, 'wfh', '切回 commute 后改判了已写好的居家日');
+  assert.equal(afterSwitch.work, true);
+  const template = templateDay('2026-11-05', { types: dayTypesFor('wfh'), now: EVENING });
+  assert.equal(template.dayType.id, 'wfh');
+  assert.ok(template.items.some((item) => item.activity.includes('工作')));
+  assert.ok(!template.items.some((item) => item.activity === '通勤'), '居家轻办公日不该有通勤');
 });
 
 test('pickDayType：说了不上班就只在不上班的日型里挑，说了上班同理', () => {

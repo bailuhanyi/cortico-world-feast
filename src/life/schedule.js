@@ -120,10 +120,29 @@ export const DEFAULT_DAY_TYPES = [
   },
 ];
 
+const WORK_DAY_TYPES_BASE = ['workday', 'overtime', 'slacking'];
+
+export const WFH_DAY_TYPE = Object.freeze({
+  id: 'wfh', name: '居家轻办公日', enabled: true, weight: 6, days: 'weekday',
+  guide: '不用出门挤通勤：在家书桌或屏幕前把正事做完，中间接水走动；午饭晚饭在家解决，晚上留一点自己的时间。',
+});
+
+/** 日型表始终包含 wfh；style 只影响新挑选时的 enabled，不改任何已存日型。 */
+export function dayTypesFor(style = 'commute') {
+  const wfh = style === 'wfh';
+  return [
+    ...DEFAULT_DAY_TYPES.map((type) => ({
+      ...type,
+      enabled: type.enabled && !(wfh && WORK_DAY_TYPES_BASE.includes(type.id)),
+    })),
+    { ...WFH_DAY_TYPE, enabled: wfh },
+  ];
+}
+
 export const DAY_SCOPES = ['weekday', 'weekend', 'any'];
 
 /** 这几种日型都意味着「今天上班」。判据只此一处，别在别处再列一遍。 */
-export const WORK_DAY_TYPES = Object.freeze(['workday', 'overtime', 'slacking']);
+export const WORK_DAY_TYPES = Object.freeze([...WORK_DAY_TYPES_BASE, 'wfh']);
 
 /** 撤销只比较工作状态、日型和时段；饭点变化不妨碍撤销。 */
 export const workScheduleKey = (day) => JSON.stringify([day.work, day.dayType, day.items]);
@@ -248,6 +267,19 @@ const WORKISH = new Set(WORK_DAY_TYPES);
 /** Coo 没写时的兜底：按日型给一份朴素但完整的一天。 */
 export function templateItems(type) {
   const it = (start, end, activity, location, detail = '') => ({ start, end, activity, location, detail });
+  if (type.id === 'wfh') {
+    return normalizeItems([
+      it('00:00', '07:30', '睡觉', '家'),
+      it('07:30', '08:30', '起床洗漱、吃早饭', '家'),
+      it('08:30', '12:00', '在家处理工作', '书桌前'),
+      it('12:00', '13:00', '吃午饭', '家'),
+      it('13:00', '18:00', '在家继续工作', '书桌前'),
+      it('18:00', '18:45', '收拾一下、活动身体', '家'),
+      it('18:45', '19:45', '吃晚饭', '家'),
+      it('19:45', '23:00', '自己的时间', '家'),
+      it('23:00', '24:00', '睡觉', '家'),
+    ]);
+  }
   if (WORKISH.has(type.id)) {
     const off = type.id === 'overtime' ? '21:00' : '18:00';
     return normalizeItems([
