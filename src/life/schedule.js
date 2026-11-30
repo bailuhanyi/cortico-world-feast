@@ -34,7 +34,7 @@ function cleanItem(raw) {
   };
   const sit = text(raw.situation, 20);
   if (sit) item.situation = sit;
-  const scene = text(raw.scene, 40);
+  const scene = typeof raw.scene === 'string' ? text(raw.scene, 40) : '';
   if (scene) item.scene = scene;
   const outfit = text(raw.outfit, 40);
   if (outfit) item.outfit = outfit;

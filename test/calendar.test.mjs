@@ -1,24 +1,20 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { tempDir, test, report } from './harness.mjs';
 import { readCalendarMonth } from '../src/life/calendar.js';
 import { writeDay } from '../src/life/store.js';
-import { test, report } from './harness.mjs';
 
 const UTC = 'UTC';
 const ms = (value) => Date.parse(value);
 
-async function tempDir() {
-  return mkdtemp(join(tmpdir(), 'feast-calendar-'));
-}
 
 function day(out, date) {
   return out.days.find((item) => item.date === date);
 }
 
 test('strict month validation rejects malformed and impossible month strings', async () => {
-  const dataDir = await tempDir();
+  const dataDir = await tempDir('feast-calendar-');
   for (const month of ['', '2026-1', '2026-00', '2026-13', '2026-02-30', '0000-01', 202611, null]) {
     await assert.rejects(() => readCalendarMonth(dataDir, month, {
       eaten: [], recordsAvailable: true, nowMs: ms('2026-11-19T12:00:00Z'), timezone: UTC,
@@ -27,7 +23,7 @@ test('strict month validation rejects malformed and impossible month strings', a
 });
 
 test('month boundaries include leap day and cross the year correctly', async () => {
-  const dataDir = await tempDir();
+  const dataDir = await tempDir('feast-calendar-');
   const feb = await readCalendarMonth(dataDir, '2024-02', {
     eaten: [], recordsAvailable: true, nowMs: ms('2024-02-28T23:59:00Z'), timezone: UTC,
   });
@@ -46,7 +42,7 @@ test('month boundaries include leap day and cross the year correctly', async () 
 });
 
 test('plans never count as actual, while only retained meal and play facts count', async () => {
-  const dataDir = await tempDir();
+  const dataDir = await tempDir('feast-calendar-');
   await writeDay(dataDir, {
     date: '2026-11-10', title: '计划去公园', items: [{ start: '09:00', end: '10:00', activity: '计划散步' }],
   });
@@ -60,7 +56,7 @@ test('plans never count as actual, while only retained meal and play facts count
 });
 
 test('damaged sources become unknown with issues; known actual still yields true', async () => {
-  const dataDir = await tempDir();
+  const dataDir = await tempDir('feast-calendar-');
   const lifeDir = join(dataDir, 'feast', 'life');
   await mkdir(lifeDir, { recursive: true });
   await writeFile(join(lifeDir, 'play-2026-11-19.json'), '{broken', 'utf8');
@@ -77,7 +73,7 @@ test('damaged sources become unknown with issues; known actual still yields true
 });
 
 test('unavailable meals and unreadable play remain unknown rather than false', async () => {
-  const dataDir = await tempDir();
+  const dataDir = await tempDir('feast-calendar-');
   const lifeDir = join(dataDir, 'feast', 'life');
   await mkdir(join(lifeDir, 'play-2026-11-19.json'), { recursive: true });
   const out = await readCalendarMonth(dataDir, '2026-11', {
@@ -89,7 +85,7 @@ test('unavailable meals and unreadable play remain unknown rather than false', a
 });
 
 test('future play files are not read', async () => {
-  const dataDir = await tempDir();
+  const dataDir = await tempDir('feast-calendar-');
   const future = '2026-11-20';
   await mkdir(join(dataDir, 'feast', 'life', `play-${future}.json`), { recursive: true });
   const out = await readCalendarMonth(dataDir, '2026-11', {
@@ -100,7 +96,7 @@ test('future play files are not read', async () => {
 });
 
 test('century leap rules and host timezones are respected', async () => {
-  const dataDir = await tempDir();
+  const dataDir = await tempDir('feast-calendar-');
   for (const [month, length] of [['1900-02', 28], ['2000-02', 29], ['2100-02', 28]]) {
     const out = await readCalendarMonth(dataDir, month, { nowMs: ms('2101-01-01T00:00:00Z'), timezone: UTC });
     assert.equal(out.days.length, length);
@@ -114,7 +110,7 @@ test('century leap rules and host timezones are respected', async () => {
 });
 
 test('semantic play damage stays unknown; valid partial facts remain true', async () => {
-  const dataDir = await tempDir();
+  const dataDir = await tempDir('feast-calendar-');
   const dir = join(dataDir, 'feast', 'life');
   await mkdir(dir, { recursive: true });
   const file = join(dir, 'play-2026-11-19.json');

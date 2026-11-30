@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { test, report } from './harness.mjs';
+import { tempDir, test, report } from './harness.mjs';
 import { addThread, updateThread, threadHint, readThreads, writeThreads } from '../src/life/threads.js';
 
 const TEMP_ROOT = join(dirname(fileURLToPath(import.meta.url)), '.tmp');
-await mkdir(TEMP_ROOT, { recursive: true });
 
 const initial = { items: [] };
 const input = (text, id, source = 'coo') => ({
@@ -83,7 +82,7 @@ test('updateThread 只接受明确状态，未知 id 拒绝；历史限制不裁
 });
 
 test('readThreads 对损坏磁盘 item 抛中文错误且不删除原文件', async () => {
-  const dataDir = await mkdtemp(join(TEMP_ROOT, 'threads-corrupt-'));
+  const dataDir = await tempDir('threads-corrupt-', TEMP_ROOT);
   const file = join(dataDir, 'feast', 'threads.json');
   await mkdir(dirname(file), { recursive: true });
   const damaged = JSON.stringify({ items: [null] });
@@ -93,7 +92,7 @@ test('readThreads 对损坏磁盘 item 抛中文错误且不删除原文件', as
 });
 
 test('write/read 重启往返保存状态并拒绝覆盖语义损坏的原文件', async () => {
-  const dataDir = join(await mkdtemp(join(TEMP_ROOT, 'threads-')), 'companion');
+  const dataDir = join(await tempDir('threads-', TEMP_ROOT), 'companion');
   const state = addThread(initial, input('周末去河边走走', 'walk', 'owner'));
   await writeThreads(dataDir, state);
   assert.deepEqual(await readThreads(dataDir), state);

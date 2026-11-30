@@ -42,6 +42,7 @@ const str = (v, max) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().s
  * 日程里就不该还写着通勤。`mealSlots` 是她自己定的饭点，空数组 = 没定，用配置兜底。
  */
 export function cleanDay(raw, date, opts = {}) {
+  if (!isDateKey(date)) throw new Error('日程要先有合法日期（YYYY-MM-DD）');
   const types = normalizeDayTypes(opts.types ?? dayTypesFor('commute'));
   const src = raw && typeof raw === 'object' ? raw : {};
   const wanted = str(src.dayType?.id ?? src.dayType, 40) || str(src.dayTypeId, 40);

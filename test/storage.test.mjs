@@ -59,13 +59,15 @@ test('检查状态反映主档及备份有效性', async () => {
     const file = join(dir, 'state.json');
     assert.deepEqual(await inspectStoredJson(file), { status: 'missing', backupAvailable: false, message: '主记录不存在' });
     await writeFile(`${file}.bak`, '[]');
-    assert.equal((await inspectStoredJson(file)).backupAvailable, true);
+    assert.equal((await inspectStoredJson(file)).backupAvailable, false, '默认对象记录不接受数组备份');
+    assert.equal((await inspectStoredJson(file, { allowArray: true })).backupAvailable, true, '显式数组契约接受数组备份');
     await writeFile(file, 'oops');
     const damaged = await inspectStoredJson(file);
     assert.equal(damaged.status, 'error');
-    assert.equal(damaged.backupAvailable, true);
+    assert.equal(damaged.backupAvailable, false);
+    assert.equal((await inspectStoredJson(file, { allowArray: true })).backupAvailable, true);
     await writeFile(`${file}.bak`, 'oops');
-    assert.equal((await inspectStoredJson(file)).backupAvailable, false);
+    assert.equal((await inspectStoredJson(file, { allowArray: true })).backupAvailable, false);
   });
 });
 
@@ -84,6 +86,46 @@ test('恢复前逐字保留原档到唯一文件；无效备份拒绝恢复', as
     const before = await readFile(file, 'utf8');
     await assert.rejects(restoreStoredJson(file), /备份无效/);
     assert.equal(await readFile(file, 'utf8'), before);
+  });
+});
+
+test('数组记录仅在显式 allowArray 契约下读、写、检查和恢复', async () => {
+  await withDir(async (dir) => {
+    const file = join(dir, 'combos.json');
+    await writeFile(file, '[]');
+    await assert.rejects(readStoredJson(file), /记录损坏/);
+    assert.deepEqual(await readStoredJson(file, { allowArray: true }), []);
+    assert.equal((await inspectStoredJson(file)).status, 'error');
+    assert.equal((await inspectStoredJson(file, { allowArray: true })).status, 'ok');
+
+    await writeFile(`${file}.bak`, '[{"name":"旧套餐"}]');
+    await assert.rejects(restoreStoredJson(file), /备份无效/);
+    await restoreStoredJson(file, { allowArray: true });
+    assert.deepEqual(await readStoredJson(file, { allowArray: true }), [{ name: '旧套餐' }]);
+
+    await assert.rejects(writeStoredJson(file, []), /记录结构无效/);
+    await writeStoredJson(file, [], { allowArray: true });
+    assert.deepEqual(await readStoredJson(file, { allowArray: true }), []);
+  });
+});
+
+test('标量和空值在读取、检查、覆盖及恢复时使用同一个对象契约', async () => {
+  await withDir(async (dir) => {
+    const file = join(dir, 'record.json');
+    for (const source of ['null', '1', 'true', '"text"', '[]']) {
+      await writeFile(file, source);
+      await writeFile(`${file}.bak`, '{"safe":true}');
+      await assert.rejects(readStoredJson(file), /记录损坏/);
+      assert.equal((await inspectStoredJson(file)).status, 'error');
+      await assert.rejects(writeStoredJson(file, { next: true }), /拒绝覆盖/);
+      assert.equal(await readFile(file, 'utf8'), source);
+      assert.equal(await readFile(`${file}.bak`, 'utf8'), '{"safe":true}');
+      await writeFile(file, '{"safe":true}');
+      await writeFile(`${file}.bak`, source);
+      assert.equal((await inspectStoredJson(file)).backupAvailable, false);
+      await assert.rejects(restoreStoredJson(file), /备份无效/);
+      assert.equal(await readFile(file, 'utf8'), '{"safe":true}');
+    }
   });
 });
 

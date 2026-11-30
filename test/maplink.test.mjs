@@ -14,14 +14,14 @@
  *   7. 三处接线（叫醒事件 / `feast_life_start` / 面板 freeStart）走的是同一条路径。
  *
  * 宿主、定时器、时钟都是假的，照 life-world.test.mjs 的做法。
- * 临时目录故意不删：删目录会被沙箱当批量删除拦下。
+ * 临时目录由 harness 登记，文件结束时只清理本次创建的独立目录。
  */
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-import { test, report } from './harness.mjs';
+import { tempDir, test, report } from './harness.mjs';
 import { FeastWorld } from '../src/world.js';
 import { DEFAULTS, EVENT_LIFE_FREE } from '../src/config.js';
 import { FUN_LINE, withFunLine } from '../src/life/funlink.js';
@@ -29,7 +29,6 @@ import { MAP_LINE, mapMenuLine, readMapEnabled, withMapLine } from '../src/life/
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TMP_ROOT = join(HERE, '.tmp');
-await mkdir(TMP_ROOT, { recursive: true });
 
 const TZ = 'Asia/Shanghai';
 const DAY = '2026-11-05';
@@ -48,7 +47,7 @@ const FREE_SLOT = Date.parse(`${DAY}T21:05:00+08:00`);
  * 只有同级文件缺失才兼容这里的父目录路径，不能把这份 fixture 当作唯一部署布局。
  */
 async function makeDataDir(configWorlds = null) {
-  const root = await mkdtemp(join(TMP_ROOT, 'maplink-'));
+  const root = await tempDir('maplink-', TMP_ROOT);
   const dataDir = join(root, 'data', 'home', 'companion');
   await mkdir(dataDir, { recursive: true });
   if (configWorlds !== null) {

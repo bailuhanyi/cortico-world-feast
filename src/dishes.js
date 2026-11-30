@@ -14,6 +14,17 @@ const DATA_DIR = join(dirname(fileURLToPath(import.meta.url)), 'data');
 export const TASTE_FIELDS = ['辣', '麻', '咸', '鲜', '甜', '酸', '苦', '油', '香'];
 export const CATEGORIES = ['热菜', '凉菜', '主食', '汤羹', '面点', '小吃', '甜品', '饮品', '烧烤', '火锅'];
 
+/** 列表卡片只取最突出的味道，不把九维评分整包传给前端。 */
+export function topTasteTags(taste, limit = 2) {
+  const cap = Math.max(0, Math.floor(Number(limit) || 0));
+  return TASTE_FIELDS
+    .map((name, index) => ({ name, value: Number(taste?.[name]), index }))
+    .filter((item) => Number.isFinite(item.value) && item.value >= 45)
+    .sort((a, b) => b.value - a.value || a.index - b.index)
+    .slice(0, cap)
+    .map((item) => item.name);
+}
+
 /** 一次加载，进程内复用。 */
 let cache = null;
 
@@ -182,6 +193,45 @@ export function filterDishes(lib, { cuisine, category, keyword, query } = {}) {
 
 const MENU_RECENT_MS = 7 * 24 * 3600_000;
 
+const DEFAULT_CUISINE_ORDER = [
+  '川菜', '粤菜', '江浙沪菜', '北方菜', '湘菜', '鲁菜', '东北菜', '闽台菜',
+  '西北菜', '西南菜', '湖北菜', '徽菜', '江西菜', '赣菜', '鄂菜', '日料', '韩式', '特别餐食',
+];
+const DEFAULT_CUISINE_RANK = new Map(DEFAULT_CUISINE_ORDER.map((name, index) => [name, index]));
+
+function dailyDishHash(id, nowMs) {
+  const day = new Date(nowMs).toISOString().slice(0, 10);
+  let hash = 2166136261;
+  for (const char of `${day}:${id}`) {
+    hash ^= char.codePointAt(0);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+function defaultMenuOrder(pool, nowMs) {
+  return pool.slice().sort((a, b) => {
+    const rankA = DEFAULT_CUISINE_RANK.get(a.cuisine) ?? DEFAULT_CUISINE_ORDER.length;
+    const rankB = DEFAULT_CUISINE_RANK.get(b.cuisine) ?? DEFAULT_CUISINE_ORDER.length;
+    return rankA - rankB || dailyDishHash(a.id, nowMs) - dailyDishHash(b.id, nowMs);
+  });
+}
+
+function queryOrder(pool, query) {
+  const q = String(query).trim().toLowerCase();
+  if (!q) return pool;
+  const score = (d) => {
+    const name = d.name.toLowerCase();
+    const alias = d.alias.toLowerCase();
+    if (name === q || alias === q) return 0;
+    if (name.startsWith(q) || alias.startsWith(q)) return 1;
+    return 2;
+  };
+  return pool.map((dish, index) => ({ dish, index, score: score(dish) }))
+    .sort((a, b) => a.score - b.score || a.index - b.index)
+    .map(({ dish }) => dish);
+}
+
 /** 只读当前可用的过去记录；持久 counts 另作「吃过」依据，不猜被剪掉的日期。 */
 function menuEatenHistory(lib, state, nowMs) {
   const history = new Map();
@@ -207,17 +257,23 @@ function menuDishTried(state, id, history) {
  */
 export function filterMenuDishes(lib, state, filter = {}, nowMs = Date.now()) {
   const pool = filterDishes(lib, filter);
+  const explicitQuery = typeof filter.query === 'string' && filter.query.trim();
+  const hasCuisine = typeof filter.cuisine === 'string' && filter.cuisine.trim();
+  const ordered = explicitQuery
+    ? queryOrder(pool, filter.query)
+    : !hasCuisine && filter.quick !== 'liked' && Array.isArray(lib.cuisines)
+      ? defaultMenuOrder(pool, nowMs) : pool;
   if (filter.quick === 'liked') {
     const liked = new Set(tasteProfile(lib, state).likedIds);
-    return pool.filter((d) => liked.has(d.id));
+    return ordered.filter((d) => liked.has(d.id));
   }
   if (filter.quick === 'untried' || filter.quick === 'recent') {
     const history = menuEatenHistory(lib, state, nowMs);
-    if (filter.quick === 'untried') return pool.filter((d) => !menuDishTried(state, d.id, history));
-    return pool.filter((d) => history.get(d.id)?.recentCount > 0)
+    if (filter.quick === 'untried') return ordered.filter((d) => !menuDishTried(state, d.id, history));
+    return ordered.filter((d) => history.get(d.id)?.recentCount > 0)
       .sort((a, b) => history.get(b.id).lastAt - history.get(a.id).lastAt);
   }
-  return pool;
+  return ordered;
 }
 
 /**

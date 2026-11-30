@@ -7,7 +7,7 @@ function displayError(action, file, err) {
   return new Error(`记录${action}失败：${file}（${err?.message ?? err}）`, { cause: err });
 }
 
-function parseRecord(source, file, { allowArray = true } = {}) {
+function parseRecord(source, file, { allowArray = false } = {}) {
   let value;
   try {
     value = JSON.parse(source);
@@ -85,8 +85,10 @@ export async function readStoredJson(file, { allowArray = false } = {}) {
 }
 
 /** Save JSON, backing up a valid previous record before replacing it. */
-export async function writeStoredJson(file, value) {
-  if (!value || typeof value !== 'object') throw new Error(`记录结构无效：${file}（必须是 JSON 对象或数组）`);
+export async function writeStoredJson(file, value, { allowArray = false } = {}) {
+  if (!value || typeof value !== 'object' || (!allowArray && Array.isArray(value))) {
+    throw new Error(`记录结构无效：${file}（必须是 JSON 对象${allowArray ? '或数组' : ''}）`);
+  }
   const contents = `${JSON.stringify(value, null, 2)}\n`;
   let old;
   try {
@@ -96,7 +98,7 @@ export async function writeStoredJson(file, value) {
   }
   if (old !== null) {
     try {
-      parseRecord(old, file);
+      parseRecord(old, file, { allowArray });
     } catch (err) {
       throw new Error(`拒绝覆盖原文件：${err.message}`, { cause: err });
     }
@@ -115,13 +117,13 @@ export async function writeStoredJson(file, value) {
 }
 
 /** Report main-record and backup validity without modifying either file. */
-export async function inspectStoredJson(file) {
+export async function inspectStoredJson(file, { allowArray = false } = {}) {
   let status = 'missing';
   let message = '主记录不存在';
   try {
     const source = await readExisting(file);
     if (source !== null) {
-      parseRecord(source, file);
+      parseRecord(source, file, { allowArray });
       status = 'ok';
       message = '主记录正常';
     }
@@ -134,7 +136,7 @@ export async function inspectStoredJson(file) {
   try {
     const backup = await readExisting(`${file}.bak`);
     if (backup !== null) {
-      parseRecord(backup, `${file}.bak`);
+      parseRecord(backup, `${file}.bak`, { allowArray });
       backupAvailable = true;
     }
   } catch (err) {
@@ -149,7 +151,7 @@ export async function inspectStoredJson(file) {
 }
 
 /** Restore only the adjacent .bak record; preserve any current main file verbatim. */
-export async function restoreStoredJson(file) {
+export async function restoreStoredJson(file, { allowArray = false } = {}) {
   let backup;
   try {
     backup = await readFile(`${file}.bak`, 'utf8');
@@ -157,7 +159,7 @@ export async function restoreStoredJson(file) {
     throw displayError('读取备份', `${file}.bak`, err);
   }
   try {
-    parseRecord(backup, `${file}.bak`);
+    parseRecord(backup, `${file}.bak`, { allowArray });
   } catch (err) {
     throw new Error(`拒绝恢复：备份无效：${err.message}`, { cause: err });
   }

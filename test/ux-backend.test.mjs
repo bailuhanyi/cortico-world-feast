@@ -1,16 +1,15 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { FeastWorld } from '../src/world.js';
 import { DEFAULTS } from '../src/config.js';
-import { test, report } from './harness.mjs';
+import { tempDir, test, report } from './harness.mjs';
 
 const NOW = Date.parse('2026-11-19T12:00:00+08:00');
 const MONTH = '2026-11';
 
 async function makeWorld({ dataDir, clock = { t: NOW } } = {}) {
-  dataDir ??= await mkdtemp(join(tmpdir(), 'feast-ux-backend-'));
+  dataDir ??= await tempDir('feast-ux-backend-');
   const events = [];
   const ticks = [];
   const host = {
@@ -99,7 +98,7 @@ test('calendar cache hits, then invalidates after meal/activity writes', async (
 });
 
 test('corrupt state does not block viewState and does not write on UI context read', async () => {
-  const dataDir = await mkdtemp(join(tmpdir(), 'feast-ux-corrupt-'));
+  const dataDir = await tempDir('feast-ux-corrupt-');
   const stateFile = join(dataDir, 'feast', 'state.json');
   await mkdir(join(dataDir, 'feast'), { recursive: true });
   await writeFile(stateFile, '{broken-state', 'utf8');

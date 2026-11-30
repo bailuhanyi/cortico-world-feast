@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { test, report } from './harness.mjs';
+import { tempDir, test, report } from './harness.mjs';
 import { readLinkedWorldEnabled } from '../src/life/linked-config.js';
 import { readFunEnabled } from '../src/life/funlink.js';
 import { readMapEnabled } from '../src/life/maplink.js';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..', '.tmp', 'linked-config-tests');
-await mkdir(root, { recursive: true });
+const tempParent = join(dirname(fileURLToPath(import.meta.url)), '..', '.tmp');
+const root = await tempDir('linked-config-tests-', tempParent);
 const config = (world, enabled) => JSON.stringify({ worlds: { [world]: { enabled } } });
 const ioError = (code) => Object.assign(new Error(code), { code });
 async function fixture() {
-  const dir = await mkdtemp(join(root, 'case-'));
+  const dir = await tempDir('case-', root);
   const dataDir = join(dir, 'store');
   const botDir = join(dir, 'deployment');
   await mkdir(dataDir); await mkdir(botDir);

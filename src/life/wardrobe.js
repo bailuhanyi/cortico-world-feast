@@ -49,36 +49,40 @@ export function wardrobeDir(dataDir, cfgDir) {
 }
 
 /**
- * 读 Coo config 里的 `worlds.imggen.libraryRoot`。
+ * 只读宿主配置里的 `worlds.imggen.libraryRoot`，不调用其他 World 或读其状态。
  *
- * 用户会在 imggen 那边改库目录（真实案例 `H:\大肥鱼桌宠\生图文件`），按默认路径读
- * 会摸到空库、静默降级后联动永远不发生。这里自动跟上 imggen 的配置。
+ * 有 botDir 时只认 <botDir>/config.json，允许 dataDir 独立配置。旧调用没有 botDir
+ * 时先读 <dataDir>/config.json，仅 ENOENT 才兼容父目录的 config.json。
+ * 已存在的配置即使缺段、为空、损坏或不可读，也不转读旧副本。
+ * 非 ENOENT 失败等 200ms 后只重试同一文件一次；正常缺文件不等待。
  *
- * 读 config 文件**不算 World 间依赖**：只是读一个文件，不调 imggen 的工具、不读它的
- * 状态。config 路径按 dataDir 的父目录找（`<dataDir>/../config.json`）。
- * 读不到、没有 worlds.imggen、或 libraryRoot 为空——一律返回空串，交给默认兜底。
- *
- * config.json 是 Coo **整份重写**的（改任何配置项都会重写一次），存在「读到写了一半
- * 的文件」的窗口。解析失败时**等 200ms 重试一次**，再失败才降级——否则用户改配置
- * 的那一瞬间正好触发读库，会误判成「没配置」掉回默认路径。
+ * 这里只提取共享素材路径，沿用原有约定，不以 imggen.enabled 作为素材可读性的门槛。
+ * 本包的 lifeWardrobeOn 开关仍由调用方在加载前判断。
+ * readText / pause 是隔离 I/O 测试用的注入点。
  */
-export async function readImggenRoot(dataDir) {
-  const tryOnce = async () => {
-    try {
-      const cfgPath = join(dataDir, '..', 'config.json');
-      const raw = JSON.parse(await readFile(cfgPath, 'utf8'));
-      const root = raw?.worlds?.imggen?.libraryRoot;
-      return typeof root === 'string' && root.trim() ? root.trim() : '';
-    } catch {
-      return null; // 区分「读不到/解析失败」(null) 和「读到了但没配」('')
+export async function readImggenRoot(dataDir, {
+  botDir, readText = readFile, pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+} = {}) {
+  try {
+    const explicit = typeof botDir === 'string' && botDir.trim() !== '';
+    const paths = explicit
+      ? [join(botDir, 'config.json')]
+      : [...new Set([join(dataDir, 'config.json'), join(dataDir, '..', 'config.json')])];
+    for (const path of paths) {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          const raw = JSON.parse(await readText(path, 'utf8'));
+          const root = raw?.worlds?.imggen?.libraryRoot;
+          return typeof root === 'string' ? root.trim() : '';
+        } catch (error) {
+          if (attempt === 0 && error?.code === 'ENOENT') break;
+          if (attempt === 0) { await pause(200); continue; }
+          return '';
+        }
+      }
     }
-  };
-  const first = await tryOnce();
-  if (first !== null) return first;
-  // 写一半的文件窗口：等 200ms 再读一次。
-  await new Promise((r) => setTimeout(r, 200));
-  const second = await tryOnce();
-  return second ?? '';
+  } catch { /* 路径无效或 I/O 注入异常也静默降级。 */ }
+  return '';
 }
 
 /**
@@ -87,10 +91,10 @@ export async function readImggenRoot(dataDir) {
  *   2. Coo config 里 worlds.imggen.libraryRoot（自动跟 imggen）
  *   3. <dataDir>/imggen-library（默认兜底）
  */
-export async function resolveWardrobeDir(dataDir, cfgDir) {
+export async function resolveWardrobeDir(dataDir, cfgDir, opts = {}) {
   const manual = typeof cfgDir === 'string' ? cfgDir.trim() : '';
   if (manual) return manual;
-  const imggenRoot = await readImggenRoot(dataDir);
+  const imggenRoot = await readImggenRoot(dataDir, opts);
   if (imggenRoot) return imggenRoot;
   return join(dataDir, 'imggen-library');
 }
@@ -133,7 +137,7 @@ async function readKind(rootPath, kind) {
   try {
     names = await readdir(kindDir, { withFileTypes: true });
   } catch {
-    return [];
+    return null; // 目录暂时不可读，不把这次失败缓存为稳定空库。
   }
   const out = [];
   for (const ent of names) {
@@ -145,11 +149,20 @@ async function readKind(rootPath, kind) {
   return out;
 }
 
+/** 每个目录各留一份可比较的签名；缺失/非目录用 null，不取各类 mtime 的最大值。 */
+async function directoryStamp(path) {
+  try {
+    const s = await stat(path);
+    return s.isDirectory() ? [s.mtimeMs, s.ctimeMs, s.dev, s.ino] : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * 缓存：以「目录路径」为 key。缓存命中时先 stat 目录，mtime 没变就直接用，
- * 变了才重扫——每 30 秒一拍去读整个库太浪费。
- *
- * 缓存是模块级的（进程内单例）。测试里想强制重读，传 `force: true`。
+ * 缓存以库路径为 key，命中只 stat 根目录和四类目录，各自签名相同就复用（含空库）。
+ * 子目录增删导致所属类签名变化，下一次调用重扫，不新增时钟或周期性全量扫描。
+ * 这不监控已有 entry.json 的原位内容改写；需要立即重读内容可传 `force: true`。
  */
 const CACHE = new Map();
 
@@ -157,39 +170,37 @@ const CACHE = new Map();
  * 加载素材库。永远不抛：出错就返回空库。
  *
  * @param {string} dataDir 数据目录
- * @param {object} opts { cfgDir?: 覆盖库目录, force?: 强制重扫 }
+ * @param {object} opts { cfgDir?: 覆盖库目录, botDir?: 宿主配置目录, force?: 强制重扫 }
  * @returns {Promise<object>} 库；读不到就是空库（empty:true）
  */
 export async function loadWardrobe(dataDir, opts = {}) {
   try {
-    // 优先级：手动覆盖 > imggen 的 libraryRoot > 默认路径。
-    // resolveWardrobeDir 会去读 Coo config，读不到就降级到默认。
-    const dir = await resolveWardrobeDir(dataDir, opts.cfgDir);
-    let mtime = 0;
-    try {
-      mtime = (await stat(dir)).mtimeMs;
-    } catch {
-      // 目录不存在：静默降级。但缓存里可能有旧的（目录被删了），清掉。
+    // 优先级：手动覆盖 > 权威配置的 libraryRoot > 默认路径。
+    const dir = await resolveWardrobeDir(dataDir, opts.cfgDir, opts);
+    const rootStamp = await directoryStamp(dir);
+    if (!rootStamp) {
+      // 根目录不存在/不可读/非目录：丢弃旧缓存。
       CACHE.delete(dir);
       return emptyWardrobe();
     }
+    const kindStamps = await Promise.all(KINDS.map((kind) => directoryStamp(join(dir, kind))));
+    const signature = JSON.stringify([rootStamp, ...kindStamps]);
     const cached = CACHE.get(dir);
-    if (cached && !opts.force && cached.at === mtime) return cached.lib;
+    if (cached && !opts.force && cached.signature === signature) return cached.lib;
 
-    const lib = { empty: false, at: mtime };
+    const lib = { empty: false, at: rootStamp[0] };
     let total = 0;
-    for (const kind of KINDS) {
-      const items = await readKind(dir, kind);
-      lib[kind] = items;
-      total += items.length;
+    let readable = true;
+    for (const [i, kind] of KINDS.entries()) {
+      const items = kindStamps[i] ? await readKind(dir, kind) : [];
+      if (items === null) readable = false;
+      lib[kind] = items ?? [];
+      total += lib[kind].length;
     }
-    if (total === 0) {
-      // 目录在但四类全空：也当空库，调用方就不用列「（空）」了。
-      return emptyWardrobe();
-    }
-    lib.empty = false;
-    CACHE.set(dir, { lib, at: mtime });
-    return lib;
+    const result = total === 0 ? emptyWardrobe() : lib;
+    if (readable) CACHE.set(dir, { lib: result, signature });
+    else CACHE.delete(dir);
+    return result;
   } catch {
     return emptyWardrobe();
   }

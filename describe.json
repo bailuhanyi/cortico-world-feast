@@ -383,6 +383,11 @@
                   "type": "string",
                   "description": "一个小细节，可选。"
                 },
+                "scene": {
+                  "type": "string",
+                  "maxLength": 40,
+                  "description": "场景，40 字以内的文本，可选。"
+                },
                 "outfit": {
                   "type": "string",
                   "description": "穿着，纯文本，可选。"
@@ -468,6 +473,11 @@
           "detail": {
             "type": "string",
             "description": "一个小细节，可选。"
+          },
+          "scene": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "场景，40 字以内的文本，可选。"
           }
         },
         "required": [

@@ -142,6 +142,7 @@ export const DEFAULTS = Object.freeze({
 
 const ZH = {
   label: '鱼的每一天',
+  units: { minute: ' 分钟', second: ' 秒', percent: ' %', dish: ' 道', times: ' 次' },
   lamp: '鱼的每一天',
   stopped: '未启动',
   badgeToday: '今天',
@@ -261,6 +262,7 @@ const EN = {
   // 显示名跟着 package.json 的 en displayName 走（0.7.2 改名：一桌菜 → 食时 / Mealtime）。
   // 只改中文会把英文面板标题留在旧名字上，和市场里那一页对不上。
   label: 'Fish Every Day',
+  units: { minute: ' min', second: ' sec', percent: '%', dish: ' dishes', times: ' times' },
   lamp: 'Fish Every Day',
   stopped: 'not running',
   badgeToday: 'Today',
@@ -277,7 +279,7 @@ const EN = {
   config: {
     title: 'Fish Every Day',
     mealReminder: 'Meal reminders',
-    mealReminderDesc: 'Turn this off and she is never called to a meal; only owner-served dishes and her own appetite remain.',
+    mealReminderDesc: 'When off, scheduled meal reminders stop. She can still eat on her own and owner-served dishes still arrive; change the slots below to pick another time.',
     mealSlots: 'Meal slots',
     mealSlotsDesc: '24-hour HH:MM, comma separated. One call per slot; a slot missed by more than the grace period is skipped. When she set her own meal times for that day, hers win (see the next switch).',
     mealSlotsByHer: 'Let her set the meal times',
@@ -381,7 +383,9 @@ export function text(language = 'zh') {
 
 /** 全部配置项；路径必须落在 `worlds.feast.` 段内。怎么分卡片见 CONFIG_GROUPS。 */
 function configProperties(language = 'zh') {
-  const t = text(language).config;
+  const labels = text(language);
+  const t = labels.config;
+  const units = labels.units;
   const K = `worlds.${ID}`;
   return {
         [`${K}.mealReminder`]: {
@@ -408,7 +412,7 @@ function configProperties(language = 'zh') {
           description: t.mealGraceMinDesc,
           minimum: 1,
           maximum: 180,
-          'x-suffix': ' 分钟',
+          'x-suffix': units.minute,
           'x-hot': true,
         },
         [`${K}.mealRetryMin`]: {
@@ -417,7 +421,7 @@ function configProperties(language = 'zh') {
           description: t.mealRetryMinDesc,
           minimum: 5,
           maximum: 240,
-          'x-suffix': ' 分钟',
+          'x-suffix': units.minute,
           'x-hot': true,
         },
         [`${K}.mealMaxRetries`]: {
@@ -434,7 +438,7 @@ function configProperties(language = 'zh') {
           description: t.tickSecDesc,
           minimum: 10,
           maximum: 600,
-          'x-suffix': ' 秒',
+          'x-suffix': units.second,
           'x-hot': true,
         },
         [`${K}.askReaction`]: {
@@ -455,7 +459,7 @@ function configProperties(language = 'zh') {
           description: t.dislikeChanceDesc,
           minimum: 0,
           maximum: 100,
-          'x-suffix': ' %',
+          'x-suffix': units.percent,
           'x-hot': true,
         },
         [`${K}.avoidRepeat`]: {
@@ -470,7 +474,7 @@ function configProperties(language = 'zh') {
           description: t.ownerFeedTTLDesc,
           minimum: 1,
           maximum: 240,
-          'x-suffix': ' 分钟',
+          'x-suffix': units.minute,
           'x-hot': true,
         },
         [`${K}.menuSize`]: {
@@ -479,7 +483,7 @@ function configProperties(language = 'zh') {
           description: t.menuSizeDesc,
           minimum: 1,
           maximum: 12,
-          'x-suffix': ' 道',
+          'x-suffix': units.dish,
           'x-hot': true,
         },
         [`${K}.comboSize`]: {
@@ -488,7 +492,7 @@ function configProperties(language = 'zh') {
           description: t.comboSizeDesc,
           minimum: 1,
           maximum: 12,
-          'x-suffix': ' 道',
+          'x-suffix': units.dish,
           'x-hot': true,
         },
         [`${K}.togetherInviteMin`]: {
@@ -497,7 +501,7 @@ function configProperties(language = 'zh') {
           description: t.togetherInviteMinDesc,
           minimum: 1,
           maximum: 240,
-          'x-suffix': ' 分钟',
+          'x-suffix': units.minute,
           'x-hot': true,
         },
         [`${K}.togetherMaxInvites`]: {
@@ -506,7 +510,7 @@ function configProperties(language = 'zh') {
           description: t.togetherMaxInvitesDesc,
           minimum: 0,
           maximum: 5,
-          'x-suffix': ' 次',
+          'x-suffix': units.times,
           'x-hot': true,
         },
         [`${K}.togetherTTLMin`]: {
@@ -515,7 +519,7 @@ function configProperties(language = 'zh') {
           description: t.togetherTTLMinDesc,
           minimum: 1,
           maximum: 600,
-          'x-suffix': ' 分钟',
+          'x-suffix': units.minute,
           'x-hot': true,
         },
         [`${K}.togetherEmptyGraceMin`]: {
@@ -524,7 +528,7 @@ function configProperties(language = 'zh') {
           description: t.togetherEmptyGraceMinDesc,
           minimum: 0,
           maximum: 240,
-          'x-suffix': ' 分钟',
+          'x-suffix': units.minute,
           'x-hot': true,
         },
         [`${K}.lifeEnabled`]: {
@@ -630,7 +634,7 @@ function configProperties(language = 'zh') {
           description: t.lifeFreeGraceMinDesc,
           minimum: 1,
           maximum: 180,
-          'x-suffix': ' 分钟',
+          'x-suffix': units.minute,
           'x-hot': true,
         },
         [`${K}.lifeFreeBusyCall`]: {
@@ -697,7 +701,7 @@ function configProperties(language = 'zh') {
           description: t.weatherRefreshMinDesc,
           minimum: 5,
           maximum: 360,
-          'x-suffix': ' 分钟',
+          'x-suffix': units.minute,
           'x-hot': true,
         },
   };

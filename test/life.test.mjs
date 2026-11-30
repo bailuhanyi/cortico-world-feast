@@ -4,11 +4,10 @@
  * 不写死工具数 / 事件数 / 面板数（不变式 3）；这里只测日程自己的形状。
  */
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp } from 'node:fs/promises';
+import { tempDir, test, report } from './harness.mjs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { test, report } from './harness.mjs';
 import {
   cleanDay, cleanMealSlots, DEFAULT_DAY_TYPES, WFH_DAY_TYPE, dayFlavor, dayTypesFor, templateDetails, DEFAULT_VOICE, TOOL_LINE, addDays, applyChange, clock, dateLabel, isWorkEvent, removeWorkEvents,
   dayText, envBlock, findItem, isDateKey, isWorkDayType, lifeDir, listDays, momentLine, normalizeDayTypes, categoryOf,
@@ -20,11 +19,7 @@ import {
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TMP_ROOT = join(HERE, '.tmp');
-await mkdir(TMP_ROOT, { recursive: true });
-const tmp = async () => {
-  // 每个用例一个独立目录，互不干扰。不登记、不清理：理由见文件末尾。
-  return mkdtemp(join(TMP_ROOT, 'life-'));
-};
+const tmp = () => tempDir('life-', TMP_ROOT);
 
 const TZ = 'Asia/Shanghai';
 const EVENING = Date.parse('2026-11-10T19:30:00+08:00');
@@ -58,6 +53,10 @@ test('日期与时刻工具：跨月、24:00、非法值', () => {
   assert.equal(clock(1440), '24:00');
   assert.equal(clock(425), '07:05');
   assert.equal(isDateKey('2026-11-10'), true);
+  assert.equal(isDateKey('2024-02-29'), true);
+  assert.equal(isDateKey('2026-02-29'), false);
+  assert.equal(isDateKey('2026-02-30'), false);
+  assert.equal(isDateKey('2026-04-31'), false);
   assert.equal(isDateKey('2026-13-40'), false);
   assert.match(dateLabel('2026-11-10'), /11月10日 星期二/);
 });
@@ -229,6 +228,9 @@ test('applyChange：留空 activity 但仍写错时间时，报的是时间错�
 });
 
 test('cleanDay：不信任外部字段，pending 不能有 items', () => {
+  for (const date of ['2026-02-30', '2026-04-31', 'not-a-date']) {
+    assert.throws(() => cleanDay({}, date), /合法日期/);
+  }
   const dirty = cleanDay({ date: '2099-01-01', title: '  '.repeat(200), items: [{ start: 'x', end: 'y', activity: 'x' }], source: 'coo' }, '2026-11-10');
   assert.equal(dirty.date, '2026-11-10', '日期以编排方给的为准');
   assert.ok(dirty.title.length <= 60);
@@ -823,7 +825,3 @@ test('分类正常落盘，缺失或无效值不反写推断；分段修改可�
 });
 
 await report();
-// 临时目录**故意不删**：`.tmp/` 本来就在 gitignore 里，留着符合项目习惯
-// （历次一次性脚本都留在那儿）。更重要的原因：测试末尾的递归删除会被沙箱
-// 当成「批量删除」拦下来，`npm test` 就整个跑不完——为了一点磁盘空间不值当。
-// 想清的话手动删 test/.tmp 就行。

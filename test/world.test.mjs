@@ -5,17 +5,23 @@
  * 定时器也是假的：把回调抓出来手动触发，不真的等 30 秒。
  */
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { test, report } from './harness.mjs';
+import { tempDir, test, report } from './harness.mjs';
 import { FeastWorld, FEAST_TOOL_DECLS } from '../src/world.js';
 import { feastDefinition } from '../src/definition.js';
-import { loadDishes } from '../src/dishes.js';
+import { loadDishes, topTasteTags } from '../src/dishes.js';
 import { DEFAULTS } from '../src/config.js';
 import * as config from '../src/config.js';
 
 const lib = await loadDishes();
+
+test('轻量主导风味标签只取阈值以上最高两项', () => {
+  assert.deepEqual(topTasteTags({ 辣: 44, 麻: 45, 咸: 60, 鲜: 90, 甜: 45 }), ['鲜', '咸']);
+  assert.deepEqual(topTasteTags({ 辣: 45, 麻: 45 }, 1), ['辣']);
+  assert.deepEqual(topTasteTags({ 辣: 44, 麻: 0 }), []);
+});
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TMP_ROOT = join(HERE, '.tmp');
@@ -23,18 +29,16 @@ const TZ = 'Asia/Shanghai';
 const NOON = Date.parse('2026-11-05T12:05:00+08:00');
 const MEAL_TIME = Date.parse('2026-11-05T11:35:00+08:00');
 
-const dirs = [];
-
-async function makeWorld({ now = () => NOON, cfg = {}, dataDir: reuse = null } = {}) {
+async function makeWorld({ now = () => NOON, cfg = {}, dataDir: reuse = null, pushEvent = null } = {}) {
   // 给 dataDir 就复用（模拟"重启后读到同一个目录"）；不给就新开一个。
-  const dataDir = reuse ?? await mkdtemp(join(TMP_ROOT, 'w-'));
-  if (!reuse) dirs.push(dataDir);
+  const dataDir = reuse ?? await tempDir('w-', TMP_ROOT);
   const events = [];
   const ticks = [];
   const timeouts = [];
   const host = {
     log: { info() {}, warn() {}, debug() {} },
     async pushEvent(e, opts) {
+      if (pushEvent) return pushEvent(e, opts, events);
       events.push({ ...e, opts });
       return { ...e, cursor: events.length, origin: e.origin ?? 'external' };
     },
@@ -937,6 +941,75 @@ test('一起吃饭面板：随机推荐六道、排除桌上和本批菜，全�
   assert.equal(page2.items.length, pageSize);
   assert.equal(page2.offset, page1.items.length);
   assert.ok(!page1.items.some((dish) => dish.id === page2.items[0].id), '翻页不重复第一道');
+  assert.ok(page1.items.every((dish) => Array.isArray(dish.tasteTags) && dish.tasteTags.length <= 2));
+  assert.ok(page1.items.every((dish) => !Object.hasOwn(dish, 'taste')));
+  await world.stop();
+});
+
+test('默认菜单顺序按日期稳定混排并优先日常菜系，分页连续无重复漏项', async () => {
+  let now = NOON;
+  const { world } = await makeWorld({ now: () => now });
+  const readAll = async () => {
+    const result = [];
+    for (let offset = 0; offset < lib.dishes.length; offset += 53) {
+      result.push(...(await togetherPanel(world, 'list', [{ limit: 53, offset }])).items);
+    }
+    return result;
+  };
+  const first = await readAll();
+  const repeated = await readAll();
+  assert.deepEqual(first.map((dish) => dish.id), repeated.map((dish) => dish.id), '同日分页顺序必须确定');
+  assert.equal(new Set(first.map((dish) => dish.id)).size, lib.dishes.length, '分页结果完整且无重复');
+  assert.ok(first.slice(0, 80).every((dish) => !['非洲菜', '南欧菜', '东欧菜', '中欧菜'].includes(dish.cuisine)));
+  assert.ok(first.every((dish) => Array.isArray(dish.tasteTags) && dish.tasteTags.length <= 2));
+  now += 24 * 60 * 60_000;
+  const nextDay = await readAll();
+  assert.notDeepEqual(first.map((dish) => dish.id), nextDay.map((dish) => dish.id), '跨日应轮换同菜系顺序');
+  const african = await togetherPanel(world, 'list', [{ cuisine: '非洲菜', limit: 60 }]);
+  assert.ok(african.items.length > 0 && african.items.every((dish) => dish.cuisine === '非洲菜'));
+  const exact = await togetherPanel(world, 'list', [{ query: '麻婆豆腐', limit: 5 }]);
+  assert.equal(exact.items[0].name, '麻婆豆腐');
+  await world.stop();
+});
+
+test('一起吃饭推送失败时明确回报状态已保存', async () => {
+  let fail = false;
+  const { world, events } = await makeWorld({ pushEvent: async (event, opts, seen) => {
+    if (fail) return false;
+    seen.push({ ...event, opts });
+    return event;
+  } });
+  fail = true;
+  const invited = await world.inviteTogether();
+  assert.deepEqual({ ok: invited.ok, saved: invited.saved }, { ok: false, saved: true });
+  assert.equal(invited.message, '已记下开席状态，但通知她失败，请稍后重试或直接在聊天里叫她。');
+  assert.equal(invited.together.active, true);
+  assert.equal(events.length, 0);
+  await world.stop();
+
+  fail = false;
+  const second = await makeWorld({ pushEvent: async (event, opts, seen) => {
+    if (fail) return { ok: false, message: 'test rejection' };
+    seen.push({ ...event, opts });
+    return event;
+  } });
+  await second.tools.feast_together({ action: 'invite' });
+  fail = true;
+  const accepted = await second.world.acceptTogether();
+  assert.equal(accepted.ok, false);
+  assert.equal(accepted.saved, true);
+  assert.match(accepted.message, /已记下.*状态，但通知她失败/);
+  assert.equal(accepted.together.active, true);
+  await second.world.stop();
+});
+
+test('端菜推送失败时返回已保存的待吃状态', async () => {
+  const { world } = await makeWorld({ pushEvent: async () => { throw new Error('offline'); } });
+  const failed = await world.feedDish('mapo-tofu');
+  assert.equal(failed.ok, false);
+  assert.equal(failed.saved, true);
+  assert.match(failed.message, /已记下.*状态，但通知她失败/);
+  assert.equal(failed.pending?.id, 'mapo-tofu');
   await world.stop();
 });
 
@@ -989,7 +1062,7 @@ test('一起吃饭：没开席时，喂/自己吃/摊牌这几件事都不该静
 
 test('启动时只补宿主传入配置中缺失的键，已有值不覆盖', async () => {
   const { FeastWorld } = await import('../src/world.js');
-  const dir = `.tmp/cfgfill/${Date.now().toString(36)}`;
+  const dir = await tempDir('cfgfill-', TMP_ROOT);
   // 只给两个键，模拟一份「历来没补齐」的老配置。
   const cfg = { enabled: true, mealSlots: '9:00' };
   const persisted = [];
@@ -1049,8 +1122,7 @@ test('启动时只补宿主传入配置中缺失的键，已有值不覆盖', as
 });
 
 test('宿主已合并默认值时不补写配置，保留 false、零和空字符串', async () => {
-  const dataDir = await mkdtemp(join(TMP_ROOT, 'mergedcfg-'));
-  dirs.push(dataDir);
+  const dataDir = await tempDir('mergedcfg-', TMP_ROOT);
   const cfg = { ...DEFAULTS, enabled: true, lifePlaceSource: 'off', lifeFreeGraceMin: 0, lifeFreeMenu: '' };
   const writes = [];
   const world = feastDefinition.create({
@@ -1067,8 +1139,7 @@ test('宿主已合并默认值时不补写配置，保留 false、零和空字�
 });
 
 test('默认值持久化失败仍可启动，不把磁盘缺键误报为界面故障', async () => {
-  const dataDir = await mkdtemp(join(TMP_ROOT, 'failedcfg-'));
-  dirs.push(dataDir);
+  const dataDir = await tempDir('failedcfg-', TMP_ROOT);
   const warnings = [];
   const world = new FeastWorld({
     cfg: { enabled: true, lifePlaceSource: 'off' }, dataDir, timezone: TZ,
@@ -1092,6 +1163,21 @@ test('面板与配置声明齐全', async () => {
   for (const language of ['zh', 'en']) {
     const groups = world.webUi(language).config;
     const props = groups.flatMap(g => Object.entries(g.schema.properties));
+    const properties = Object.fromEntries(props);
+    for (const [key, zhUnit, enUnit] of [
+      ['mealGraceMin', '分钟', 'min'], ['tickSec', '秒', 'sec'],
+      ['menuSize', '道', 'dishes'], ['togetherMaxInvites', '次', 'times'],
+    ]) {
+      assert.equal(properties[`worlds.feast.${key}`]['x-suffix'].trim(), language === 'en' ? enUnit : zhUnit);
+    }
+    if (language === 'en') {
+      const zhProperties = Object.fromEntries(zh.config.flatMap((group) => Object.entries(group.schema.properties)));
+      const translatedUnits = { 分钟: 'min', 秒: 'sec', '%': '%', 道: 'dishes', 次: 'times' };
+      for (const [key, field] of props.filter(([, field]) => field['x-suffix'])) {
+        assert.doesNotMatch(field['x-suffix'], /[\u3400-\u9fff]/, `${key} still has a Chinese unit`);
+        assert.equal(field['x-suffix'].trim(), translatedUnits[zhProperties[key]['x-suffix'].trim()], key);
+      }
+    }
     const freeGroup = groups.find(g => g.id.endsWith(':free'));
     assert.ok(freeGroup?.schema.properties['worlds.feast.lifePlaceSource']);
     const sourceField = freeGroup.schema.properties['worlds.feast.lifePlaceSource'];
@@ -1128,8 +1214,7 @@ test('面板与配置声明齐全', async () => {
 });
 
 test('损坏的主记录保留生活首页恢复入口，停止不会用空记录覆盖原档', async () => {
-  const dataDir = await mkdtemp(join(TMP_ROOT, 'broken-state-'));
-  dirs.push(dataDir);
+  const dataDir = await tempDir('broken-state-', TMP_ROOT);
   await mkdir(join(dataDir, 'feast'), { recursive: true });
   const file = join(dataDir, 'feast', 'state.json');
   const broken = '{"eaten": [broken';
@@ -1144,6 +1229,33 @@ test('损坏的主记录保留生活首页恢复入口，停止不会用空记�
   assert.equal(await readFile(file, 'utf8'), broken);
 });
 
+test('主记录损坏后清库失败保留原档和有效备份，仍可从首页恢复', async () => {
+  const seeded = await makeWorld();
+  const eaten = await seeded.tools.feast_eat({ dish: '麻婆豆腐' });
+  assert.ok(!eaten.failed, eaten.text);
+  await seeded.world.stop();
+  const file = seeded.world.stateFile();
+  const backup = `${file}.bak`;
+  const beforeBackup = await readFile(backup, 'utf8');
+  const broken = '{"eaten": [broken';
+  await writeFile(file, broken, 'utf8');
+
+  const { world, tools } = await makeWorld({ dataDir: seeded.dataDir });
+  try {
+    const storage = world.webUi('zh').storage.find((item) => item.key === 'state');
+    await assert.rejects(() => storage.clear());
+    assert.equal(await readFile(file, 'utf8'), broken);
+    assert.equal(await readFile(backup, 'utf8'), beforeBackup, '清库失败不能删掉唯一有效备份');
+    const home = await world.webUi('zh').invoke('today', 'list', []);
+    assert.equal(home.storageIssues.find((issue) => issue.key === 'state')?.backupAvailable, true);
+    const restored = await world.webUi('zh').invoke('today', 'recovery', [{ key: 'state', action: 'restore' }]);
+    assert.equal(restored.ok, true, restored.message);
+    assert.ok((await tools.feast_history({})).text.includes('吃过 1 回'));
+  } finally {
+    await world.stop();
+  }
+});
+
 test('损坏的自定义套餐不会被当成空清单覆盖', async () => {
   const { world, dataDir } = await makeWorld();
   const file = join(dataDir, 'feast', 'combos.json');
@@ -1154,5 +1266,268 @@ test('损坏的自定义套餐不会被当成空清单覆盖', async () => {
   assert.equal(await readFile(file, 'utf8'), broken);
 });
 
+test('state.json 备份被目录挡住时，工具和面板写操作失败不改状态，修复后只记一次', async () => {
+  const cases = [
+    {
+      name: 'feast_eat', mode: 'tool',
+      attempt: ({ tools }) => tools.feast_eat({ dish: 'dongpo-pork' }),
+      verify: async ({ world }) => {
+        const state = JSON.parse(await readFile(world.stateFile(), 'utf8'));
+        assert.equal(state.eaten.filter((entry) => entry.id === 'dongpo-pork').length, 1);
+        assert.equal(state.counts['dongpo-pork'], 1);
+      },
+    },
+    {
+      name: 'feast_reaction', mode: 'tool',
+      attempt: ({ tools }) => tools.feast_reaction({ action: 'like', note: '备份恢复后只记一遍' }),
+      verify: async ({ world }) => {
+        const state = JSON.parse(await readFile(world.stateFile(), 'utf8'));
+        assert.equal(state.reactions.filter((entry) => entry.note === '备份恢复后只记一遍').length, 1);
+      },
+    },
+    {
+      name: 'feast_skip', mode: 'tool',
+      attempt: ({ tools }) => tools.feast_skip({ reason: '今天不饿' }),
+      verify: async ({ world }) => {
+        const state = JSON.parse(await readFile(world.stateFile(), 'utf8'));
+        assert.equal(state.skippedDay, '2026-11-05');
+      },
+    },
+    {
+      name: 'feedDish', mode: 'reject',
+      attempt: ({ world }) => world.feedDish('creme-brulee'),
+      verify: async ({ world, events }) => {
+        const state = JSON.parse(await readFile(world.stateFile(), 'utf8'));
+        assert.deepEqual(state.served.ids, ['creme-brulee']);
+        assert.equal(events.filter((event) => event.type === 'feast.feed').length, 1);
+      },
+    },
+    {
+      name: 'menu.retract', mode: 'reject',
+      setup: async ({ world }) => { await world.feedDish('mapo-tofu'); },
+      attempt: ({ world }) => panel(world, 'retract'),
+      verify: async ({ world, events }) => {
+        const state = JSON.parse(await readFile(world.stateFile(), 'utf8'));
+        assert.equal(state.served, null);
+        assert.equal(events.filter((event) => event.type === 'feast.feed').length, 1,
+          '撤回不应重复发送端菜事件');
+      },
+    },
+    {
+      name: 'feast_together invite', mode: 'tool',
+      attempt: ({ tools }) => tools.feast_together({ action: 'invite' }),
+      verify: async ({ world }) => {
+        const state = JSON.parse(await readFile(world.stateFile(), 'utf8'));
+        assert.ok(state.together.invite);
+        assert.deepEqual(state.together.invites, { day: '2026-11-05', n: 1 }, '失败那次不能先扣邀请名额');
+      },
+    },
+    {
+      name: 'feast_together feed', mode: 'tool',
+      attempt: ({ tools }) => tools.feast_together({ action: 'feed', dish: 'mapo-tofu' }),
+      verify: async ({ world }) => {
+        const state = JSON.parse(await readFile(world.stateFile(), 'utf8'));
+        assert.equal(state.together.back.filter((entry) => entry.id === 'mapo-tofu').length, 1);
+        assert.equal(state.together.at > 0, true);
+      },
+    },
+    {
+      name: 'feast_together end', mode: 'tool',
+      setup: async ({ world, tools }) => {
+        await tools.feast_together({ action: 'invite' });
+        await world.acceptTogether();
+      },
+      attempt: ({ tools }) => tools.feast_together({ action: 'end', note: '先收摊' }),
+      verify: async ({ world }) => {
+        const state = JSON.parse(await readFile(world.stateFile(), 'utf8'));
+        assert.equal(state.together.at, 0);
+        assert.equal(state.together.lastEnd.why, 'her');
+        assert.equal(state.together.invites.n, 1, '结束不应额外消耗邀请名额');
+      },
+    },
+    {
+      name: 'menu.invite', mode: 'reject',
+      attempt: ({ world }) => panel(world, 'invite', [{ note: '一起吃点' }]),
+      verify: async ({ world, events }) => {
+        const state = JSON.parse(await readFile(world.stateFile(), 'utf8'));
+        assert.equal(state.together.at > 0, true);
+        assert.equal(state.together.starter, 'owner');
+        assert.equal(events.filter((event) => event.type === 'feast.together' && event.meta.kind === 'invite').length, 1);
+      },
+    },
+    {
+      name: 'menu.bite', mode: 'reject',
+      setup: async ({ world }) => { await world.inviteTogether(); },
+      attempt: ({ world }) => panel(world, 'bite', ['mapo-tofu']),
+      verify: async ({ world, events }) => {
+        const state = JSON.parse(await readFile(world.stateFile(), 'utf8'));
+        assert.equal(state.eaten.filter((entry) => entry.id === 'mapo-tofu' && entry.bite).length, 1);
+        assert.equal(state.together.bites.filter((entry) => entry.id === 'mapo-tofu').length, 1);
+        assert.equal(events.filter((event) => event.type === 'feast.together' && event.meta.kind === 'bite').length, 1);
+      },
+    },
+    {
+      name: 'menu.take', mode: 'reject',
+      setup: async ({ world }) => { await world.inviteTogether(); },
+      attempt: ({ world }) => panel(world, 'take', [{ note: '在啃面包' }]),
+      verify: async ({ world, events }) => {
+        const state = JSON.parse(await readFile(world.stateFile(), 'utf8'));
+        assert.equal(state.together.ownerAte.filter((entry) => entry.note === '在啃面包').length, 1);
+        assert.equal(events.filter((event) => event.type === 'feast.together' && event.meta.kind === 'owner-ate').length, 1);
+      },
+    },
+    {
+      name: 'menu.accept', mode: 'reject',
+      setup: async ({ tools }) => { await tools.feast_together({ action: 'invite' }); },
+      attempt: ({ world }) => panel(world, 'accept'),
+      verify: async ({ world, events }) => {
+        const state = JSON.parse(await readFile(world.stateFile(), 'utf8'));
+        assert.equal(state.together.at > 0, true);
+        assert.equal(state.together.invite, null);
+        assert.equal(state.together.invites.n, 1);
+        assert.equal(events.filter((event) => event.type === 'feast.together' && event.meta.accepted === true).length, 1);
+      },
+    },
+    {
+      name: 'menu.decline', mode: 'reject',
+      setup: async ({ tools }) => { await tools.feast_together({ action: 'invite' }); },
+      attempt: ({ world }) => panel(world, 'decline'),
+      verify: async ({ world }) => {
+        const state = JSON.parse(await readFile(world.stateFile(), 'utf8'));
+        assert.equal(state.together.invite, null);
+        assert.equal(state.together.invites.n, 1, '收掉邀请不应释放或重复扣名额');
+      },
+    },
+    {
+      name: 'menu.reply', mode: 'reject',
+      setup: async ({ tools }) => { await tools.feast_together({ action: 'feed', dish: 'mapo-tofu' }); },
+      attempt: ({ world }) => panel(world, 'reply', [{ ok: true }]),
+      verify: async ({ world, events }) => {
+        const state = JSON.parse(await readFile(world.stateFile(), 'utf8'));
+        assert.equal(state.together.back.filter((entry) => entry.id === 'mapo-tofu' && entry.ok === true).length, 1);
+        assert.equal(events.filter((event) => event.type === 'feast.together' && event.meta.kind === 'back').length, 1);
+      },
+    },
+    {
+      name: 'menu.end', mode: 'reject',
+      setup: async ({ world }) => { await world.inviteTogether(); },
+      attempt: ({ world }) => panel(world, 'end'),
+      verify: async ({ world, events }) => {
+        const state = JSON.parse(await readFile(world.stateFile(), 'utf8'));
+        assert.equal(state.together.at, 0);
+        assert.equal(state.together.lastEnd.why, 'owner');
+        assert.equal(events.filter((event) => event.type === 'feast.together' && event.meta.kind === 'end').length, 1);
+      },
+    },
+  ];
+
+  for (const entry of cases) {
+    let now = NOON;
+    const fixture = await makeWorld({ now: () => now, cfg: { togetherMaxInvites: 1 } });
+    const { world, tools } = fixture;
+    try {
+      // Seed a valid state file before blocking its adjacent backup path.
+      const seed = await tools.feast_eat({ dish: '麻婆豆腐' });
+      assert.ok(!seed.failed, seed.text);
+      now += 1; // Keep the seed meal strictly before any together session.
+      await entry.setup?.(fixture);
+      const beforeViews = await stateViews(world, tools);
+      const beforeDisk = await readFile(world.stateFile(), 'utf8');
+      const beforeEvents = structuredClone(fixture.events);
+      const backup = `${world.stateFile()}.bak`;
+      await rm(backup, { recursive: true, force: true });
+      await mkdir(backup);
+
+      if (entry.mode === 'reject') {
+        await assert.rejects(() => entry.attempt(fixture), /备份/, `${entry.name} must expose the failed durable write`);
+      } else {
+        const failed = await entry.attempt(fixture);
+        assert.equal(failed?.failed, true, `${entry.name} should report the blocked write as failed`);
+        assert.match(failed.text, /备份/, `${entry.name}: failure should be the blocked backup`);
+      }
+      assert.equal(await readFile(world.stateFile(), 'utf8'), beforeDisk, `${entry.name}: disk changed on failure`);
+      assert.deepEqual(await stateViews(world, tools), beforeViews, `${entry.name}: tool/panel view changed on failure`);
+      assert.deepEqual(fixture.events, beforeEvents, `${entry.name}: failed write emitted an event`);
+
+      await rm(backup, { recursive: true, force: true });
+      const retried = await entry.attempt(fixture);
+      assert.notEqual(retried?.failed, true, `${entry.name}: retry still failed: ${retried?.text}`);
+      if (entry.mode === 'reject') assert.equal(retried.ok, true, `${entry.name}: retry was refused`);
+      await entry.verify(fixture);
+    } finally {
+      await rm(`${world.stateFile()}.bak`, { recursive: true, force: true });
+      await world.stop();
+    }
+  }
+});
+
+async function stateViews(world, tools) {
+  const today = await world.webUi('zh').invoke('today', 'list', []);
+  return {
+    history: (await tools.feast_history({})).text,
+    pending: (await panel(world, 'pending')).pending ?? null,
+    together: (await panel(world, 'together')).together,
+    mealStatus: today.reminders.meal.status,
+  };
+}
+
+test('套餐面板：编辑时备份被挡不污染缓存或磁盘，修复后更新一次', async () => {
+  const { world } = await makeWorld();
+  try {
+    const ui = world.webUi('zh');
+    const saved = await ui.invoke('combo', 'save', [{ name: '原来的桌', dishes: ['mapo-tofu'] }]);
+    assert.equal(saved.ok, true, saved.message);
+    const file = join(world.dataDir, 'feast', 'combos.json');
+    const beforeDisk = await readFile(file, 'utf8');
+    const beforeList = await ui.invoke('combo', 'list', [{}]);
+    const backup = `${file}.bak`;
+    await rm(backup, { recursive: true, force: true });
+    await mkdir(backup);
+
+    await assert.rejects(() => ui.invoke('combo', 'save', [{
+      id: saved.combo.id, name: '编辑后的桌', dishes: ['mapo-tofu', 'dongpo-pork'],
+    }]));
+    assert.equal(await readFile(file, 'utf8'), beforeDisk);
+    const afterFailure = await ui.invoke('combo', 'list', [{}]);
+    assert.deepEqual(afterFailure.custom, beforeList.custom, '失败的编辑不应污染内存中的套餐');
+
+    await rm(backup, { recursive: true, force: true });
+    const edited = await ui.invoke('combo', 'save', [{
+      id: saved.combo.id, name: '编辑后的桌', dishes: ['mapo-tofu', 'dongpo-pork'],
+    }]);
+    assert.equal(edited.ok, true, edited.message);
+    const afterRetry = await ui.invoke('combo', 'list', [{}]);
+    assert.equal(afterRetry.custom.length, 1);
+    assert.equal(afterRetry.custom[0].name, '编辑后的桌');
+    assert.deepEqual(afterRetry.custom[0].picked, ['mapo-tofu', 'dongpo-pork']);
+    const stored = JSON.parse(await readFile(file, 'utf8'));
+    assert.equal(stored.combos.filter((combo) => combo.id === saved.combo.id).length, 1);
+    assert.equal(stored.combos[0].name, '编辑后的桌');
+  } finally {
+    await rm(join(world.dataDir, 'feast', 'combos.json.bak'), { recursive: true, force: true });
+    await world.stop();
+  }
+});
+
+test('askReaction 关闭时，吃饭和主人端菜正文不要求她告诉主人味道', async () => {
+  const { world, tools, events } = await makeWorld({ cfg: { askReaction: false } });
+  const ate = await tools.feast_eat({ dish: '麻婆豆腐' });
+  assert.ok(!ate.failed, ate.text);
+  assert.ok(!ate.text.includes('跟主人说'), ate.text);
+  const selected = await tools.feast_combo({ dishes: ['mapo-tofu', 'dongpo-pork'] });
+  assert.ok(!selected.failed, selected.text);
+  assert.ok(!selected.text.includes('跟主人说'), selected.text);
+
+  await world.feedDish('mapo-tofu');
+  const feedText = events.find((event) => event.type === 'feast.feed')?.text ?? '';
+  assert.ok(feedText, '主人端菜事件缺失');
+  assert.ok(!feedText.includes('跟主人说'), feedText);
+
+  await world.feedCombo({ id: 'test-table', name: '测试桌' }, [lib.byId.get('mapo-tofu'), lib.byId.get('dongpo-pork')], 'ask-off');
+  const tableText = events.find((event) => event.type === 'feast.table')?.text ?? '';
+  assert.ok(tableText, '主人端桌事件缺失');
+  assert.ok(!tableText.includes('跟主人说'), tableText);
+  await world.stop();
+});
+
 await report();
-for (const d of dirs) await rm(d, { recursive: true, force: true });

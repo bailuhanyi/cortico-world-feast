@@ -4,10 +4,9 @@
  * 每个夹具使用独立系统临时目录；不安装依赖、不联网、不启动真实定时器。
  */
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { test, report } from './harness.mjs';
+import { tempDir, test, report } from './harness.mjs';
 import { FeastWorld, FEAST_TOOL_DECLS } from '../src/world.js';
 import { DEFAULTS } from '../src/config.js';
 import { readDay, readPlay, templateDay, writeDay, writePlay } from '../src/life/index.js';
@@ -23,7 +22,7 @@ const journalFile = (s, date = DAY) => join(s.dataDir, 'feast', 'journal', `${da
 const copy = (value) => structuredClone(value);
 
 async function makeWorld({ clock = { t: NOON }, cfg = {}, dataDir, persist } = {}) {
-  dataDir ??= await mkdtemp(join(tmpdir(), 'feast-experience-'));
+  dataDir ??= await tempDir('feast-experience-');
   // 完整配置避免启动时的默认值补齐冒充本次预设的 persist 调用。
   const inputCfg = { ...DEFAULTS, lifePlaceSource: 'legacy', enabled: true, weatherEnabled: false, lifeWardrobeOn: false, ...cfg };
   const events = [];

@@ -56,7 +56,7 @@ const CSS = `
 .feast-detail-n{font-family:var(--fe-serif);font-size:19px;font-weight:600;line-height:1.3;color:var(--fe-title)}
 .feast-detail-m{color:var(--fe-dim);font-size:12px;margin-top:2px}
 .feast-block{border:1px solid color-mix(in srgb,var(--fe-line) 65%,transparent);border-radius:var(--radius-md,10px);background:var(--fe-card);padding:12px 14px;min-width:0}
-.feast-block-t{font-size:12px;letter-spacing:.04em;color:var(--fe-dim);margin-bottom:7px;text-transform:uppercase}
+.feast-block-t{margin:0 0 7px;font-weight:600;font-size:13px;letter-spacing:.04em;color:var(--fe-dim);margin-bottom:7px;text-transform:uppercase}
 .feast-prose{line-height:1.85;white-space:pre-wrap}
 .feast-taste{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,168px),1fr));gap:5px 16px}
 .feast-taste-row{display:flex;align-items:center;gap:8px;min-width:0}
@@ -81,7 +81,8 @@ const CSS = `
 .feast-flag.is-owner{border-color:var(--fe-accent);color:var(--fe-accent)}
 .feast-empty{color:var(--fe-dim);padding:18px 4px}
 .feast-empty.is-bad{color:var(--danger,#b45950)}
-.feast-toast{position:sticky;bottom:0;margin-top:12px;border:1px solid var(--fe-accent);border-radius:var(--radius-sm,6px);background:var(--fe-card);padding:7px 11px;font-size:12.5px}
+.feast-toast{position:relative;display:flex;align-items:center;gap:12px;margin:12px 0;border:1px solid var(--fe-dim);border-radius:var(--radius-sm,6px);background:var(--surface);padding:7px 11px;font-size:13px;box-shadow:0 3px 12px color-mix(in srgb,var(--foreground) 12%,transparent)}
+.feast-toast>span{flex:1;min-width:0}
 .feast-toast.is-bad{border-color:var(--danger,#b45950)}
 /* --- 套餐面板 --- */
 .feast-combo-h{font-size:12px;letter-spacing:.04em;color:var(--fe-dim);text-transform:uppercase;margin:20px 0 9px}
@@ -95,8 +96,15 @@ const CSS = `
 .feast-set-dishes span{font-size:11.5px;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--fe-ink) 7%,transparent)}
 .feast-set-acts{display:flex;gap:7px;flex-wrap:wrap;margin-top:2px}
 .feast-set.is-cur{border-color:var(--fe-accent)}
-.feast-pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr));gap:6px;max-height:340px;overflow:auto;padding:4px}
+.feast-pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:6px;max-height:300px;overflow:auto;padding:4px}
 .feast-chip{display:flex;gap:6px;align-items:center;border:1px solid var(--fe-line);border-radius:var(--radius-sm,6px);background:var(--fe-card);padding:6px 9px;min-width:0;cursor:pointer;text-align:left;font-size:13px}
+.feast-combo-selected{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:5px}
+.feast-combo-selected-item{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;min-height:44px;padding:3px 4px 3px 10px;border:1px solid var(--fe-line);border-radius:var(--radius-sm,6px);background:color-mix(in srgb,var(--fe-accent) 7%,var(--fe-card))}
+.feast-combo-selected-item>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.feast-combo-page .feast-chip{min-height:44px}
+.feast-combo-page :is(.feast-chip-m,.feast-set-m,.feast-set-dishes span){font-size:12.5px}
+.feast-combo-selected-item button,.feast-set-acts button{min-width:44px;min-height:44px}
+.feast-combo-selected-item button{flex:none;padding:6px 10px}
 .feast-chip:hover{border-color:var(--fe-accent)}
 .feast-chip.is-on{border-color:var(--fe-accent);background:color-mix(in srgb,var(--fe-accent) 12%,var(--fe-card))}
 .feast-chip-n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -104,6 +112,7 @@ const CSS = `
 .feast-build{display:flex;flex-direction:column;gap:9px;border:1px solid var(--fe-line);border-radius:var(--radius-md,10px);background:var(--fe-card);padding:12px 14px;min-width:0}
 .feast-build-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .feast-build-bar .feast-search{min-width:min(100%,130px)}
+.feast-build>.feast-search{flex:none;min-height:44px}
 .feast-miss{color:var(--danger,#b45950);font-size:12px}
 .feast-strip .feast-left.is-done{color:var(--fe-accent)}
 /* --- 一起吃饭（会话条；挂在菜单面板顶部，不新开面板） --- */
@@ -219,11 +228,56 @@ const CSS = `
 .feast-menu-shortcuts{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0 4px;min-width:0}
 .feast-menu-shortcuts button{flex:0 1 auto;font-size:13px}
 .feast-menu-shortcuts button[aria-pressed="true"]{border-color:var(--fe-accent);background:color-mix(in srgb,var(--fe-accent) 10%,var(--fe-card));font-weight:600}
+.feast [data-menu-feedback] button,.feast [data-combo-status] button{min-width:44px;min-height:44px}
+.feast-menu-page .feast-menu-back{display:inline-flex;align-self:flex-start;align-items:center;width:fit-content;max-width:100%;min-height:44px;margin:0 0 12px}
+.feast-menu-page :is(h2,h3),.feast-combo-page :is(h2,h3){font-weight:600;margin:0 0 7px}
+.feast-combo-page .feast-combo-h{margin:20px 0 9px}
+.feast-menu-list{display:flex;flex-direction:column;gap:3px;border-top:1px solid var(--fe-line)}
+.feast-menu-page :is(button,[role="button"]){min-width:44px;min-height:44px}
+.feast-menu-controls :is(input,select,button),.feast-build-bar :is(input,select){min-height:44px}
+.feast-build>button:not(.feast-chip){min-height:44px}
+.feast-menu-list .feast-menu-row{display:grid;grid-template-columns:18px minmax(0,1fr) auto;align-items:center;gap:8px;width:100%;min-height:44px;padding:8px 10px;border:0;border-bottom:1px solid var(--fe-line);border-radius:0;background:transparent;text-align:left}
+.feast-menu-list .feast-menu-row:hover{background:color-mix(in srgb,var(--fe-accent) 5%,transparent)}
+.feast-menu-mark{position:relative;width:14px;height:14px;border:1px solid color-mix(in srgb,var(--fe-seal) 70%,var(--fe-line));border-radius:50%;opacity:.8}
+.feast-menu-mark::before,.feast-menu-mark::after{content:"";position:absolute;background:var(--fe-seal);opacity:.62}
+.feast-menu-mark::before{left:5px;top:2px;width:2px;height:8px;border-radius:2px;transform:rotate(35deg)}
+.feast-menu-mark::after{left:2px;top:5px;width:8px;height:2px;border-radius:2px;transform:rotate(-20deg)}
+.feast-menu-main{display:flex;flex-direction:column;gap:1px;min-width:0}
+.feast-menu-row .feast-card-n{font-size:14px;line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.feast-menu-meta{color:var(--fe-dim);font-size:12.5px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.feast-menu-eaten{color:var(--fe-dim);font-size:12px;white-space:nowrap}
+.feast-menu-discover{margin:14px 0 10px;padding:10px 11px;border:1px solid color-mix(in srgb,var(--fe-line) 75%,var(--fe-accent));border-left:3px solid var(--fe-accent);border-radius:var(--radius-md,10px);background:color-mix(in srgb,var(--fe-accent) 3%,var(--fe-card))}
+.feast-menu-discover-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.feast-menu-discover-head .feast-block-t{margin:0;flex:1 1 120px}
+.feast-menu-discover-head .feast-note{margin:0;flex:2 1 180px}
+.feast-menu-discover .feast-chip{min-height:44px}
+.feast-menu-recommendations{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:6px;margin-top:8px}
+.feast-menu-recommendations .feast-chip{width:100%;min-height:44px}
+.feast-menu-shortcuts button,.feast-menu-discover button{min-height:44px}
 .feast :is(input,select,textarea){max-width:100%}
 .feast-memory-card textarea{display:block;width:100%;min-width:0;min-height:8em;resize:vertical;line-height:1.65}
-.feast-feedback{margin-top:10px;padding:8px 11px;border-left:2px solid var(--fe-accent);border-radius:var(--radius-sm,6px);background:color-mix(in srgb,var(--fe-accent) 5%,var(--fe-card));font-size:13px;line-height:1.65;overflow-wrap:anywhere}
+.feast-feedback{margin-top:10px;padding:8px 11px;border-left:2px solid var(--fe-dim);border-radius:var(--radius-sm,6px);background:var(--fe-card);font-size:13px;line-height:1.65;overflow-wrap:anywhere}
 .feast-feedback.is-bad{border-left-color:var(--danger,#b45950)}
+.feast-feedback button{margin-inline-start:10px}
+.feast :is(h1,h2,h3).feast-today-title{margin:0}
+.feast h2.feast-combo-h,.feast h2.feast-day{font-weight:600}
+.feast-daily-title{margin:0 0 12px;font-family:var(--fe-serif);font-size:20px;color:var(--fe-title)}
+.feast-today-content{container-type:inline-size}
+.feast-today-home{grid-template-columns:minmax(0,1fr)}
+.feast-tomorrow-preview{min-width:0}
+.feast-today-home .feast-current-plan{grid-column:auto}
+.feast-today-home .feast-tomorrow-preview{border-top:2px solid var(--fe-line)}
+.feast-tomorrow-preview .feast-combo-h{margin:0 0 8px}
+.feast-tomorrow-preview .feast-tomorrow-state{margin:6px 0;padding:6px 9px}
+.feast-invitation{padding:9px 11px;border:1px solid var(--fe-line);border-radius:6px;margin:10px 0;font-size:14px}
+.feast-thread-day{margin:12px 0 4px;font-size:13px;color:var(--fe-dim)}
+@container(min-width:900px){.feast-today-home{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}.feast-today-home .feast-current-plan{grid-column:1}.feast-today-home .feast-tomorrow-preview{grid-column:2;grid-row:2 / span 2}.feast-today-home [data-ux-island="next"]{grid-column:1}}
+@media(pointer:coarse){.feast-today-content :is(button,input,select,summary,[role="button"]),.feast-date-navigation button,.feast-together-page :is(button,input,select),.feast-view-status button{min-height:44px}.feast-date-navigation button{min-width:44px}.feast-today-content :is(.feast-form,.feast-act),.feast-together-bar,.feast-together-actions{gap:8px}.feast :is(.feast-today-content,.feast-together-page) :is(.feast-flag,.feast-work-pill,.feast-meal,.feast-category,.feast-item-t,.feast-tl-t,.feast-note,.feast-card-m,.feast-tag){font-size:13px}}
 .feast-feedback:empty,.feast-preset-preview:empty{display:none}
+@media(pointer:coarse){
+.feast-combo-page :is(.feast-pick,.feast-set-acts,.feast-combo-selected),.feast-menu-page .feast-menu-recommendations{gap:8px}
+.feast-menu-list{gap:8px}
+}
 @media(max-width:480px){
 .feast-grid{gap:10px}.feast-card,.feast-block,.feast-set,.feast-build{padding:11px 12px}
 .feast-today-home{grid-template-columns:minmax(0,1fr);gap:14px}.feast-today-top .feast-today-title{font-size:20px}
@@ -235,6 +289,11 @@ const CSS = `
 .feast-bar .feast-search,.feast-build-bar .feast-search,.feast-together-bar .feast-search{min-width:0;flex-basis:100%}
 .feast-together-bar>input,.feast-free-plan .feast-note{min-width:0}.feast-strip .feast-left{white-space:normal;margin-left:0}
 .feast-item-n{flex-basis:140px}.feast-menu-shortcuts button{flex:1 1 120px}
+.feast-menu-list .feast-menu-row{grid-template-columns:16px minmax(0,1fr);gap:5px 8px;padding:8px 7px}
+.feast-menu-row .feast-menu-eaten{grid-column:2}
+.feast-menu-discover{padding:9px}
+.feast-combo-selected{grid-template-columns:minmax(0,1fr)}
+.feast-build-bar>select{flex:1 1 140px}
 }
 .feast-date-navigation{position:sticky;top:0;z-index:2;max-width:100%;padding:7px 0;background:var(--fe-card);border-bottom:1px solid var(--fe-line);margin-bottom:12px}
 .feast-datebar{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
@@ -248,11 +307,97 @@ const CSS = `
 .feast-calendar-grid button:disabled{opacity:.4;cursor:default}
 .feast-calendar-marks{font-size:11.5px;line-height:1;color:var(--fe-accent);min-height:1em}
 .feast-view-status:empty{display:none}.feast-view-status{margin-bottom:8px}
+.feast-history{container-type:inline-size;display:grid;gap:14px;min-width:0}.feast-history-tools{display:flex;justify-content:flex-end;margin-bottom:10px}.feast-history-status{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 12px}.feast-history-status:empty{display:none}.feast-history-stats{margin:0}.feast-history-stats .feast-stat{display:flex;flex-direction:column;border:0;background:transparent;padding:4px 0;min-width:min(100%,96px)}.feast-history-stats dt{margin:3px 0 0}.feast-history-stats dd{order:-1;margin:0}.feast-history-subtitle,.feast-history-date{margin:0 0 8px;font-size:13px;font-weight:600;line-height:1.6;color:var(--fe-title)}.feast-history-chart .feast-taste-k{width:4.8em}.feast-history-note{margin:0 0 9px}.feast-history-chart+.feast-history-note{margin-top:10px}.feast-history-profile-details{margin-top:10px;padding-top:8px;border-top:1px solid var(--fe-line)}.feast-history-profile-details>summary{width:fit-content;max-width:100%;padding:3px 0;color:var(--fe-dim)}.feast-history-profile-lines{margin:8px 0 0;padding-left:20px;white-space:pre-wrap}.feast-history-profile-lines li+li{margin-top:5px}.feast-history-list{list-style:none;padding:0;margin:0}.feast-history-date-group+.feast-history-date-group{margin-top:14px}.feast-history-date{padding-bottom:4px;border-bottom:1px solid var(--fe-line)}.feast-history-entry .feast-item-t{min-width:3.2em}.feast-history-toggle{margin-top:12px}.feast-history-steps{margin:0;padding-left:20px}.feast-history-steps li+li{margin-top:5px}
+@container(max-width:480px){.feast-today-content :is(.feast-flag,.feast-work-pill,.feast-meal,.feast-category,.feast-item-t,.feast-tl-t,.feast-note){font-size:13px}.feast-history :is(.feast-item-t,.feast-flag,.feast-taste-k,.feast-taste-v,.feast-count){font-size:13px}}
+@media(pointer:coarse){.feast-history :is(button,summary),.feast-history-tools button,.feast-history-status button{min-height:44px}.feast-history :is(.feast-item-t,.feast-flag,.feast-taste-k,.feast-taste-v,.feast-count){font-size:13px}}
 @media(prefers-reduced-motion:reduce){.feast,.feast *,.feast *::before,.feast *::after{animation:none!important;transition:none!important;transform:none!important;scroll-behavior:auto!important}}
+.feast-today-top,.feast-together{border:1px solid var(--fe-line);border-left:4px solid var(--fe-accent);border-radius:var(--radius-md,10px);padding:14px;background:color-mix(in srgb,var(--accent) 5%,var(--fe-card))}
+.feast-today-identity{grid-column:1/-1;border:1px solid var(--fe-line);border-left:4px solid var(--fe-accent);border-radius:10px;padding:12px;background:var(--fe-card)}
+.feast-today-top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border:0;padding:8px 0;background:transparent}
+.feast-today-identity .feast-date-navigation{position:static;margin:0;background:transparent}
+.feast-today-home .feast-timeline-card{grid-column:1;min-width:0;border:1px solid var(--fe-line);border-radius:10px;background:var(--fe-card);padding:14px}
+.feast-timeline-card .feast-current-plan{border:0;padding:0 0 12px;border-bottom:1px solid var(--fe-line)}
+.feast-timeline-card .feast-stat-v{font-size:18px}
+.feast-today-home .feast-today-actual{background:color-mix(in srgb,var(--accent) 6%,var(--surface));padding:12px;border-radius:10px}
+.feast-actual-row::before{content:"";width:7px;height:7px;background:var(--fe-accent);border-radius:2px;flex:none}
+.feast-tl-dot{background:var(--fe-card);border:1.5px dashed var(--fe-accent)}
+.feast-tl-row.is-now .feast-tl-dot{background:var(--fe-card)}
+.feast-management,.feast-today-controls{background:transparent;border:1px solid var(--fe-line);border-radius:8px;padding:10px;margin-top:12px}
+.feast-menu-entry{display:flex;gap:6px;align-items:center;min-width:0;border-bottom:1px solid var(--fe-line)}
+.feast-menu-entry .feast-menu-row{flex:1;min-width:0;border-bottom:0}
+.feast-menu-entry>button{flex:none}
+.feast-menu-flavors{margin-top:3px}
+.feast-together-page{container-type:inline-size}
+.feast-together-picks{grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))}
+@container(min-width:800px){.feast-together-picks{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.feast-combo-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.feast-combo-tabs [aria-selected="true"]{border-color:var(--fe-accent);background:color-mix(in srgb,var(--accent) 12%,var(--surface))}
+.feast-combo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px}
+.feast-combo-page{container-type:inline-size}
+@container(min-width:700px){.feast-combo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.feast-history-chart{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.feast-history-chart .feast-taste-row{flex-wrap:wrap;gap:4px}
+.feast-history-chart .feast-taste-k{width:auto;flex:1}
+.feast-history-chart .feast-taste-bar{flex-basis:100%;order:3}
+.feast-radar{display:block;width:100%;max-width:340px;height:auto;margin:0 auto 14px}
+.feast-radar-grid{fill:none;stroke:var(--fe-line);stroke-width:1}
+.feast-radar-area{fill:color-mix(in srgb,var(--fe-accent) 24%,transparent);stroke:var(--fe-accent);stroke-width:2}
+.feast-radar-label{fill:var(--fe-dim);font-size:12px;text-anchor:middle;dominant-baseline:middle}
+@media(pointer:coarse){.feast :is(button,input,select,summary,textarea,[role="button"],a[href]){min-width:44px;min-height:44px}.feast .feast-actual-row>input[type="checkbox"]{width:44px;height:44px}}
+@media(max-width:420px){.feast-menu-entry{flex-wrap:wrap;padding-bottom:6px}.feast-menu-entry .feast-menu-row{flex-basis:100%}.feast-menu-entry>button{margin-left:auto}.feast-datebar .feast-date-current{min-width:0}.feast-calendar{padding:0;border:0;max-width:100%}.feast-today-identity .feast-calendar{margin-inline:-12px;width:calc(100% + 24px);max-width:none}.feast-calendar-grid{gap:0}}
 `;
 
 const TABLE = {
   zh: {
+    closeFeedback: '关闭反馈',
+    rerollMenu: '换一批',
+    togetherPreview: '她最近的口味 · 今日三道',
+    inviteDish: (name) => `想和你一起尝尝${name}`,
+    comboPresetTab: '现成套餐',
+    comboCustomTab: '我攒的桌',
+    historyExpandTop: '展开全部',
+    historyCollapseTop: '收起为前四道',
+    uiActionUncertain: "暂未确认操作结果，请先重试读取。",
+    uiReadUpdated: "显示已更新，请核对操作结果。",
+    historyRefresh: "刷新记录",
+    historyUpdated: "记录已更新。",
+    historyLoadFailed: "吃过的记录暂时无法读取，请重试。",
+    historyOverview: "吃过的记录",
+    historyStart: "从第一口开始",
+    historyEmpty: "这里还没有吃过的记录。",
+    historyEmptyMenu: "打开「菜单」面板，选一道菜并端给她。",
+    historyEmptyReturn: "等她实际吃过，再回到这里点「刷新记录」。只端上桌还不算吃过。",
+    historyEatenChart: "吃过的口味均值 · 0–100",
+    historyExperienceSummary: "图表描述吃过的经历，每道菜最多按三次计入；吃过不代表喜欢。",
+    historyNoGraph: "当前没有可用的口味均值；吃过与明确喜欢是两种记录。",
+    historyExplicitLikes: "按每道菜的最新有效反馈，目前明确喜欢 {count} 道。",
+    historyProfileDetails: "展开完整画像与原始数值",
+    historyMostEatenHint: "最多列出十二道；次数只表示吃过，不代表喜欢。",
+    historyRecentHint: "按原记录顺序由近及远，日期和时间按当前设备时区显示。",
+    historyRecentCount: "显示当前可用的 {total} 条记录中的 {shown} 条。",
+    historyExpandRecent: "展开全部可用记录",
+    historyCollapseRecent: "收起为最近 10 条",
+    historyReactionsHint: "以下是最近记录的反应；画像按每道菜的最新有效反馈归纳。",
+    historyUnknownDate: "日期未知",
+    historyUnknownTime: "时间未知",
+    historyTasteLabels: {"辣":"辣","麻":"麻","咸":"咸","鲜":"鲜","甜":"甜","酸":"酸","苦":"苦","油":"油","香":"香"},
+    uiInitialFailed: "暂时无法读取，请重试。",
+    uiActionFailed: "操作未完成，请稍后再试。",
+    uiActionDone: "✓ 操作已完成。",
+    todayStartLabel: "开始时间（HH:MM）",
+    todayEndLabel: "结束时间（HH:MM）",
+    todayActivityLabel: "临时安排的活动（可留空）",
+    todayTomorrowReady: "明天已安排好",
+    todayTomorrowEdit: "调整明天",
+    todayTodayOpen: "展开完整时间线",
+    todayTodayClose: "收起完整时间线",
+    todayTomorrowOpen: "展开明天的时间线",
+    todayTomorrowClose: "收起明天的时间线",
+    togetherDeclineHint: "「今天不了」只收起这条邀请，不会通知她。",
+    togetherIntro: "可以邀请她、为这桌加菜，或互相喂一口。邀请会告诉她；回应由她自己决定。",
+    todayInviteHint: "请在「一起吃饭」面板回应。",
+    uiContentLanguage: "界面使用英文，菜品与日程保留原文。",
+    outfitLabel: "穿着",
     allCuisines: '全部菜系',
     uiUpdating: "正在更新…",
     uiRefreshFailed: "暂未刷新，原内容已保留。",
@@ -291,6 +436,8 @@ const TABLE = {
     quickLiked: "她喜欢的",
     quickUntried: "还没尝过",
     quickRecent: "最近吃过",
+    menuFilterGroup: "筛选菜单",
+    discoverTitle: "给你几道推荐",
     discover: "今天换换口味",
     discoverEmpty: "当前筛选下没有可推荐的菜。",
     discoverHint: "最多三道候选，挑选不等于吃过。",
@@ -370,6 +517,19 @@ const TABLE = {
     comboNone: '还没攒过。下面勾几道，起个名字存下来。',
     comboBuild: '攒一桌',
     comboNamePh: '给这一桌起个名字',
+    comboSearchPh: '搜菜名 / 菜系 / 关键词',
+    comboCandidates: '候选菜',
+    comboSelected: '已选内容',
+    comboRemoveOne: '移除',
+    comboNoSelected: '还没选菜；搜索后点候选加入。',
+    comboNoCandidates: '没有符合条件的候选菜。',
+    comboCandidateCount: (n, total) => `候选 ${n} / ${total} 道`,
+    comboRemoveDish: (name) => `移除 ${name}`,
+    comboLimit: (max) => `一桌最多 ${max} 道。`,
+    comboSize: (n) => `${n} 道`,
+    comboSaved: (name) => `存下来了：${name}`,
+    comboUpdated: (name) => `改好了：${name}`,
+    comboDeleted: '删掉了。',
     comboPicked: (n, max) => `已选 ${n} / ${max} 道`,
     comboPick: '换一桌',
     comboServe: '端这一桌',
@@ -379,7 +539,7 @@ const TABLE = {
     comboConfirmRemove: '再点一次就删掉',
     comboEdit: '改',
     comboEmpty: '这一桌配不出菜来。',
-    comboHint: '点菜卡选或取消；选好了存下来，下次直接端。',
+    comboHint: '搜索或筛选候选，点选加入；已选区可移除。可以直接端桌，也能起名保存。',
     comboTable: '这一桌',
     comboLeft: (n, t) => `还剩 ${n} / ${t} 道`,
     comboMissing: (s) => `少配了：${s}`,
@@ -442,15 +602,15 @@ const TABLE = {
     dayTomorrow: '明天',
     dayPast: '往期',
     dayNoDay: '这一天她还没想好怎么过。',
-    dayOff: '「她的一天」现在关着。到配置里打开 lifeEnabled 才会开始给她排日子。',
+    dayOff: '「她的一天」现在关着。到世界配置 →「她的一天」打开总开关。',
     dayAsk: '请她写明天',
     dayAsking: '已经跟她说了…',
     dayAskAgain: '请她重新想想',
     dayAskAgainHint: '她写好了才会盖掉现在这一版；不想改就留着。',
     dayRewriteConfirm: '明天她已经写好了。要请她重写吗？她想好了才会盖掉现在这一版。',
-    dayWaiting: '已经在等她写了，到点没写会用模板兜底。',
+    dayWaiting: '在等她写。她没写的话，会先按一份简单安排过这一天。',
     daySourceCoo: '她自己写的',
-    daySourceTemplate: '临时顶上的',
+    daySourceTemplate: '系统先排的',
     daySourcePending: '等她写',
     daySourceManual: '改过的',
     dayChange: '临时改主意',
@@ -489,7 +649,7 @@ const TABLE = {
     workPreviewStale: '预览已过期，请重新预览后确认。',
     todayActualMeal: '餐食', todayActualActivity: '活动',
     todayStorage: '存储问题', todayReload: '重新读取', todayRestore: '从备份恢复', todayRestoreConfirm: (n) => `确认从备份恢复「${n}」？当前内容会被替换。`,
-    todayThreadTitle: '她留下的线索', todayThreadPh: '记下一个想法…', todayThreadAdd: '记下想法', todayThreadOwner: '主人记下', todayThreadCoo: '她留下', todayThreadDone: '完成', todayThreadDrop: '搁下', todayThreadDoneLabel: '已完成', todayThreadDropLabel: '已搁下',
+    todayThreadTitle: '还想继续的小事', todayThreadPh: '记下一个想法…', todayThreadAdd: '记下想法', todayThreadOwner: '主人记下', todayThreadCoo: '她留下', todayThreadDone: '做过了', todayThreadDrop: '先放下', todayThreadDoneLabel: '做过了', todayThreadDropLabel: '先放下',
     todayPlanRetry: '重新发送', todayPlanRetryConfirm: '明天的计划还在等待中。要重新发送请求吗？',
     /* --- 长期工作排程 / 仅修改今天的安排 --- */
     workTitle: '上不上班（持续生效）', workOn: '开启长期工作排程', workOff: '关闭长期工作排程',
@@ -511,7 +671,7 @@ const TABLE = {
     freeNone: '还没有排档',
     freeSkipped: '今天不按点叫了（她随时能自己动）',
     freeNotYet: '今天还没记过什么（不记也不影响她做事）。',
-    freeHint: '到点会叫醒她「现在是你自己的时间」。下面这些只是例子：单子外的事、临时起意的都算，做不做、做几件都由她，想开始随时能开始、不用等叫醒。到她睡觉的时段不会叫；上班时段看她自己有没有开「忙着的时候也叫」。',
+    freeHint: '到点轻声提醒她。清单只是例子，想做什么、做多少都由她。睡着时不叫；忙时是否提醒可在配置里调整。',
     freeSkippedSlot: (doing) => `没叫：她那会儿在${doing}`,
     freeSkippedHint: '（想让她上班时也叫：配置 →「她自己的时间」→「忙着的时候也叫」）',
     freeSkipToday: '今天先别叫了',
@@ -520,6 +680,55 @@ const TABLE = {
     freeStartDone: '行，这会儿就由她自己安排。',
   },
   en: {
+    closeFeedback: 'Dismiss feedback',
+    rerollMenu: 'Show another three',
+    togetherPreview: 'Her recent tastes · Three for today',
+    inviteDish: (name) => `Let’s try ${name} together`,
+    comboPresetTab: 'Ready-made tables',
+    comboCustomTab: 'My tables',
+    historyExpandTop: 'Show all',
+    historyCollapseTop: 'Show the first four',
+    uiActionUncertain: "The action result is unconfirmed. Read the latest state before trying again.",
+    uiReadUpdated: "The display is updated. Please check the action result.",
+    historyRefresh: "Refresh records",
+    historyUpdated: "Records updated.",
+    historyLoadFailed: "Eating history could not be loaded. Please retry.",
+    historyOverview: "Eating history",
+    historyStart: "Start with a first bite",
+    historyEmpty: "No meals have been recorded here yet.",
+    historyEmptyMenu: "Open the Menu panel, choose a dish and serve it to her.",
+    historyEmptyReturn: "After she eats it, return here and choose Refresh records. Serving alone does not count as eating.",
+    historyEatenChart: "Eaten flavour averages · 0–100",
+    historyExperienceSummary: "This chart describes what she ate, counting each dish up to three times. Eating a dish does not mean she likes it.",
+    historyNoGraph: "No flavour averages are available. Eating a dish and explicitly liking it are separate records.",
+    historyExplicitLikes: "Based on each dish’s latest valid feedback, {count} dishes are explicitly liked.",
+    historyProfileDetails: "Show full profile and exact values",
+    historyMostEatenHint: "Up to twelve dishes. Counts describe eating history, not likes.",
+    historyRecentHint: "Newest records first, in their original order. Dates and times use this device’s time zone.",
+    historyRecentCount: "Showing {shown} of {total} currently available records.",
+    historyExpandRecent: "Show all available records",
+    historyCollapseRecent: "Show only the latest 10",
+    historyReactionsHint: "These are recent logged reactions. The profile uses each dish’s latest valid feedback.",
+    historyUnknownDate: "Unknown date",
+    historyUnknownTime: "Unknown time",
+    historyTasteLabels: {"辣":"Heat","麻":"Numbing","咸":"Saltiness","鲜":"Umami","甜":"Sweetness","酸":"Sourness","苦":"Bitterness","油":"Oiliness","香":"Aroma"},
+    uiInitialFailed: "Could not load. Please try again.",
+    uiActionFailed: "The action did not complete. Please try again later.",
+    uiActionDone: "✓ Action completed.",
+    todayStartLabel: "Start time (HH:MM)",
+    todayEndLabel: "End time (HH:MM)",
+    todayActivityLabel: "Activity for this time (optional)",
+    todayTomorrowReady: "Tomorrow is planned",
+    todayTomorrowEdit: "Adjust tomorrow",
+    todayTodayOpen: "Expand full timeline",
+    todayTodayClose: "Collapse full timeline",
+    todayTomorrowOpen: "Expand tomorrow’s timeline",
+    todayTomorrowClose: "Collapse tomorrow’s timeline",
+    togetherDeclineHint: "“Not today” only dismisses this invitation. She will not be notified.",
+    togetherIntro: "Invite her, add dishes to the table, or share a bite. The invitation tells her; she decides how to respond.",
+    todayInviteHint: "Respond on the Eating together panel.",
+    uiContentLanguage: "The interface is in English. Dishes and plans keep their original language.",
+    outfitLabel: "Wearing",
     allCuisines: 'All cuisines',
     uiUpdating: "Updating…",
     uiRefreshFailed: "Could not refresh. The current content is still here.",
@@ -558,6 +767,8 @@ const TABLE = {
     quickLiked: "She likes",
     quickUntried: "Not tried",
     quickRecent: "Recently eaten",
+    menuFilterGroup: "Filter menu",
+    discoverTitle: "A few picks for you",
     discover: "Try a different flavour",
     discoverEmpty: "No recommendations match these filters.",
     discoverHint: "Up to three ideas. Choosing is not eating.",
@@ -637,6 +848,19 @@ const TABLE = {
     comboNone: 'None yet. Pick a few dishes below and save the table.',
     comboBuild: 'Build a table',
     comboNamePh: 'Name this table',
+    comboSearchPh: 'Search dish / cuisine / keyword',
+    comboCandidates: 'Candidates',
+    comboSelected: 'Selected',
+    comboRemoveOne: 'Remove',
+    comboNoSelected: 'No dishes picked. Search and choose a candidate to add it.',
+    comboNoCandidates: 'No candidates match this search.',
+    comboCandidateCount: (n, total) => `${n} of ${total} candidates`,
+    comboRemoveDish: (name) => `Remove ${name}`,
+    comboLimit: (max) => `A table can hold up to ${max} dishes.`,
+    comboSize: (n) => `${n} dishes`,
+    comboSaved: (name) => `Saved: ${name}`,
+    comboUpdated: (name) => `Updated: ${name}`,
+    comboDeleted: 'Table deleted.',
     comboPicked: (n, max) => `${n} / ${max} picked`,
     comboPick: 'Preview',
     comboServe: 'Serve this table',
@@ -646,7 +870,7 @@ const TABLE = {
     comboConfirmRemove: 'Click again to delete',
     comboEdit: 'Edit',
     comboEmpty: 'Nothing resolves for this table.',
-    comboHint: 'Tap cards to pick or unpick; save the table and serve it later.',
+    comboHint: 'Search or filter candidates, then choose dishes. Remove them under Selected. Serve now, or name and save the table.',
     comboTable: 'This table',
     comboLeft: (n, t) => `${n} of ${t} left`,
     comboMissing: (s) => `Missing: ${s}`,
@@ -709,15 +933,15 @@ const TABLE = {
     dayTomorrow: 'Tomorrow',
     dayPast: 'Earlier days',
     dayNoDay: 'She has not decided how to spend this day yet.',
-    dayOff: 'Her day is switched off. Turn on lifeEnabled in config to start it.',
+    dayOff: 'Her day is off. Open World settings → Her day to turn it on.',
     dayAsk: 'Ask her to write tomorrow',
     dayAsking: 'Asked her…',
     dayAskAgain: 'Ask her to rethink it',
     dayAskAgainHint: 'Her version is only replaced if she actually writes a new one.',
     dayRewriteConfirm: 'She has already written tomorrow. Ask her to rewrite it? Only a new reply from her replaces the current one.',
-    dayWaiting: 'Already waiting on her; a template fills in if she does not reply.',
+    dayWaiting: 'Waiting for her. A simple schedule will be used if she does not write one.',
     daySourceCoo: 'written by her',
-    daySourceTemplate: 'stood in',
+    daySourceTemplate: 'a simple schedule',
     daySourcePending: 'waiting for her',
     daySourceManual: 'adjusted',
     dayChange: 'Change of plan',
@@ -756,7 +980,7 @@ const TABLE = {
     workPreviewStale: 'This preview is out of date. Preview again before confirming.',
     todayActualMeal: 'Meal', todayActualActivity: 'Activity',
     todayStorage: 'Storage issues', todayReload: 'Reload', todayRestore: 'Restore from backup', todayRestoreConfirm: (n) => `Restore “${n}” from backup? This replaces the current contents.`,
-    todayThreadTitle: 'Threads she left', todayThreadPh: 'Note an idea…', todayThreadAdd: 'Add note', todayThreadOwner: 'Noted by you', todayThreadCoo: 'Left by her', todayThreadDone: 'Done', todayThreadDrop: 'Drop', todayThreadDoneLabel: 'Done', todayThreadDropLabel: 'Dropped',
+    todayThreadTitle: 'Little things to return to', todayThreadPh: 'Note an idea…', todayThreadAdd: 'Add note', todayThreadOwner: 'Noted by you', todayThreadCoo: 'Left by her', todayThreadDone: 'Did it', todayThreadDrop: 'Leave it for now', todayThreadDoneLabel: 'Did it', todayThreadDropLabel: 'Set aside',
     todayPlanRetry: 'Resend request', todayPlanRetryConfirm: 'Tomorrow’s plan is still pending. Resend the request?',
     /* --- persistent work scheduling / today-only changes --- */
     workTitle: 'Working or not (ongoing schedule)', workOn: 'Work schedule on', workOff: 'Work schedule off',
@@ -778,7 +1002,7 @@ const TABLE = {
     freeNone: 'no slots',
     freeSkipped: 'no scheduled wake-ups today (she can still do anything)',
     freeNotYet: 'Nothing logged yet (not logging does not stop her doing things).',
-    freeHint: 'She is woken at these slots. The list is only examples — anything at all counts, and she may do as much or as little as she likes, starting whenever she wants without waiting for a wake-up. Never while the schedule says she is asleep; while she is at work it depends on the "Call her while she is busy" switch.',
+    freeHint: 'A gentle reminder at these times. The list is only examples; what she does is up to her. Quiet while asleep; reminders while busy follow your settings.',
     freeSkippedSlot: (doing) => `skipped: she was ${doing}`,
     freeSkippedHint: 'To reach her while she is busy too: config → "Her own time" → "Call her while she is busy".',
     freeSkipToday: 'No wake-ups today',
@@ -839,12 +1063,51 @@ function tasteRows(taste) {
   return wrap;
 }
 
+function tasteTags(dish, t) {
+  const tags = el('span', 'feast-tags feast-menu-flavors');
+  for (const tag of (dish.tasteTags ?? []).slice(0, 2)) tags.appendChild(el('span', 'feast-tag', t.historyTasteLabels[tag] ?? tag));
+  return tags;
+}
+
+function tasteRadar(taste, t) {
+  const svgNode = (tag, attributes) => {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+    return node;
+  };
+  const point = (index, radius) => {
+    const angle = index * 2 * Math.PI / 9 - Math.PI / 2;
+    return [160 + Math.cos(angle) * radius, 160 + Math.sin(angle) * radius];
+  };
+  const polygon = (radius) => TASTE_ORDER.map((key, index) => point(index, radius).join(',')).join(' ');
+  const svg = svgNode('svg', { viewBox: '-24 -24 368 368', class: 'feast-radar', role: 'img', 'aria-label': t.historyEatenChart });
+  const title = svgNode('title', {});
+  title.textContent = TASTE_ORDER.map((key) => `${t.historyTasteLabels[key]}: ${Number(taste[key]) || 0}`).join(' · ');
+  svg.appendChild(title);
+  for (const radius of [30, 60, 90, 120]) svg.appendChild(svgNode('polygon', { points: polygon(radius), class: 'feast-radar-grid' }));
+  TASTE_ORDER.forEach((key, index) => {
+    const [axisX, axisY] = point(index, 120);
+    svg.appendChild(svgNode('line', { x1: 160, y1: 160, x2: axisX, y2: axisY, class: 'feast-radar-grid' }));
+    const [labelX, labelY] = point(index, 144);
+    const label = svgNode('text', { x: labelX, y: labelY, class: 'feast-radar-label' });
+    label.textContent = t.historyTasteLabels[key];
+    svg.appendChild(label);
+  });
+  svg.appendChild(svgNode('polygon', { class: 'feast-radar-area', points: TASTE_ORDER.map((key, index) => point(index, Math.max(0, Math.min(100, Number(taste[key]) || 0)) * 1.2).join(',')).join(' ') }));
+  return svg;
+}
+
 function block(title, content) {
-  const b = el('div', 'feast-block');
-  b.appendChild(el('div', 'feast-block-t', title));
+  const b = el('section', 'feast-block');
+  b.setAttribute('aria-label', title);
+  b.appendChild(el('h2', 'feast-block-t', title));
   if (typeof content === 'string') b.appendChild(el('div', 'feast-prose', content));
   else if (content) b.appendChild(content);
   return b;
+}
+
+function withPlace(text, place, language) {
+  return String(text ?? '') + (place ? (language === 'en' ? ` (${place})` : `（${place}）`) : '');
 }
 
 function line(label, value) {
@@ -915,12 +1178,17 @@ function replaceViewIsland(oldNode, nextNode) {
 }
 
 /** 首屏一次画多少张卡；「再看 N 道」往上加。800 张全画是 8000 多个节点。 */
-const MENU_PAGE = 60;
+const MENU_PAGE = 24;
 
 function toast(root, ctx, text, bad = false) {
   const old = root.querySelector('.feast-toast');
   if (old) old.remove();
-  const node = el('div', `feast-toast${bad ? ' is-bad' : ''}`, text);
+  const node = el('div', `feast-toast${bad ? ' is-bad' : ''}`);
+  node.appendChild(el('span', null, text));
+  const close = el('button', null, '×');
+  close.setAttribute('aria-label', tableFor(ctx.language).closeFeedback);
+  close.onclick = () => node.remove();
+  node.appendChild(close);
   node.setAttribute('role', bad ? 'alert' : 'status');
   node.setAttribute('aria-live', bad ? 'assertive' : 'polite');
   root.appendChild(node);
@@ -952,6 +1220,7 @@ const menuPanel = {
     let shownCount = Math.max(MENU_PAGE, Math.floor(Number(browse.shownCount) || MENU_PAGE));
     let listScroll = browse.listScroll && typeof browse.listScroll === 'object' ? { ...browse.listScroll } : {};
     let anchorDishId = typeof browse.anchorDishId === 'string' ? browse.anchorDishId : null;
+    let listScrollOwner = null;
     let disposed = false;
     let listSeq = 0;
     let detailSeq = 0;
@@ -961,11 +1230,12 @@ const menuPanel = {
     let pendingBox = null;
     const alive = () => !disposed && !ctx.signal?.aborted;
     const feedback = el('div', 'feast-note');
+    feedback.setAttribute('data-menu-feedback', 'true');
     const updating = el('div', 'feast-note');
     updating.setAttribute('role', 'status');
     root.appendChild(feedback);
     root.appendChild(updating);
-    const wrap = el('div');
+    const wrap = el('div', 'feast-menu-page');
     const view = el('div');
     wrap.appendChild(view);
     root.appendChild(wrap);
@@ -975,14 +1245,15 @@ const menuPanel = {
       let node = root;
       while (node) {
         if (Number(node.scrollHeight) > Number(node.clientHeight) && Number(node.clientHeight) > 0) return node;
-        node = node.parentNode;
+        node = node.parentNode ?? node.host;
       }
       return root;
     }
     function captureList() {
       if (state.detail) return;
       const owner = scrollOwner();
-      listScroll = { top: viewScrollTop(root, wrap) };
+      listScrollOwner = owner;
+      listScroll = { top: Number(owner.scrollTop) || viewScrollTop(root, wrap) };
       const cards = Array.from(view.querySelectorAll('.feast-card'));
       const top = owner.getBoundingClientRect?.().top ?? 0;
       const visible = cards.find((card) => (card.getBoundingClientRect?.().bottom ?? -1) > top);
@@ -998,10 +1269,10 @@ const menuPanel = {
     function restoreList(focusCard = false) {
       const card = Array.from(view.querySelectorAll('.feast-card')).find((node) => node.getAttribute('data-dish-id') === anchorDishId);
       if (focusCard && card) card.focus({ preventScroll: true });
-      setViewScrollTop(root, wrap, Number(listScroll.top) || 0);
-      const owner = scrollOwner();
+      const owner = listScrollOwner ?? scrollOwner();
+      owner.scrollTop = Number(listScroll.top) || 0;
       if (card && typeof listScroll.anchorOffset === 'number' && card.getBoundingClientRect && owner.getBoundingClientRect) {
-        setViewScrollTop(root, wrap, viewScrollTop(root, wrap) + card.getBoundingClientRect().top - owner.getBoundingClientRect().top - listScroll.anchorOffset);
+        owner.scrollTop = Math.max(0, (Number(owner.scrollTop) || 0) + card.getBoundingClientRect().top - owner.getBoundingClientRect().top - listScroll.anchorOffset);
       }
     }
     function report(text, bad = false, retry = null) {
@@ -1038,6 +1309,8 @@ const menuPanel = {
         focusSave = { kind: a === noteNode ? 'note' : a === inviteNode ? 'invite' : 'search', start: a.selectionStart, end: a.selectionEnd };
       } else if (a?.getAttribute?.('data-dish-id')) {
         focusSave = { kind: 'card', id: a.getAttribute('data-dish-id') };
+      } else if (a?.getAttribute?.('data-menu-control')) {
+        focusSave = { kind: 'control', key: a.getAttribute('data-menu-control') };
       }
     };
     const loadFocus = () => {
@@ -1045,7 +1318,9 @@ const menuPanel = {
       focusSave = null;
       if (!f || !alive()) return;
       const node = f.kind === 'card' ? Array.from(view.querySelectorAll('.feast-card')).find((card) => card.getAttribute('data-dish-id') === f.id)
-        : f.kind === 'note' ? noteNode : f.kind === 'invite' ? inviteNode : searchNode;
+        : f.kind === 'control' ? Array.from(view.querySelectorAll('[data-menu-control]')).find((control) => control.getAttribute('data-menu-control') === f.key)
+          ?? (f.key === 'more' ? Array.from(view.querySelectorAll('.feast-card')).at(-1) : null)
+          : f.kind === 'note' ? noteNode : f.kind === 'invite' ? inviteNode : searchNode;
       if (!node) return;
       node.focus({ preventScroll: true });
       if (typeof f.start === 'number') {
@@ -1114,6 +1389,18 @@ const menuPanel = {
         state.categoryCuisines = data.categoryCuisines ?? {};
         state.pending = data.pending ?? null;
         state.last = data;
+        if (state.recommendations === null) {
+          const recommendationToken = ++recommendSeq;
+          try {
+            const result = await ctx.invoke('recommend', [filterSnapshot]);
+            if (!alive() || seq !== listSeq || recommendationToken !== recommendSeq || filterKey !== JSON.stringify(state.filter)) return false;
+            if (result?.ok === false) throw new Error(result.message || t.sayNo);
+            state.recommendations = (result.items ?? []).slice(0, 3);
+          } catch (err) {
+            if (alive() && seq === listSeq) report(t.failed(err?.message ?? err), true);
+          }
+        }
+        if (!alive() || seq !== listSeq || filterKey !== JSON.stringify(state.filter)) return false;
         if (!state.detail && !composing) render(data, { focusCard: opts.focusCard });
         persist();
         return true;
@@ -1136,10 +1423,11 @@ const menuPanel = {
 
       const wrap = view;
       // 工具条
-      const bar = el('div', 'feast-bar');
+      const bar = el('div', 'feast-bar feast-menu-controls');
       const search = el('input', 'feast-search');
       search.type = 'search';
       search.placeholder = t.search;
+      search.setAttribute('aria-label', t.search);
       search.value = state.filter.query ?? '';
       searchNode = search;
       const queueSearch = () => {
@@ -1169,6 +1457,8 @@ const menuPanel = {
       // 先形态，后菜系。菜系下拉跟着已选类别收窄——选了「汤羹」就不该再列「墨西哥菜」，
       // 那种选项按下去必然是空的。菜系轴上 0.3.0 起只有地域/传统，形态全在这边。
       const cat = el('select');
+      cat.setAttribute('aria-label', t.allCats);
+      cat.setAttribute('data-menu-control', 'category');
       cat.appendChild(option(t.allCats, ''));
       for (const c of state.categories) cat.appendChild(option(c, c));
       cat.value = state.filter.category ?? '';
@@ -1186,6 +1476,8 @@ const menuPanel = {
       bar.appendChild(cat);
 
       const cuisine = el('select');
+      cuisine.setAttribute('aria-label', t.allCuisines);
+      cuisine.setAttribute('data-menu-control', 'cuisine');
       cuisine.appendChild(option(t.allCuisines, ''));
       const pool = state.filter.category
         ? (state.categoryCuisines[state.filter.category] ?? [])
@@ -1219,14 +1511,22 @@ const menuPanel = {
       wrap.appendChild(bar);
 
       const shortcuts = el('div', 'feast-menu-shortcuts');
-      shortcuts.setAttribute('aria-label', t.quickAll);
+      shortcuts.setAttribute('aria-label', t.menuFilterGroup);
       for (const [quick, label] of [['all', t.quickAll], ['liked', t.quickLiked], ['untried', t.quickUntried], ['recent', t.quickRecent]]) {
         const button = el('button', (state.filter.quick || 'all') === quick ? 'is-on' : null, label);
         button.setAttribute('aria-pressed', String((state.filter.quick || 'all') === quick));
+        button.setAttribute('data-menu-control', `quick-${quick}`);
         button.onclick = () => { state.filter.quick = quick; changeFilter(); };
         shortcuts.appendChild(button);
       }
-      const discover = el('button', null, t.discover);
+      wrap.appendChild(shortcuts);
+
+      const discovery = el('section', 'feast-menu-discover');
+      discovery.setAttribute('aria-label', t.discover);
+      const discoverHead = el('div', 'feast-menu-discover-head');
+      discoverHead.appendChild(el('h2', 'feast-block-t', t.discover));
+      discoverHead.appendChild(el('div', 'feast-note', t.discoverHint));
+      const discover = el('button', 'feast-btn-primary', t.rerollMenu);
       discover.onclick = async () => {
         if (!alive()) return;
         const seq = ++recommendSeq;
@@ -1246,17 +1546,25 @@ const menuPanel = {
           if (alive() && seq === recommendSeq) { discover.disabled = false; busy(false); }
         }
       };
-      shortcuts.appendChild(discover); wrap.appendChild(shortcuts);
+      discoverHead.appendChild(discover);
+      discovery.appendChild(discoverHead);
       if (state.recommendations) {
-        const picks = el('div', 'feast-block feast-discovery');
-        picks.appendChild(el('div', 'feast-note', state.recommendations.length ? t.discoverHint : t.discoverEmpty));
+        const picks = el('div', 'feast-menu-recommendations feast-discovery');
+        if (!state.recommendations.length) {
+          const summary = el('div', 'feast-note', t.discoverEmpty);
+          summary.setAttribute('role', 'status');
+          discovery.appendChild(summary);
+        }
         for (const dish of state.recommendations) {
+          const recommendation = el('div', 'feast-block');
           const choice = el('button', 'feast-chip', dish.name + ' · ' + dish.cuisine);
           choice.onclick = () => void openDetail(dish.id);
-          picks.appendChild(choice);
+          recommendation.append(choice, tasteTags(dish, t), quickServe(dish));
+          picks.appendChild(recommendation);
         }
-        wrap.appendChild(picks);
+        discovery.appendChild(picks);
       }
+      wrap.appendChild(discovery);
 
       // 端过来还没吃的那道：右侧写着还剩多久，自己会走。端错了能就地收回来。
       if (state.pending) {
@@ -1288,8 +1596,7 @@ const menuPanel = {
         wrap.appendChild(strip);
       }
 
-      // 首屏只画前 MENU_PAGE 张：库已经 800 道，全画一次是 8000 多个节点，
-      // 而主人一屏最多看十几张。剩下的按「再看 N 道」一批一批加，不重新拉数据。
+      // 紧凑行首屏只画 MENU_PAGE 道：长库按需展开；详情仍保留食材、做法、标签与实吃描写。
       const total = data.items.length;
       const shown = Math.min(shownCount, total);
       wrap.appendChild(el('div', 'feast-count', data.matched < data.total
@@ -1303,29 +1610,32 @@ const menuPanel = {
         return;
       }
 
-      const grid = el('div', 'feast-grid');
+      const list = el('div', 'feast-grid feast-menu-list');
       for (const d of data.items.slice(0, shown)) {
-        const card = el('button', 'feast-card');
+        const entry = el('div', 'feast-menu-entry');
+        const card = el('button', 'feast-card feast-menu-row');
         card.setAttribute('data-dish-id', d.id);
         card.id = `feast-menu-dish-${d.id}`;
-        const h = el('div', 'feast-card-h');
-        h.appendChild(el('span', 'feast-card-n', d.name));
-        const meta = el('span', 'feast-card-m', `${d.cuisine}·${d.category}`);
-        h.appendChild(meta);
-        card.appendChild(h);
-        card.appendChild(el('div', 'feast-card-m', [d.region, t.eatenTimes(d.eaten)].filter(Boolean).join(' · ')));
-        if (d.serving) card.appendChild(el('div', 'feast-card-s', d.serving));
-        const tags = el('div', 'feast-tags');
-        for (const k of (d.keywords ?? []).slice(0, 4)) tags.appendChild(el('span', 'feast-tag', k));
-        card.appendChild(tags);
+        card.setAttribute('aria-label', [d.name, d.cuisine, d.category, d.region, state.filter.quick === 'untried' && !d.eaten ? '' : t.eatenTimes(d.eaten)].filter(Boolean).join(' · '));
+        const mark = el('span', 'feast-menu-mark');
+        mark.setAttribute('aria-hidden', 'true');
+        card.appendChild(mark);
+        const main = el('span', 'feast-menu-main');
+        main.appendChild(el('span', 'feast-card-n', d.name));
+        main.appendChild(el('span', 'feast-menu-meta', `${d.cuisine} · ${d.category} · ${d.region}`));
+        main.appendChild(tasteTags(d, t));
+        card.appendChild(main);
+        if (!(state.filter.quick === 'untried' && !d.eaten)) card.appendChild(el('span', 'feast-menu-eaten', t.eatenTimes(d.eaten)));
         card.onclick = () => openDetail(d.id);
-        grid.appendChild(card);
+        entry.append(card, quickServe(d));
+        list.appendChild(entry);
       }
-      wrap.appendChild(grid);
+      wrap.appendChild(list);
 
       if (shown < total) {
         const moreBox = el('div', 'feast-act');
         const more = el('button', null, t.more(Math.min(MENU_PAGE, total - shown)));
+        more.setAttribute('data-menu-control', 'more');
         more.onclick = () => {
           captureList();
           shownCount = Math.min(total, shown + MENU_PAGE);
@@ -1339,6 +1649,21 @@ const menuPanel = {
 
       loadFocus();
       restoreList(opts.focusCard);
+    }
+
+    function quickServe(dish) {
+      const button = el('button', 'feast-btn-primary feast-quick-serve', t.serve);
+      button.setAttribute('aria-label', `${t.serve}: ${dish.name}`);
+      button.onclick = async () => {
+        if (!alive() || button.disabled) return;
+        captureList();
+        if (!await act('feed', [dish.id], button)) return;
+        button.disabled = true;
+        report(t.uiServeWaiting(dish.name));
+        if (!await load({ report: false }) && alive()) report(t.uiSavedRefreshFailed, true, () => load());
+        if (alive()) button.disabled = false;
+      };
+      return button;
     }
 
     async function backToList(focusCard = true) {
@@ -1384,7 +1709,7 @@ const menuPanel = {
           persist();
           render(state.last);
         } else {
-          const escape = el('button', null, t.back);
+          const escape = el('button', 'feast-menu-back', t.back);
           escape.onclick = () => void backToList();
           view.replaceChildren(escape, el('div', 'feast-empty is-bad', t.uiDetailFailed));
         }
@@ -1397,13 +1722,13 @@ const menuPanel = {
       const d = data.dish;
 
       const box = el('div', 'feast-detail');
-      const back = el('button', null, t.back);
+      const back = el('button', 'feast-menu-back', t.back);
       back.onclick = () => void backToList();
       box.appendChild(back);
 
       const head = el('div', 'feast-detail-h');
       const left = el('div');
-      left.appendChild(el('div', 'feast-detail-n', d.name));
+      left.appendChild(el('h2', 'feast-detail-n', d.name));
       left.appendChild(el('div', 'feast-detail-m',
         [d.alias, `${d.cuisine} · ${d.category}`, d.region, t.eatenTimes(d.eaten)].filter(Boolean).join(' · ')));
       head.appendChild(left);
@@ -1508,17 +1833,28 @@ const historyPanel = {
     const memory = await viewMemory(ctx, 'history');
     let disposed = false;
     let request = 0;
+    let loading = false;
     let data = null;
+    let recentExpanded = false;
+    let profileExpanded = false;
     let savedScroll = Math.max(0, Number(memory.browse?.scrollTop) || 0);
     const alive = () => !disposed && !ctx.signal?.aborted;
-    if (!alive()) return { dispose() {} };
+    if (!alive()) { firstLoad.remove(); return { dispose() {} }; }
     root.classList.add('feast');
     const style = el('style');
     style.textContent = CSS;
     root.appendChild(style);
-    const status = el('div', 'feast-line');
+    const tools = el('div', 'feast-history-tools');
+    const refresh = el('button', null, t.historyRefresh);
+    refresh.type = 'button';
+    refresh.onclick = () => void load();
+    tools.appendChild(refresh);
+    const status = el('div', 'feast-feedback feast-history-status');
     status.setAttribute('role', 'status');
-    const wrap = el('div');
+    status.setAttribute('aria-live', 'polite');
+    status.setAttribute('aria-atomic', 'true');
+    const wrap = el('div', 'feast-history');
+    root.appendChild(tools);
     root.appendChild(status);
     root.appendChild(wrap);
     firstLoad.remove();
@@ -1535,97 +1871,226 @@ const historyPanel = {
     for (const node of scrollNodes) node.addEventListener('scroll', onScroll, { passive: true });
     function showStatus(message = '', bad = false) {
       if (!alive()) return;
-      status.className = `feast-line${bad ? ' is-bad' : ''}`;
+      status.className = `feast-feedback feast-history-status${bad ? ' is-bad' : ''}`;
       status.replaceChildren();
       if (message) status.appendChild(el('span', null, message));
+      // The initial load and every failed refresh share this one retry action.
+      refresh.hidden = bad;
       if (bad) {
         const retry = el('button', null, t.uiRetry);
+        retry.type = 'button';
         retry.onclick = () => void load();
         status.appendChild(retry);
       }
     }
     async function load() {
-      if (!alive()) return;
+      if (!alive() || loading) return;
+      loading = true;
       const current = ++request;
-      if (!data) wrap.replaceChildren(el('div', 'feast-empty', t.loading));
-      showStatus(data ? t.uiUpdating : '');
+      const hadData = data !== null;
+      const restoreActionFocus = tools.contains(document.activeElement) || status.contains(document.activeElement);
+      refresh.disabled = true;
+      wrap.setAttribute('aria-busy', 'true');
+      if (!hadData) wrap.replaceChildren(el('div', 'feast-empty', t.loading));
+      showStatus(hadData ? t.uiUpdating : t.loading);
       try {
         const next = await ctx.invoke('list', []);
         if (!alive() || current !== request) return;
-        if (data) keepScroll();
+        if (!next || typeof next !== 'object' || Array.isArray(next) || next.ok === false || !Array.isArray(next.recent) || !Number.isFinite(next.total)) {
+          throw new Error('Invalid history response');
+        }
+        if (hadData) keepScroll();
         data = next;
-        showStatus();
         render();
+        showStatus(hadData ? t.historyUpdated : '');
         setViewScrollTop(root, wrap, savedScroll);
+        refresh.disabled = false;
+        if (restoreActionFocus) refresh.focus({ preventScroll: true });
       } catch {
         if (!alive() || current !== request) return;
-        if (!data) wrap.replaceChildren();
-        showStatus(t.uiRefreshFailed, true);
+        if (!hadData) wrap.replaceChildren();
+        showStatus(hadData ? t.uiRefreshFailed : t.historyLoadFailed, true);
+        if (restoreActionFocus) status.querySelector('button')?.focus({ preventScroll: true });
+      } finally {
+        if (alive() && current === request) {
+          loading = false;
+          refresh.disabled = false;
+          wrap.setAttribute('aria-busy', 'false');
+        }
       }
+    }
+    function recentWhen(at) {
+      const when = new Date(at);
+      if (!Number.isFinite(when.getTime())) return { key: 'unknown', label: t.historyUnknownDate, time: t.historyUnknownTime, iso: '' };
+      const key = `${when.getFullYear()}-${String(when.getMonth() + 1).padStart(2, '0')}-${String(when.getDate()).padStart(2, '0')}`;
+      const label = when.toLocaleDateString(ctx.language === 'zh' || ctx.language === 'zh-Hant' ? 'zh-CN' : 'en', { year: 'numeric', month: 'short', day: 'numeric' });
+      const time = `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`;
+      return { key, label, time, iso: when.toISOString() };
+    }
+    function renderRecent() {
+      const content = el('div');
+      content.appendChild(el('p', 'feast-note feast-history-note', t.historyRecentHint));
+      const count = el('p', 'feast-count');
+      content.appendChild(count);
+      const groups = el('div', 'feast-history-groups');
+      content.appendChild(groups);
+      const entries = data.recent;
+      const toggle = entries.length > 10 ? el('button', 'feast-history-toggle') : null;
+      function paint() {
+        groups.replaceChildren();
+        const visible = recentExpanded ? entries : entries.slice(0, 10);
+        count.textContent = t.historyRecentCount.replace('{shown}', String(visible.length)).replace('{total}', String(entries.length));
+        // Keep the server's reverse append order, including records with equal timestamps.
+        // Consecutive records share a date heading; rows show only their local time.
+        let previousDate = null;
+        let list = null;
+        for (const entry of visible) {
+          const when = recentWhen(entry.at);
+          if (when.key !== previousDate) {
+            const group = el('div', 'feast-history-date-group');
+            const heading = el('h3', 'feast-history-date');
+            const date = el('time', null, when.label);
+            if (when.iso) date.setAttribute('datetime', when.key);
+            heading.appendChild(date);
+            group.appendChild(heading);
+            list = el('ul', 'feast-list feast-history-list');
+            group.appendChild(list);
+            groups.appendChild(group);
+            previousDate = when.key;
+          }
+          const row = el('li', 'feast-item feast-history-entry');
+          const time = el('time', 'feast-item-t', when.time);
+          if (when.iso) time.setAttribute('datetime', when.iso);
+          row.appendChild(time);
+          row.appendChild(el('span', 'feast-item-n', entry.name || entry.id));
+          if (entry.bite) row.appendChild(el('span', 'feast-flag is-owner', t.ownerBite));
+          else if (entry.by === 'owner') row.appendChild(el('span', 'feast-flag is-owner', t.owner));
+          if (entry.miss) row.appendChild(el('span', 'feast-flag', t.miss));
+          list.appendChild(row);
+        }
+        if (toggle) {
+          toggle.textContent = recentExpanded ? t.historyCollapseRecent : t.historyExpandRecent;
+          toggle.setAttribute('aria-expanded', String(recentExpanded));
+        }
+      }
+      if (toggle) {
+        toggle.type = 'button';
+        toggle.onclick = () => {
+          if (!alive()) return;
+          recentExpanded = !recentExpanded;
+          paint();
+          toggle.focus({ preventScroll: true });
+          keepScroll();
+        };
+        content.appendChild(toggle);
+      }
+      paint();
+      return content;
     }
     function render() {
       if (!alive()) return;
-      wrap.replaceChildren();
-      const stats = el('div', 'feast-stats');
+      const sections = [];
+      const stats = el('dl', 'feast-stats feast-history-stats');
       // known is the server's full distinct count; top is capped to twelve rows.
-      for (const [k, v] of [[t.statTotal, data.total], [t.statToday, data.today], [t.statKnown, data.known ?? 0]]) {
-        const s = el('div', 'feast-stat');
-        s.appendChild(el('div', 'feast-stat-v', v));
-        s.appendChild(el('div', 'feast-stat-k', k));
-        stats.appendChild(s);
+      for (const [label, value] of [[t.statTotal, data.total], [t.statToday, data.today], [t.statKnown, data.known ?? 0]]) {
+        const stat = el('div', 'feast-stat');
+        stat.appendChild(el('dt', 'feast-stat-k', label));
+        stat.appendChild(el('dd', 'feast-stat-v', value));
+        stats.appendChild(stat);
       }
-      wrap.appendChild(stats);
+      sections.push(block(t.historyOverview, stats));
+      if(ctx.language==='en')sections.push(el('p','feast-history-note',t.uiContentLanguage));
+      if (data.total === 0 && !data.recent.length) {
+        const empty = el('div');
+        empty.appendChild(el('p', 'feast-history-note', t.historyEmpty));
+        const steps = el('ol', 'feast-history-steps');
+        steps.appendChild(el('li', null, t.historyEmptyMenu));
+        steps.appendChild(el('li', null, t.historyEmptyReturn));
+        empty.appendChild(steps);
+        sections.push(block(t.historyStart, empty));
+      }
       const profile = el('div');
       if (data.profile?.avg) {
-        profile.appendChild(tasteRows(data.profile.avg));
-        for (const l of data.profile.lines ?? []) profile.appendChild(el('div', 'feast-line', l));
+        profile.appendChild(el('h3', 'feast-history-subtitle', t.historyEatenChart));
+        profile.appendChild(tasteRadar(data.profile.avg, t));
+        const graph = tasteRows(data.profile.avg);
+        graph.classList.add('feast-history-chart');
+        graph.setAttribute('role', 'group');
+        graph.setAttribute('aria-label', t.historyEatenChart);
+        for (let index = 0; index < graph.children.length; index += 1) {
+          const row = graph.children[index];
+          row.querySelector('.feast-taste-k').textContent = t.historyTasteLabels[TASTE_ORDER[index]];
+          row.querySelector('.feast-taste-bar').setAttribute('aria-hidden', 'true');
+        }
+        profile.appendChild(graph);
+        profile.appendChild(el('p', 'feast-note feast-history-note', t.historyExperienceSummary));
       } else {
-        profile.appendChild(el('div', 'feast-line', t.noProfile));
+        profile.appendChild(el('p', 'feast-line feast-history-note', t.historyNoGraph));
       }
-      wrap.appendChild(block(t.profile, profile));
+      const likeCount = Number.isFinite(data.profile?.preferenceCount) ? data.profile.preferenceCount : null;
+      if (likeCount !== null) {
+        profile.appendChild(el('p', 'feast-line feast-history-note', t.historyExplicitLikes.replace('{count}', String(likeCount))));
+      }
+      const profileLines = Array.isArray(data.profile?.lines) ? data.profile.lines : [];
+      if (profileLines.length) {
+        const details = el('details', 'feast-history-profile-details');
+        details.open = profileExpanded;
+        details.appendChild(el('summary', null, t.historyProfileDetails));
+        const exact = el('ul', 'feast-history-profile-lines');
+        // Keep every backend line exactly as supplied, even in the English UI.
+        for (const value of profileLines) exact.appendChild(el('li', 'feast-line', value));
+        details.appendChild(exact);
+        details.addEventListener('toggle', () => { if (alive()) profileExpanded = details.open; });
+        profile.appendChild(details);
+      }
+      sections.push(block(t.profile, profile));
       if (data.top?.length) {
-        const list = el('div', 'feast-list');
+        const list = el('ul', 'feast-list feast-history-list');
         for (const item of data.top) {
-          const row = el('div', 'feast-item');
+          const row = el('li', 'feast-item');
           row.appendChild(el('span', 'feast-item-n', item.name));
           row.appendChild(el('span', 'feast-item-t', `×${item.n}`));
           list.appendChild(row);
         }
-        wrap.appendChild(block(t.top, list));
-      }
-      if (data.recent?.length) {
-        const list = el('div', 'feast-list');
-        for (const e of data.recent) {
-          const row = el('div', 'feast-item');
-          const when = new Date(e.at);
-          const hh = String(when.getHours()).padStart(2, '0');
-          const mm = String(when.getMinutes()).padStart(2, '0');
-          row.appendChild(el('span', 'feast-item-t', `${when.getMonth() + 1}/${when.getDate()} ${hh}:${mm}`));
-          row.appendChild(el('span', 'feast-item-n', e.name));
-          if (e.bite) row.appendChild(el('span', 'feast-flag is-owner', t.ownerBite));
-          else if (e.by === 'owner') row.appendChild(el('span', 'feast-flag is-owner', t.owner));
-          if (e.miss) row.appendChild(el('span', 'feast-flag', t.miss));
-          list.appendChild(row);
+        const content = el('div');
+        content.appendChild(el('p', 'feast-note feast-history-note', t.historyMostEatenHint));
+        content.appendChild(list);
+        if (Math.max(...data.top.map((item) => item.n)) <= 1 && data.top.length > 4) {
+          let expanded = false;
+          const toggle = el('button', 'feast-history-top-toggle', t.historyExpandTop);
+          const update = () => {
+            [...list.children].forEach((row, index) => { row.hidden = !expanded && index >= 4; });
+            toggle.setAttribute('aria-expanded', String(expanded));
+            toggle.textContent = expanded ? t.historyCollapseTop : t.historyExpandTop;
+          };
+          toggle.onclick = () => { expanded = !expanded; update(); };
+          update();
+          content.appendChild(toggle);
         }
-        wrap.appendChild(block(t.recent, list));
+        sections.push(block(t.top, content));
       }
+      if (data.recent.length) sections.push(block(t.recent, renderRecent()));
       if (data.reactions?.length) {
-        const list = el('div', 'feast-list');
-        for (const r of data.reactions) {
-          const row = el('div', 'feast-item');
-          const word = r.liked === true ? t.like : r.liked === false ? t.dislike : t.ok;
+        const content = el('div');
+        content.appendChild(el('p', 'feast-note feast-history-note', t.historyReactionsHint));
+        const list = el('ul', 'feast-list feast-history-list');
+        for (const reaction of data.reactions) {
+          const row = el('li', 'feast-item');
+          const word = reaction.liked === true ? t.like : reaction.liked === false ? t.dislike : t.ok;
           row.appendChild(el('span', 'feast-item-t', word));
-          row.appendChild(el('span', 'feast-item-n', `${r.name || r.id}${r.note ? `——${r.note}` : ''}`));
+          row.appendChild(el('span', 'feast-item-n', `${reaction.name || reaction.id}${reaction.note ? `——${reaction.note}` : ''}`));
           list.appendChild(row);
         }
-        wrap.appendChild(block(t.reactions, list));
+        content.appendChild(list);
+        sections.push(block(t.reactions, content));
       }
+      wrap.replaceChildren(...sections);
     }
     function dispose() {
       if (disposed) return;
       keepScroll();
       disposed = true;
-      request++;
+      request += 1;
       for (const node of scrollNodes) node.removeEventListener('scroll', onScroll);
       ctx.signal?.removeEventListener?.('abort', dispose);
     }
@@ -1658,7 +2123,7 @@ const todayPanel = {
     root.appendChild(style);
 
     const navHost = el('div', 'feast-date-navigation'); root.appendChild(navHost);
-    const viewStatus = el('div', 'feast-feedback feast-view-status'); viewStatus.setAttribute('role','status'); viewStatus.setAttribute('aria-live','polite'); root.appendChild(viewStatus);
+    const viewStatus = el('div', 'feast-feedback feast-view-status'); viewStatus.tabIndex = -1; viewStatus.setAttribute('role','status'); viewStatus.setAttribute('aria-live','polite'); root.appendChild(viewStatus);
     let wrap = el('div', 'feast-today-content'); root.appendChild(wrap);
     wrap.appendChild(el('div','feast-empty',t.loading));
     const memory = await viewMemory(ctx, 'today');
@@ -1675,7 +2140,20 @@ const todayPanel = {
     const changeDrafts = session.changeDrafts instanceof Map ? session.changeDrafts : new Map(); session.changeDrafts = changeDrafts;
     const positions = browse.positions && typeof browse.positions === 'object' ? {...browse.positions} : {};
     let changeInputDate = '';
-    function notify(text, bad = false) { if (alive()) toast(root, ctx, text, bad); }
+    let actionNotice = '', actionBad = false, actionReadPending = false, refreshing = false, actionUncertain = false;
+    function notify(text, bad = false) {
+      actionNotice = text || ''; actionBad = bad; actionUncertain = false;
+      if (alive()) setViewStatus(actionNotice, bad);
+    }
+    function unconfirmed(err) {
+      actionUncertain=true;actionReadPending=true;actionBad=true;actionNotice=t.uiActionUncertain+' '+t.failed(err?.message ?? err);
+      setViewStatus(actionNotice,true,()=>refresh());lockActions();
+    }
+    function lockActions() {
+      for (const button of wrap.querySelectorAll('button')) {
+        if (!button.classList.contains('feast-timeline-toggle')) button.disabled = true;
+      }
+    }
     function mark(node, key) { node.setAttribute('data-ux-island',key); return node; }
     function island(container,key) { return [...container.querySelectorAll('[data-ux-island]')].find((node)=>node.getAttribute('data-ux-island')===key) || null; }
 
@@ -1750,13 +2228,13 @@ const todayPanel = {
         const mid = el('div', 'feast-tl-n');
         const where = it.scene || it.location;
         const activity = el('div', 'feast-tl-a');
-        activity.appendChild(document.createTextNode(`${it.activity ?? ''}${where ? `（${where}）` : ''}`));
+        activity.appendChild(document.createTextNode(withPlace(it.activity, where, ctx.language)));
         mid.appendChild(activity);
         // 精简：一行活动名 +（有的话）一行她写的细节；穿着只在她真写了时并进这一行。
         const bits = [];
         if (it.detail) bits.push(it.detail);
-        if (it.outfit) bits.push(`穿着${it.outfit}`);
-        if (bits.length) mid.appendChild(el('div', 'feast-tl-d', bits.join('；')));
+        if (it.outfit) bits.push(`${t.outfitLabel} ${it.outfit}`);
+        if (bits.length) mid.appendChild(el('div', 'feast-tl-d', bits.join(ctx.language === 'en' ? '; ' : '；')));
         row.appendChild(mid);
 
         // 饭点标记：这一段时间里落进了哪一档，就在行尾挂一个小标。
@@ -1786,6 +2264,7 @@ const todayPanel = {
           row.title = t.dayClickHint;
           row.tabIndex = 0;
           row.setAttribute('role', 'button');
+          row.setAttribute('aria-label', `${t.dayChange}: ${it.start}–${it.end} ${it.activity ?? ''}`);
           row.onclick = () => fillChange(it);
           row.addEventListener('keydown', (event) => {
             if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); fillChange(it); }
@@ -1818,10 +2297,10 @@ const todayPanel = {
     /** 一天的头：日期、日型、她写的标题与心情、来源。 */
     function dayHead(day, label) {
       const head = el('div', 'feast-day');
-      head.appendChild(el('b', null, label));
+      if (label) head.appendChild(el('h3', 'feast-block-t', label));
       head.appendChild(el('span', 'feast-dim', day?.dayType?.name ?? ''));
       if (day?.title) head.appendChild(el('span', null, `——${day.title}`));
-      if (day?.mood) head.appendChild(el('span', 'feast-dim', `心情：${day.mood}`));
+      if (day?.mood) head.appendChild(el('span', 'feast-dim', t.todayMood(day.mood)));
       const src = sourceLabel(day?.source);
       if (src) head.appendChild(el('span', 'feast-flag', src));
       if (day?.changes?.length) head.appendChild(el('span', 'feast-flag', t.dayChanges(day.changes.length)));
@@ -1833,12 +2312,13 @@ const todayPanel = {
     let workPreviewDate = null;
     let workDailyOpen = browse.workDailyOpen === true;
     async function setWork(on, button, revision = null) {
-      button.disabled = true; operating = true;
+      if(operating || actionReadPending)return;
+      button.disabled = true; operating = true;lockActions();
       try {
         const r = await ctx.invoke('work', [{ date: data.date, work: on, ...(revision ? { revision } : {}) }]);
         if (r?.ok === false) { notify(r.message ?? t.sayNo, true); workPreview = null; workPreviewDate = null; }
         else { workPreview = null; workPreviewDate = null; notify(r?.message ?? t.sayOk); await refresh({saved:true}); }
-      } catch (err) { workPreview = null; workPreviewDate = null; notify(t.failed(err?.message ?? err), true); }
+      } catch (err) { workPreview = null; workPreviewDate = null; unconfirmed(err); }
       finally { operating = false; render(); }
     }
     async function previewWork(button) {
@@ -1852,23 +2332,23 @@ const todayPanel = {
       finally { operating = false; render(); }
     }
     async function setWorkScheduling(enabled, button) {
-      if (operating || data.workSchedulingError || typeof data.workSchedulingEnabled !== 'boolean') return;
+      if (operating || actionReadPending || data.workSchedulingError || typeof data.workSchedulingEnabled !== 'boolean') return;
       button.disabled = true; operating = true;
       try {
         const r = await ctx.invoke('workPolicy', [{ enabled }]);
         if (r?.ok === false) notify(r.message ?? t.sayNo, true);
         else notify(r?.message ?? t.sayOk);
-        await refresh();
+        await refresh({saved:!actionBad});
       } catch (err) {
-        notify(t.failed(err?.message ?? err), true);
-        await refresh();
+        unconfirmed(err);
+        await refresh({saved:false});
       } finally { operating = false; render(); }
     }
 
     function workSection() {
       if (!data?.enabled) return el('div');
       const box = mark(el('div', 'feast-block'),'work');
-      box.appendChild(el('div', 'feast-block-t', t.workTitle));
+      box.appendChild(el('h2', 'feast-block-t', t.workTitle));
 
       const scheduleError = Boolean(data.workSchedulingError) || typeof data.workSchedulingEnabled !== 'boolean';
       const policyRow = el('div', 'feast-act');
@@ -1925,7 +2405,7 @@ const todayPanel = {
             try {
               const r = await ctx.invoke('work', [{ date: data.date, action: 'undo' }]);
               notify(r?.message ?? t.sayOk, r?.ok === false);
-              await refresh();
+              await refresh({saved:!actionBad});
             } catch (err) { notify(t.failed(err?.message ?? err), true); undo.disabled = false; }
           };
           daily.appendChild(undo);
@@ -2009,16 +2489,16 @@ const todayPanel = {
     /** 临时改主意的表单：起止时间 + 做什么。点时间线会自动填进来。 */
     function changeForm(date) {
       const box = el('div', 'feast-block');
-      box.appendChild(el('div', 'feast-block-t', t.dayChange));
+      box.appendChild(el('h2', 'feast-block-t', t.dayChange));
       const form = el('div', 'feast-form');
       const startIn = el('input', 'feast-time');
-      startIn.placeholder = '20:00';
+      startIn.placeholder = '20:00'; startIn.setAttribute('aria-label', t.todayStartLabel);
       startIn.value = '';
       const endIn = el('input', 'feast-time');
-      endIn.placeholder = '21:30';
+      endIn.placeholder = '21:30'; endIn.setAttribute('aria-label', t.todayEndLabel);
       endIn.value = '';
       const actIn = el('input', 'feast-activity');
-      actIn.placeholder = t.dayChangePh;
+      actIn.placeholder = t.dayChangePh; actIn.setAttribute('aria-label', t.todayActivityLabel);
       actIn.value = '';
       const categoryIn = el('select');
       categoryIn.setAttribute('aria-label', t.todayCategoryLabel);
@@ -2045,20 +2525,21 @@ const todayPanel = {
         const start = String(startIn.value ?? '').trim();
         const end = String(endIn.value ?? '').trim();
         const activity = String(actIn.value ?? '').trim();
-        go.disabled = true;
+        if (operating || actionReadPending) return;
+        operating = true; go.disabled = true;
         try {
           const r = await ctx.invoke('adjust', [{ date, start, end, activity, category: categoryIn.value }]);
           if (r?.ok) {
             notify(r.message ?? t.sayOk);
-            await refresh();
+            await refresh({saved:!actionBad});
           } else {
             notify(r?.message ?? t.sayNo, true);
             go.disabled = false;
           }
         } catch (err) {
-          notify(t.failed(err?.message ?? err), true);
+          unconfirmed(err);
           go.disabled = false;
-        }
+        } finally { operating = false; if (alive()) { render(); } }
       };
       return box;
     }
@@ -2067,8 +2548,9 @@ const todayPanel = {
     function freeSection() {
       const f = data?.free;
       if (!f) return null;
+      const manualAvailable = f.manualAvailable ?? f.enabled;
       const box = el('div', 'feast-block');
-      box.appendChild(el('div', 'feast-block-t', t.freeTitle));
+      box.appendChild(el('h2', 'feast-block-t', t.freeTitle));
 
       const head = el('div', 'feast-day');
       if (!f.enabled) {
@@ -2113,37 +2595,43 @@ const todayPanel = {
         if (!f.busyCall) box.appendChild(el('div', 'feast-note', t.freeSkippedHint));
       }
       // 面板上替她开口：0.7.1 只有一个「今天不叫了」是工具，主人点不到。
-      if (f.enabled && !f.skipped) {
+      if (manualAvailable || (f.enabled && !f.skipped)) {
         const acts = el('div', 'feast-act');
-        const skip = el('button', null, t.freeSkipToday);
-        skip.onclick = async () => {
-          skip.disabled = true;
-          try {
-            const r = await ctx.invoke('freeSkip', []);
-            if (r?.ok) notify(r.message ?? t.freeSkipDone);
-            else notify(r?.message ?? t.sayNo, true);
-          } catch (err) {
-            notify(t.failed(err?.message ?? err), true);
-          } finally {
-            await refresh();
-          }
-        };
-        const start = el('button', null, t.freeStart);
-        start.onclick = async () => {
-          start.disabled = true;
-          try {
-            const r = await ctx.invoke('freeStart', []);
-            if (r?.ok) notify(r.message ?? t.freeStartDone);
-            else notify(r?.message ?? t.sayNo, true);
-          } catch (err) {
-            notify(t.failed(err?.message ?? err), true);
-          } finally {
-            start.disabled = false;
-            await refresh();
-          }
-        };
-        acts.appendChild(start);
-        acts.appendChild(skip);
+        if (manualAvailable) {
+          const start = el('button', null, t.freeStart);
+          start.onclick = async () => {
+            if(operating || actionReadPending)return;operating=true;lockActions();
+            start.disabled = true;
+            try {
+              const r = await ctx.invoke('freeStart', []);
+              if (r?.ok) notify(r.message ?? t.freeStartDone);
+              else notify(r?.message ?? t.sayNo, true);
+            } catch (err) {
+              unconfirmed(err);
+            } finally {
+              operating=false;start.disabled = false;
+              await refresh({saved:!actionBad});
+            }
+          };
+          acts.appendChild(start);
+        }
+        if (f.enabled && !f.skipped) {
+          const skip = el('button', null, t.freeSkipToday);
+          skip.onclick = async () => {
+            if(operating || actionReadPending)return;operating=true;lockActions();
+            skip.disabled = true;
+            try {
+              const r = await ctx.invoke('freeSkip', []);
+              if (r?.ok) notify(r.message ?? t.freeSkipDone);
+              else notify(r?.message ?? t.sayNo, true);
+            } catch (err) {
+              unconfirmed(err);
+            } finally {
+              operating=false;await refresh({saved:!actionBad});
+            }
+          };
+          acts.appendChild(skip);
+        }
         box.appendChild(acts);
       }
 
@@ -2155,7 +2643,7 @@ const todayPanel = {
       const issues = data?.storageIssues ?? [];
       if (!issues.length) return null;
       const box = el('div', 'feast-block');
-      box.appendChild(el('div', 'feast-block-t', t.todayStorage));
+      box.appendChild(el('h2', 'feast-block-t', t.todayStorage));
       for (const issue of issues) {
         const row = el('div', 'feast-item');
         row.appendChild(el('span', 'feast-item-n', `${issue.label}: ${issue.message}`));
@@ -2175,33 +2663,39 @@ const todayPanel = {
     }
 
     async function recovery(issue, action) {
-      if (operating) return;
+      if (operating || actionReadPending) return;
       operating = true;
       try {
         const r = await ctx.invoke('recovery', [{ key: issue.key, action }]);
         operating = false;
         if (r?.ok === false) notify(r.message ?? t.sayNo, true);
-        else await refresh();
-      } catch (err) { notify(t.failed(err?.message ?? err), true); }
-      finally { operating = false; }
+        else {notify(r?.message ?? t.uiActionDone);await refresh({saved:true});}
+      } catch (err) { unconfirmed(err); }
+      finally { operating = false;if(alive())render(); }
     }
 
     function threadsSection() {
       const items = data?.threads?.items ?? [];
       const box = mark(el('div', 'feast-block'), 'threads');
-      box.appendChild(el('div', 'feast-block-t', t.todayThreadTitle));
+      box.appendChild(el('h2', 'feast-block-t', t.todayThreadTitle));
       const list = mark(el('div', 'feast-list'), 'thread-list');
+      let previousDate = '';
       for (const thread of items) {
         if (thread.status !== 'active' && thread.status !== 'done' && thread.status !== 'dropped') continue;
         const row = el('div', 'feast-item');
-        row.appendChild(el('span', 'feast-item-t', dateLabel(thread)));
-        row.appendChild(el('span', 'feast-item-n', `${thread.source === 'coo' ? t.todayThreadCoo : t.todayThreadOwner}: ${thread.text}${thread.sourceActivity ? ` · ${thread.sourceActivity}` : ''}`));
+        const date = dateLabel(thread);
+        if (date && date !== previousDate) { list.appendChild(el('h3', 'feast-thread-day', date)); previousDate = date; }
+        row.appendChild(el('span', 'feast-item-n', thread.text));
+        const context = `${dateLabel(thread)} · ${thread.source === 'coo' ? t.todayThreadCoo : t.todayThreadOwner} · ${thread.text}${thread.sourceActivity ? ` · ${thread.sourceActivity}` : ''}`;
+        row.setAttribute('aria-label', context);row.title = context;
         if (thread.status === 'active') {
           const done = el('button', null, t.todayThreadDone);
-          done.disabled = operating;
+          done.setAttribute('aria-label', `${t.todayThreadDone}: ${thread.text}`);
+          done.disabled = operating || actionReadPending;
           done.onclick = () => void threadAction({ id: thread.id, status: 'done' });
           const drop = el('button', null, t.todayThreadDrop);
-          drop.disabled = operating;
+          drop.setAttribute('aria-label', `${t.todayThreadDrop}: ${thread.text}`);
+          drop.disabled = operating || actionReadPending;
           drop.onclick = () => void threadAction({ id: thread.id, status: 'dropped' });
           row.appendChild(done); row.appendChild(drop);
         } else row.appendChild(el('span', 'feast-flag', thread.status === 'done' ? t.todayThreadDoneLabel : t.todayThreadDropLabel));
@@ -2210,7 +2704,7 @@ const todayPanel = {
       box.appendChild(list);
       const form = el('div', 'feast-form feast-thread-form');
       const input = el('input', 'feast-activity');
-      input.placeholder = t.todayThreadPh;
+      input.placeholder = t.todayThreadPh; input.setAttribute('aria-label', t.todayThreadPh);
       input.maxLength = 120;
       input.value = threadDraft;
       input.oninput = () => { threadDraft = String(input.value ?? ''); draftNode = input; };
@@ -2223,20 +2717,20 @@ const todayPanel = {
     }
 
     async function threadAction(payload) {
-      if (operating) return;
-      operating = true;
+      if (operating || actionReadPending) return;
+      operating = true; lockActions();
       try {
         const r = await ctx.invoke('thread', [payload]);
         operating = false;
         if (r?.ok === false) notify(r.message ?? t.sayNo, true);
-        else { if (Object.hasOwn(payload, 'text')) threadDraft = ''; await refresh(); }
-      } catch (err) { notify(t.failed(err?.message ?? err), true); }
-      finally { operating = false; }
+        else { notify(r?.message ?? t.uiActionDone); if (Object.hasOwn(payload, 'text')) threadDraft = ''; await refresh({saved:true}); }
+      } catch (err) { unconfirmed(err); }
+      finally { operating = false; if (alive()) render(); }
     }
 
     function pastSection() {
       const box = el('div');
-      box.appendChild(el('div', 'feast-combo-h', t.dayPast));
+      box.appendChild(el('h2', 'feast-combo-h', t.dayPast));
       const days = (data?.recent ?? []).filter((d) => d.date < data?.date);
       if (!days.length) {
         box.appendChild(el('div', 'feast-empty', t.dayNoPast));
@@ -2282,9 +2776,10 @@ const todayPanel = {
     }
     function setViewStatus(message='',bad=false,retry=null) {
       if(!alive())return;
-      viewStatus.className='feast-feedback feast-view-status'+(bad?' is-bad':'');viewStatus.setAttribute('role',bad?'alert':'status');viewStatus.replaceChildren();
+      viewStatus.className='feast-feedback feast-view-status'+(bad?' is-bad':'');
+      viewStatus.setAttribute('role',bad?'alert':'status');viewStatus.setAttribute('aria-live',bad?'assertive':'polite');viewStatus.replaceChildren();
       if(message)viewStatus.appendChild(document.createTextNode(message));
-      if(retry){const button=el('button',null,t.uiRetry);button.onclick=()=>void retry();viewStatus.appendChild(button);}
+      if(retry){const button=el('button',null,t.uiRetry);button.onclick=async()=>{if(button.disabled||refreshing)return;button.disabled=true;try{await retry();}finally{if(alive())button.disabled=false;}};viewStatus.appendChild(button);}
     }
     function renderDateNavigation() {
       if(!alive()||staging)return;
@@ -2354,12 +2849,13 @@ const todayPanel = {
       }catch(err){if(alive()&&sequence===reviewSequence){setViewStatus(saved?t.uiSavedRefreshFailed:t.uiRefreshFailed,true,()=>openDay(date));renderDateNavigation();}return false;}
     }
     function paintHistory() {
+      root.insertBefore(navHost, viewStatus);
       wrap.replaceChildren();changeInputs=null;changeInputDate='';
       const seen=el('div','feast-seen');seen.appendChild(el('h2','feast-today-title',t.uiReviewTitle(viewing)));
       if(!currentReview){seen.appendChild(el('div','feast-empty',t.uiNothingSelected));wrap.appendChild(seen);return;}
       const plan=el('details');plan.open=browse.historyPlanOpen===true;plan.appendChild(el('summary',null,t.uiHistoryPlan));plan.appendChild(daySection(viewing,currentReview.day,null));seen.appendChild(plan);
       for(const issue of currentReview.issues||[])seen.appendChild(el('div','feast-note is-bad',issue.message));
-      const actual=el('div','feast-today-actual');actual.appendChild(el('div','feast-block-t',t.uiHistoryActual));actual.appendChild(actualSection(viewing,currentReview.actual||[]));seen.appendChild(actual);wrap.appendChild(seen);
+      const actual=el('div','feast-today-actual');actual.appendChild(el('h2','feast-block-t',t.uiHistoryActual));actual.appendChild(actualSection(viewing,currentReview.actual||[]));seen.appendChild(actual);wrap.appendChild(seen);
     }
 
     function feedback(text = '', bad = false) {
@@ -2386,7 +2882,7 @@ const todayPanel = {
 
     function presetSection() {
       const box = mark(el('div', 'feast-block'),'preset');
-      box.appendChild(el('div', 'feast-block-t', t.presetTitle));
+      box.appendChild(el('h2', 'feast-block-t', t.presetTitle));
       box.appendChild(el('div', 'feast-note', t.presetHint));
       const choose = el('select'); choose.setAttribute('aria-label', t.presetTitle);
       for (const [id, label] of [['quiet', t.presetQuiet], ['daily', t.presetDaily], ['lively', t.presetLively]]) choose.appendChild(option(label, id));
@@ -2395,7 +2891,7 @@ const todayPanel = {
       const row = el('div', 'feast-form'); row.appendChild(choose);
       const preview = el('button', null, t.presetPreview); preview.disabled = operating;
       preview.onclick = async () => {
-        if (operating) return;
+        if (operating || actionReadPending) return;
         operating = true; preview.disabled = true; preview.textContent = t.previewing;
         try {
           const result = await ctx.invoke('style', [{ action: 'preview', preset: presetId }]);
@@ -2417,7 +2913,7 @@ const todayPanel = {
         apply.disabled = operating || !presetPreview.canApply || !presetPreview.changes?.length;
         const message = feedback(presetMessage, presetBad);
         apply.onclick = async () => {
-          if (operating || apply.disabled) return;
+          if (operating || actionReadPending || apply.disabled) return;
           operating = true; let applied=false; apply.disabled = true; apply.textContent = t.saving; message.textContent = t.saving;
           try {
             const result = await ctx.invoke('style', [{ action: 'apply', preset: presetPreview.id, revision: presetPreview.revision }]);
@@ -2464,6 +2960,7 @@ const todayPanel = {
 
     function paintFull() {
       const scrollTop = viewScrollTop(root,wrap);
+      if (!staging) root.insertBefore(navHost, viewStatus);
       if (workPreview && workPreviewDate !== data?.date) workPreview = null;
       const savedChange = changeInputs && changeInputDate===data?.date ? {
         start: changeInputs.startIn.value, end: changeInputs.endIn.value, activity: changeInputs.actIn.value, category: changeInputs.categoryIn.value,
@@ -2486,10 +2983,10 @@ const todayPanel = {
       const home = el('div', 'feast-stats feast-today-home');
       const todayTop = mark(el('div', 'feast-today-top'),'header');
       const topDay = data.today ?? {};
-      todayTop.appendChild(el('b', null, `${t.todayDate} ${data.date ?? ''}`));
+      todayTop.setAttribute('aria-label', data.date ?? '');
       if (topDay.dayType?.name) todayTop.appendChild(el('span', 'feast-flag', topDay.dayType.name));
       if (topDay.mood) todayTop.appendChild(el('span', 'feast-today-mood', t.todayMood(topDay.mood)));
-      if (topDay.title) todayTop.appendChild(el('span', 'feast-today-title', topDay.title));
+      if (topDay.title) todayTop.appendChild(el('h2', 'feast-today-title', topDay.title));
       const todayReady = topDay.source !== 'pending' && Boolean(topDay.items?.length);
       const workLabel = data.storageIssues?.some((issue) => issue.key === 'today') ? t.todayWorkReadError
         : !todayReady ? t.todayWorkUnknown
@@ -2498,12 +2995,22 @@ const todayPanel = {
       if (!data.workSchedulingError && data.workSchedulingEnabled === false && data.retainedWork?.today) {
         todayTop.appendChild(el('span', 'feast-note', t.todayWorkRetained));
       }
-      home.appendChild(todayTop);
+      if(ctx.language==='en')todayTop.appendChild(el('p','feast-note',t.uiContentLanguage));
+      const identity = el('div', 'feast-today-identity');
+      if (!staging) identity.appendChild(navHost);
+      identity.appendChild(todayTop);
+      if (!data.workSchedulingError && typeof data.workSchedulingEnabled === 'boolean') {
+        const workSwitch = el('button', null, data.workSchedulingEnabled ? t.workOff : t.workOn);
+        workSwitch.setAttribute('aria-pressed', String(data.workSchedulingEnabled));
+        workSwitch.onclick = () => void setWorkScheduling(!data.workSchedulingEnabled, workSwitch);
+        todayTop.appendChild(workSwitch);
+      }
+      home.appendChild(identity);
       const work = workSection();
       work.classList.add('feast-today-status');
       // 工作规则和编辑器放在下方的管理折叠区，先展示她的一天。
       const planCard = mark(el('div', 'feast-stat feast-current-plan'),'current');
-      planCard.appendChild(el('div', 'feast-block-t', t.todayPlanTitle));
+      planCard.appendChild(el('h2', 'feast-block-t', t.todayPlanTitle));
       planCard.appendChild(el('div', 'feast-note', t.todayPlanDisclaimer));
       const nowMinute = Number.isFinite(data.nowMinute) ? data.nowMinute : minuteOf(data.nowHm);
       const now = data.nowItem ?? (data.today?.items ?? []).find((item) => {
@@ -2514,37 +3021,13 @@ const todayPanel = {
       current.appendChild(document.createTextNode(now ? `${now.start}–${now.end} ${now.activity ?? ''}` : t.dayNothingNow));
       if (data.nowHm) current.appendChild(document.createTextNode(` · ${t.dayNowAt(data.nowHm)}`));
       planCard.appendChild(current);
-      if (now?.location || now?.scene) current.appendChild(document.createTextNode(`（${now.scene || now.location}）`));
-      home.appendChild(planCard);
-      const nextCard = mark(el('div', 'feast-stat'),'next');
-      nextCard.appendChild(el('div', 'feast-block-t', t.todayNextTitle));
-      for (const item of (data.upcoming ?? []).slice(0, 3)) nextCard.appendChild(el('div', 'feast-item', `${item.start ?? item.hm ?? ''} ${item.activity ?? item.text ?? ''}`));
-      nextCard.appendChild(reminderSection());
-      if (data.pending) nextCard.appendChild(el('div', 'feast-note', t.todayPendingMeal));
-      const togetherActive = Boolean(data.together?.active ?? data.together?.isTogether);
-      if (data.together?.invite || togetherActive) nextCard.appendChild(el('div', 'feast-note', togetherActive ? t.todayTogetherActive : t.todayTogetherInvite));
-      home.appendChild(nextCard);
-      const actualCard = el('div', 'feast-stat feast-today-actual');
-      actualCard.appendChild(el('div', 'feast-block-t', t.todayActualTitle));
-      actualCard.appendChild(actualSection(data.date, data.actual ?? []));
-      home.appendChild(actualCard);
-      wrap.appendChild(home);
-
-      // 今天：只有看今天时才给 nowMinute 高亮。点任意一段能填进下面的改主意表单。
-      const canChangeToday = Boolean(data.today?.items?.length) && data.today.source !== 'pending';
-      const oldTimeline = mark(el('div'),'timeline');
-      oldTimeline.appendChild(el('div', 'feast-combo-h', t.dayToday));
-      const todayTimeline = daySection('', data.today, isToday() && !viewing ? data.nowMinute : null, {
-        meals: data.mealSlots ?? [], eatenAt: (data.eatenToday ?? []).map((e) => e.at),
-        clickable: canChangeToday && !viewing,
-      });
-      todayTimeline.hidden = !todayTimelineOpen;
-      const todayToggle = el('button', 'feast-timeline-toggle', todayTimelineOpen ? t.todayTimelineClose : t.todayTimelineOpen);
-      todayToggle.onclick = () => { todayTimelineOpen = !todayTimelineOpen; todayTimeline.hidden = !todayTimelineOpen; todayToggle.textContent = todayTimelineOpen ? t.todayTimelineClose : t.todayTimelineOpen; rememberView(); };
-      oldTimeline.appendChild(todayToggle); oldTimeline.appendChild(todayTimeline);
-      wrap.appendChild(oldTimeline);
-      const tomorrow = mark(el('div'),'tomorrow');
-      tomorrow.appendChild(el('div', 'feast-combo-h', t.dayTomorrow));
+      if (now?.location || now?.scene) current.appendChild(document.createTextNode(withPlace('', now.scene || now.location, ctx.language)));
+      const timelineCard = el('section', 'feast-timeline-card');
+      timelineCard.setAttribute('data-today-island', 'timeline');
+      timelineCard.appendChild(planCard);
+      home.appendChild(timelineCard);
+      const tomorrow = mark(el('div', 'feast-stat feast-tomorrow-preview'),'tomorrow');
+      tomorrow.appendChild(el('h2', 'feast-combo-h', t.dayTomorrow));
       const tomorrowMeta = el('div', 'feast-tomorrow-state');
       const tomorrowSource = sourceLabel(data.tomorrow?.source);
       tomorrowMeta.appendChild(el('span', 'feast-flag', tomorrowSource || t.todaySourceMissing));
@@ -2587,6 +3070,7 @@ const todayPanel = {
         if (data.planRetryAvailable) {
           const retry = el('button', null, t.todayPlanRetry);
           retry.onclick = async () => {
+            if(operating || actionReadPending)return;
             if (!window.confirm(t.todayPlanRetryConfirm)) return;
             retry.disabled = true;
             operating = true;
@@ -2595,10 +3079,10 @@ const todayPanel = {
               if (result?.ok === false) notify(result.message ?? t.sayNo, true);
               else if (result?.message) notify(result.message);
             } catch (err) {
-              notify(t.failed(err?.message ?? err), true);
+              unconfirmed(err);
             } finally {
               operating = false;
-              await refresh();
+              await refresh({saved:!actionBad});
             }
           };
           acts.appendChild(retry);
@@ -2610,31 +3094,71 @@ const todayPanel = {
         ask.disabled = asking;
         ask.onclick = async () => {
           if (rewrite && !window.confirm(t.dayRewriteConfirm)) return;
-          asking = true;
+          if (asking || operating || actionReadPending) return;
+          asking = true; operating = true;
           render();
           try {
             const r = await ctx.invoke('plan', []);
             if (r?.ok) notify(r.message ?? t.dayAsking);
             else notify(r?.message ?? t.sayNo, true);
           } catch (err) {
-            notify(t.failed(err?.message ?? err), true);
+            unconfirmed(err);
           } finally {
-            asking = false;
-            await refresh();
+            asking = false; operating = false;
+            await refresh({saved:!actionBad});
           }
         };
         acts.appendChild(ask);
         if (rewrite) acts.appendChild(el('span', 'feast-dim', t.dayAskAgainHint));
       }
-      tomorrow.appendChild(acts);
-      const tomorrowToggle = el('button', 'feast-timeline-toggle', t.todayTimelineOpen);
+      if (tomorrowState === 'written') {
+        tomorrowMeta.prepend(el('b', null, t.todayTomorrowReady));
+        const edit = el('details'); edit.appendChild(el('summary', null, t.todayTomorrowEdit)); edit.appendChild(acts); tomorrow.appendChild(edit);
+      } else tomorrow.appendChild(acts);
+      const tomorrowToggle = el('button', 'feast-timeline-toggle', t.todayTomorrowOpen);
       const tomorrowBody = daySection('', data.tomorrow, null);
       tomorrowBody.hidden = !tomorrowTimelineOpen;
-      tomorrowToggle.textContent = tomorrowTimelineOpen ? t.todayTimelineClose : t.todayTimelineOpen;
-      tomorrowToggle.onclick = () => { tomorrowTimelineOpen = !tomorrowTimelineOpen; tomorrowBody.hidden = !tomorrowTimelineOpen; tomorrowToggle.textContent = tomorrowTimelineOpen ? t.todayTimelineClose : t.todayTimelineOpen; rememberView(); };
+      tomorrowToggle.textContent = tomorrowTimelineOpen ? t.todayTomorrowClose : t.todayTomorrowOpen;
+      tomorrowToggle.onclick = () => { tomorrowTimelineOpen = !tomorrowTimelineOpen; tomorrowBody.hidden = !tomorrowTimelineOpen; tomorrowToggle.setAttribute('aria-expanded', String(tomorrowTimelineOpen)); tomorrowToggle.textContent = tomorrowTimelineOpen ? t.todayTomorrowClose : t.todayTomorrowOpen; rememberView(); };
+      tomorrowToggle.setAttribute('aria-expanded', String(tomorrowTimelineOpen));
+
       tomorrow.appendChild(tomorrowToggle);
       tomorrow.appendChild(tomorrowBody);
-      wrap.appendChild(tomorrow);
+      home.appendChild(tomorrow);
+      const nextCard = mark(el('div', 'feast-stat'),'next');
+      nextCard.appendChild(el('h2', 'feast-block-t', t.todayNextTitle));
+      for (const item of (data.upcoming ?? []).slice(0, 3)) nextCard.appendChild(el('div', 'feast-item', withPlace(`${item.start ?? item.hm ?? ''} ${item.activity ?? item.text ?? ''}`, item.scene || item.location, ctx.language)));
+      nextCard.appendChild(reminderSection());
+      if (data.pending) nextCard.appendChild(el('div', 'feast-note', t.todayPendingMeal));
+      const togetherActive = Boolean(data.together?.active ?? data.together?.isTogether);
+      if (data.together?.invite || togetherActive) {
+        const invitation = el('div', 'feast-invitation');
+        invitation.appendChild(el('b', null, togetherActive ? t.todayTogetherActive : t.togetherHerAsk(data.together.invite.leftMin)));
+        invitation.appendChild(el('div', 'feast-note', t.todayInviteHint)); nextCard.appendChild(invitation);
+      }
+      timelineCard.appendChild(nextCard);
+      const actualCard = el('div', 'feast-stat feast-today-actual');
+      actualCard.appendChild(el('h2', 'feast-block-t', t.todayActualTitle));
+      actualCard.appendChild(actualSection(data.date, data.actual ?? []));
+      home.appendChild(actualCard);
+      wrap.appendChild(home);
+
+      // 今天：只有看今天时才给 nowMinute 高亮。点任意一段能填进下面的改主意表单。
+      const canChangeToday = Boolean(data.today?.items?.length) && data.today.source !== 'pending';
+      const oldTimeline = mark(el('div'),'timeline');
+      oldTimeline.appendChild(el('h2', 'feast-combo-h', t.dayToday));
+      const todayTimeline = daySection('', data.today, isToday() && !viewing ? data.nowMinute : null, {
+        meals: data.mealSlots ?? [], eatenAt: (data.eatenToday ?? []).map((e) => e.at),
+        clickable: canChangeToday && !viewing,
+      });
+      todayTimeline.hidden = !todayTimelineOpen;
+      const todayToggle = el('button', 'feast-timeline-toggle', todayTimelineOpen ? t.todayTodayClose : t.todayTodayOpen);
+      todayToggle.onclick = () => { todayTimelineOpen = !todayTimelineOpen; todayTimeline.hidden = !todayTimelineOpen; todayToggle.setAttribute('aria-expanded', String(todayTimelineOpen)); todayToggle.textContent = todayTimelineOpen ? t.todayTodayClose : t.todayTodayOpen; rememberView(); };
+      todayToggle.setAttribute('aria-expanded', String(todayTimelineOpen));
+
+      oldTimeline.appendChild(todayToggle); oldTimeline.appendChild(todayTimeline);
+      timelineCard.appendChild(oldTimeline);
+
 
       const controls = mark(el('details', 'feast-today-controls feast-management'),'controls');
       controls.open = Boolean(controlsOpen || workPreview);
@@ -2668,8 +3192,8 @@ const todayPanel = {
             const result = await ctx.invoke('fillFree', []);
             if (result?.ok === false) notify(result.message ?? t.sayNo, true);
             else notify(result?.message ?? t.todayFreePending);
-          } catch (err) { notify(t.failed(err?.message ?? err), true); }
-          finally { operating = false; await refresh(); }
+          } catch (err) { unconfirmed(err); }
+          finally { operating = false; await refresh({saved:!actionBad}); }
         };
         freePlan.appendChild(fill); freePlanHost.appendChild(freePlan);
       }
@@ -2685,7 +3209,14 @@ const todayPanel = {
     function render() {
       if(!alive()||staging)return;
       const scroll=viewPainted?viewScrollTop(root,wrap):(Number(positions[viewKey()])||0);
+      const active = root.contains(document.activeElement) ? document.activeElement : null;
+      const focusName = active?.getAttribute?.('aria-label') || active?.textContent;
       if(viewing)paintHistory();else paintFull();
+      if (active && !root.contains(active)) {
+        const target = [...wrap.querySelectorAll('button,input,select,summary,[role="button"]')].find(node => (node.getAttribute('aria-label') || node.textContent) === focusName);
+        (target || viewStatus).focus?.({preventScroll:true});
+      }
+      if(actionReadPending || operating)lockActions();
       viewPainted=true;setViewScrollTop(root,wrap,scroll);renderDateNavigation();rememberView();
     }
     function passiveSnapshot(next) {
@@ -2719,20 +3250,29 @@ const todayPanel = {
     }
     async function refresh({saved=false,passive=false}={}) {
       if(!alive())return false;
-      const sequence=++requestSequence;const navigation=reviewSequence;
+      const sequence=++requestSequence;const navigation=reviewSequence;refreshing=true;
       try{
         const next=await ctx.invoke('list',[]);if(!alive()||sequence!==requestSequence||navigation!==reviewSequence)return false;
-        if(passive)passiveSnapshot(next);else{data=next;latestDate=next.date;if(viewing){renderDateNavigation();}else render();}
+        const wasPending=actionReadPending;actionReadPending=false;
+        if(actionUncertain){actionUncertain=false;actionNotice=t.uiReadUpdated;actionBad=false;}
+        if(passive&&!wasPending)passiveSnapshot(next);else{data=next;latestDate=next.date;if(viewing){renderDateNavigation();}else render();}
         if(calendarOpen&&(!passive||!equalCalendarSource(next)))void loadMonth(calendarMonth);
-        if(!pendingDayData)setViewStatus();return true;
-      }catch(err){if(alive()&&sequence===requestSequence)setViewStatus(saved?t.uiSavedRefreshFailed:t.uiRefreshFailed,true,()=>refresh());return false;}
+        navHost.hidden=false;
+        if(!pendingDayData)setViewStatus(actionNotice,actionBad);return true;
+      }catch(err){if(alive()&&sequence===requestSequence){
+        actionReadPending=actionReadPending||saved;
+        if(!data){wrap.replaceChildren();navHost.hidden=true;}
+        const message=!data?t.uiInitialFailed:actionUncertain?t.uiActionUncertain:actionReadPending?t.uiSavedRefreshFailed:t.uiRefreshFailed;
+        setViewStatus((actionBad&&actionNotice?actionNotice+' ':'')+message,true,()=>refresh());
+        if(actionReadPending)lockActions();
+      }return false;}finally{if(sequence===requestSequence)refreshing=false;}
     }
     let lastCalendarSource='';
     function equalCalendarSource(next){const value=JSON.stringify(next.actual);const same=value===lastCalendarSource;lastCalendarSource=value;return same;}
     try{
       data=await ctx.invoke('list',[]);if(!alive())return{dispose(){disposed=true;}};latestDate=data.date;
       if(viewing&&viewing<latestDate){const target=viewing;viewing=null;await openDay(target);}else{viewing=null;render();}
-    }catch(err){if(alive()){wrap.replaceChildren(el('div','feast-empty is-bad',t.failed(err?.message??err)));setViewStatus(t.uiRefreshFailed,true,()=>refresh());}}
+    }catch(err){if(alive()){wrap.replaceChildren();navHost.hidden=true;setViewStatus(t.uiInitialFailed,true,()=>refresh());}}
     const ticker=ctx.interval?.(()=>{if(alive())void refresh({passive:true});},60_000);
     const scroller=viewScrollOwner(root,wrap);
     let scrollSaveHandle=null;
@@ -2769,7 +3309,7 @@ const togetherPanel = {
     root.appendChild(style);
     const memory = await viewMemory(ctx, 'together');
     if (!alive()) return { dispose() {} };
-    const status = el('div', 'feast-line');
+    const status = el('div', 'feast-feedback feast-view-status');
     status.setAttribute('role', 'status');
     const wrap = el('div', 'feast-together-page');
     root.append(status, wrap);
@@ -2784,22 +3324,29 @@ const togetherPanel = {
     let msgBad = false;
     const drafts = memory.drafts;
     const PAGE = 24;
+    let writing = false, readPending = false, loading = false, retryRead = null, savedNotice = '';
+    const lock = () => { for (const button of wrap.querySelectorAll('button')) button.disabled = true; };
+    function captureFocus() { const a=document.activeElement;return root.contains(a)?(a.getAttribute('aria-label')||a.textContent):null; }
+    function restoreFocus(name) { if(!name)return; const target=[...wrap.querySelectorAll('button,input,select')].find(n=>(n.getAttribute('aria-label')||n.textContent)===name);(target||wrap.querySelector('h2'))?.focus?.({preventScroll:true}); }
 
     function showStatus(message = '', bad = false) {
       if (!alive()) return;
-      status.className = `feast-line${bad ? ' is-bad' : ''}`;
-      status.replaceChildren();
+      status.className = 'feast-feedback feast-view-status' + (bad ? ' is-bad' : '');
+      status.setAttribute('role', bad ? 'alert' : 'status');status.setAttribute('aria-live', bad ? 'assertive' : 'polite');status.replaceChildren();
       if (message) status.appendChild(el('span', null, message));
+      if(retryRead){const retry=el('button',null,t.uiRetry);retry.onclick=async()=>{if(loading||retry.disabled)return;retry.disabled=true;try{await retryRead();}finally{if(alive())retry.disabled=false;}};status.appendChild(retry);}
     }
     function say(message, bad = false) { msg = message || ''; msgBad = bad === true; showStatus(msg, msgBad); }
 
     async function load(keepMessage = false, opts = {}) {
-      if (!alive()) return;
+      if (!alive()) return false;
       if (activeTab === 'recommend' && recommendations && !opts.force) { render(); return; }
       if (activeTab === 'all' && allLoaded && !opts.force && !opts.append) { render(); return; }
+      const focusName = captureFocus();
+      loading = true;
       const tab = activeTab;
       const current = ++request;
-      if (opts.reset) { allItems = []; allLoaded = false; }
+      // Keep the old page until its replacement has loaded successfully.
       if (!data) wrap.replaceChildren(el('div', 'feast-empty', t.loading));
       const args = tab === 'recommend'
         ? [{ count: 6, exclude: opts.exclude ?? [] }]
@@ -2815,26 +3362,38 @@ const togetherPanel = {
           allItems = opts.append ? [...allItems, ...page] : page;
           allLoaded = true;
         }
-        if (!keepMessage) showStatus('');
-        render();
+        if (retryRead) { msg = readPending ? savedNotice || t.uiReadUpdated : t.sayOk; msgBad = false; }
+        readPending = false; retryRead = null;
+        if (!keepMessage) { msg = ''; msgBad = false; }
+        render();restoreFocus(focusName);return true;
       } catch {
         if (!alive() || current !== request || tab !== activeTab) return;
         if (!data) wrap.replaceChildren();
-        say(t.uiRefreshFailed, true);
-      }
+        if(opts.saved)readPending=true;
+        retryRead=()=>load(true,{...opts,force:true,saved:false});
+        say(!data?t.uiInitialFailed:readPending?t.uiSavedRefreshFailed:t.uiRefreshFailed,true);
+        if(readPending)lock();return false;
+      } finally { if(alive()&&current===request)loading=false; }
     }
     async function act(method, args = []) {
-      if (!alive()) return;
+      if (!alive() || writing || readPending || loading) return;
+      const focusName=captureFocus();writing=true;retryRead=null;savedNotice='';lock();
       try {
         const r = await ctx.invoke(method, args);
         if (!alive()) return;
-        say(r && r.ok === false ? r.message || t.uiRefreshFailed : r?.message ?? '', Boolean(r && r.ok === false));
+        if(r?.ok===false){say(r.message||t.uiActionFailed,true);return;}
+        if(method==='invite')drafts.inviteDraft='';
+        if(method==='take')drafts.noteDraft='';
+        savedNotice=method==='invite'?t.uiInviteSent:t.uiActionDone;say(savedNotice);
+        // A successful write is never repeated by the read retry.
         const exclude = recommendations?.map((item) => item.id) ?? [];
-        if (activeTab === 'recommend') recommendations = null;
-        else { allLoaded = false; recommendations = null; }
-        await load(true, { force: true, exclude, reset: activeTab === 'all' });
-      } catch {
-        if (alive()) say(t.uiRefreshFailed, true);
+        recommendations=null;allLoaded=false;
+        await load(true,{force:true,exclude,reset:activeTab==='all',saved:true});
+      } catch (err) {
+        if (alive()) { readPending=true;retryRead=()=>load(true,{force:true});say(t.uiActionUncertain,true); }
+      } finally {
+        writing=false;
+        if(alive()){render();if(readPending)lock();restoreFocus(focusName);}
       }
     }
 
@@ -2842,14 +3401,15 @@ const togetherPanel = {
       if (!alive() || !data) return;
       const tg = data.together ?? { active: false, invite: null, lastEnd: null };
       wrap.replaceChildren();
+      if(ctx.language==='en')wrap.appendChild(el('p','feast-note',t.uiContentLanguage));
       const strip = el('div', 'feast-together');
       const head = el('div', 'feast-together-h');
       if (tg.active) {
-        head.appendChild(el('b', null, `🍽 ${t.togetherNow(tg.elapsedMin)}`));
+        const heading=el('h2', 'feast-daily-title', `🍽 ${t.togetherNow(tg.elapsedMin)}`);heading.tabIndex=-1;head.appendChild(heading);
         const end = el('button', null, t.togetherEnd);
         end.onclick = () => void act('end');
         head.appendChild(end);
-      } else head.appendChild(el('b', null, `🍽 ${t.togetherPageIdle}`));
+      } else { const heading=el('h2','feast-daily-title',tg.invite?t.togetherHerAsk(tg.invite.leftMin):`🍽 ${t.togetherPageIdle}`);heading.tabIndex=-1;head.appendChild(heading); }
       if (tg.active) head.appendChild(el('span', 'feast-dim', tg.starter === 'her' ? t.togetherStartedByHer : t.togetherStartedByOwner));
       strip.appendChild(head);
 
@@ -2881,14 +3441,12 @@ const togetherPanel = {
         const take = el('button', null, t.togetherTake);
         take.onclick = () => {
           const v = takePh.value.trim();
-          if (v) { drafts.noteDraft = ''; void act('take', [{ note: v }]); }
+          if (v) void act('take', [{ note: v }]);
         };
         bar.append(takePh, take);
         strip.appendChild(bar);
       } else if (tg.invite) {
-        const ask = el('div', 'feast-together-h');
-        ask.appendChild(el('b', null, t.togetherHerAsk(tg.invite.leftMin)));
-        strip.appendChild(ask);
+        strip.appendChild(el('p','feast-note',t.togetherDeclineHint));
         const bar = el('div', 'feast-together-bar');
         const yes = el('button', 'feast-btn-primary', t.togetherAccept);
         yes.onclick = () => void act('accept');
@@ -2899,22 +3457,38 @@ const togetherPanel = {
       } else {
         const bar = el('div', 'feast-together-bar');
         const note = el('input', 'feast-search feast-invite-note');
-        note.placeholder = t.togetherInvitePh;
+        note.placeholder = t.togetherInvitePh;note.setAttribute('aria-label',t.togetherInvitePh);
         note.value = drafts.inviteDraft ?? '';
         note.oninput = () => { drafts.inviteDraft = String(note.value ?? ''); };
         const inv = el('button', 'feast-btn-primary', t.togetherInvite);
         inv.onclick = () => {
           const said = String(note.value ?? '').trim();
-          drafts.inviteDraft = '';
           void act('invite', [said ? { note: said } : undefined]);
         };
         bar.append(note, inv);
         strip.appendChild(bar);
       }
+      strip.appendChild(el('p','feast-note',t.togetherIntro));
       wrap.appendChild(strip);
       if (!tg.active) {
         if (tg.lastEnd) wrap.appendChild(el('div', 'feast-count', t.togetherLastEnd(togetherWhy(tg.lastEnd.why))));
-        showStatus(msg, msgBad);
+        const preview = block(t.togetherPreview);
+        const picks = el('div', 'feast-together-picks feast-together-preview');
+        for (const dish of (recommendations ?? []).slice(0, 3)) {
+          const card = el('div', 'feast-block feast-together-dish');
+          card.appendChild(el('div', 'feast-card-n', dish.name));
+          card.appendChild(el('div', 'feast-card-m', `${dish.cuisine} · ${dish.category}`));
+          card.appendChild(tasteTags(dish, t));
+          const invite = el('button', 'feast-btn-primary', t.togetherInvite);
+          invite.setAttribute('aria-label', `${t.togetherInvite}: ${dish.name}`);
+          invite.disabled = Boolean(tg.invite);
+          invite.onclick = () => void act('invite', [{ note: [drafts.inviteDraft, t.inviteDish(dish.name)].filter(Boolean).join(' · ') }]);
+          card.appendChild(invite);
+          picks.appendChild(card);
+        }
+        preview.appendChild(picks);
+        wrap.appendChild(preview);
+        showStatus(msg, msgBad);if(writing||readPending)lock();
         return;
       }
 
@@ -2931,7 +3505,7 @@ const togetherPanel = {
       if (activeTab === 'recommend') renderRecommendations(tg);
       else renderMenu(data);
       wrap.appendChild(el('div', 'feast-count', t.togetherHint));
-      showStatus(msg, msgBad);
+      showStatus(msg, msgBad);if(writing||readPending)lock();
     }
 
     function switchTab(tab) {
@@ -2945,7 +3519,7 @@ const togetherPanel = {
 
     function renderRecommendations(tg) {
       const head = el('div', 'feast-together-h');
-      head.appendChild(el('div', 'feast-block-t', tg.empty ? t.togetherAddTitle : t.togetherRecommendTitle));
+      head.appendChild(el('h2', 'feast-block-t', tg.empty ? t.togetherAddTitle : t.togetherRecommendTitle));
       head.appendChild(el('span', 'feast-dim', t.togetherRecommendHint));
       const refresh = el('button', null, `↻ ${t.togetherReroll}`);
       refresh.onclick = () => {
@@ -2962,13 +3536,13 @@ const togetherPanel = {
         const card = el('div', 'feast-block feast-together-dish');
         card.appendChild(el('div', 'feast-card-n', d.name));
         card.appendChild(el('div', 'feast-card-m', `${d.cuisine} · ${d.category}`));
-        const tags = el('div', 'feast-tags');
-        tags.appendChild(el('span', 'feast-tag', d.eaten ? t.togetherEaten(d.eaten) : t.togetherUntried));
-        card.appendChild(tags);
+        const tags = tasteTags(d, t);
+        if (d.eaten > 0) tags.appendChild(el('span', 'feast-tag', t.togetherEaten(d.eaten)));
+        if (tags.children.length) card.appendChild(tags);
         const actions = el('div', 'feast-together-actions');
-        const feed = el('button', 'feast-btn-primary', t.togetherFeedThis);
+        const feed = el('button', 'feast-btn-primary', t.togetherFeedThis);feed.setAttribute('aria-label',`${t.togetherFeedThis}: ${d.name}`);
         feed.onclick = () => void act('feed', [d.id]);
-        const bite = el('button', null, t.togetherBiteThis);
+        const bite = el('button', null, t.togetherBiteThis);bite.setAttribute('aria-label',`${t.togetherBiteThis}: ${d.name}`);
         bite.onclick = () => void act('bite', [d.id]);
         actions.append(feed, bite);
         card.appendChild(actions);
@@ -2984,7 +3558,7 @@ const togetherPanel = {
       const bar = el('div', 'feast-bar');
       const search = el('input', 'feast-search');
       search.type = 'search';
-      search.placeholder = t.togetherSearchPh;
+      search.placeholder = t.togetherSearchPh;search.setAttribute('aria-label',t.togetherSearchPh);
       search.value = filter.query ?? '';
       const searchBtn = el('button', 'feast-btn-primary', t.uiSearch);
       const apply = () => {
@@ -2995,7 +3569,7 @@ const togetherPanel = {
       search.onkeydown = (e) => { if (e.key === 'Enter') apply(); };
       searchBtn.onclick = apply;
       bar.append(search);
-      const cat = el('select');
+      const cat = el('select');cat.setAttribute('aria-label',t.allCats);
       cat.appendChild(option(t.allCats, ''));
       for (const value of snapshot.categories ?? []) cat.appendChild(option(value, value));
       cat.value = filter.category ?? '';
@@ -3005,7 +3579,7 @@ const togetherPanel = {
         void load(false, { force: true, reset: true });
       };
       bar.appendChild(cat);
-      const cuisine = el('select');
+      const cuisine = el('select');cuisine.setAttribute('aria-label',t.allCuisines);
       cuisine.appendChild(option(t.allCuisines, ''));
       for (const value of snapshot.cuisines ?? []) cuisine.appendChild(option(value, value));
       cuisine.value = filter.cuisine ?? '';
@@ -3023,9 +3597,9 @@ const togetherPanel = {
         const row = el('div', 'feast-together-menu-item');
         row.appendChild(el('b', null, d.name));
         row.appendChild(el('span', 'feast-card-m', `${d.cuisine} · ${d.category}`));
-        const feed = el('button', 'feast-btn-primary', t.togetherFeedThis);
+        const feed = el('button', 'feast-btn-primary', t.togetherFeedThis);feed.setAttribute('aria-label',`${t.togetherFeedThis}: ${d.name}`);
         feed.onclick = () => void act('feed', [d.id]);
-        const bite = el('button', null, t.togetherBiteThis);
+        const bite = el('button', null, t.togetherBiteThis);bite.setAttribute('aria-label',`${t.togetherBiteThis}: ${d.name}`);
         bite.onclick = () => void act('bite', [d.id]);
         row.append(feed, bite);
         grid.appendChild(row);
@@ -3045,7 +3619,8 @@ const togetherPanel = {
     }
 
     await load();
-    return { dispose() { disposed = true; root.replaceChildren(); } };
+    const ticker=ctx.interval?.(()=>{if(alive()&&!writing&&!loading&&!readPending)void load(true,{force:true});},60_000);
+    return { dispose() { disposed = true;request++;ticker?.dispose?.();root.replaceChildren(); } };
   },
 };
 
@@ -3059,9 +3634,10 @@ const comboPanel = {
     const memory = await viewMemory(ctx, 'combo');
     const browse = memory.browse ?? {};
     const draft = memory.drafts.combo ?? {};
-    const PAGE = 120;
+    const PAGE = 8;
     const picked = new Map((Array.isArray(draft.picked) ? draft.picked : []).filter((id) => typeof id === 'string').map((id) => [id, true]));
     let editing = typeof draft.editing === 'string' ? draft.editing : null;
+    let activeSubtab = editing || picked.size || draft.name ? 'build' : 'presets';
     const build = {
       filter: {
         category: typeof browse.filter?.category === 'string' ? browse.filter.category : undefined,
@@ -3069,7 +3645,8 @@ const comboPanel = {
       },
       q: typeof browse.q === 'string' ? browse.q : '',
     };
-    let shown = Math.max(PAGE, Math.floor(Number(browse.shown) || PAGE));
+    // Start legacy browse state compactly; remember explicit expansion in this layout.
+    let shown = browse.candidatePageSize === PAGE ? Math.max(PAGE, Math.floor(Number(browse.shown) || PAGE)) : PAGE;
     let outerScroll = Math.max(0, Number(browse.scrollTop) || 0);
     let pickScroll = Math.max(0, Number(browse.pickScrollTop) || 0);
     let data = null;
@@ -3083,6 +3660,7 @@ const comboPanel = {
     let refreshAfterWrite = false;
     let rendered = false;
     let ticker = null;
+    let actionFocus = null;
     const alive = () => !disposed && !ctx.signal?.aborted;
     const busy = () => loading || writing;
     if (!alive()) return { dispose() {} };
@@ -3092,7 +3670,8 @@ const comboPanel = {
     root.appendChild(style);
     const status = el('div', 'feast-line');
     status.setAttribute('role', 'status');
-    const wrap = el('div');
+    status.setAttribute('data-combo-status', 'true');
+    const wrap = el('div', 'feast-combo-page');
     root.appendChild(status);
     root.appendChild(wrap);
     firstLoad.remove();
@@ -3100,11 +3679,15 @@ const comboPanel = {
     const nameInput = el('input');
     nameInput.className = 'feast-search';
     nameInput.placeholder = t.comboNamePh;
+    nameInput.setAttribute('aria-label', t.comboNamePh);
     nameInput.value = typeof draft.name === 'string' ? draft.name : '';
     nameInput.oninput = () => syncDraft();
     const searchInput = el('input');
+    searchInput.type = 'search';
+    searchInput.setAttribute('type', 'search');
     searchInput.className = 'feast-search';
-    searchInput.placeholder = t.search;
+    searchInput.placeholder = t.comboSearchPh;
+    searchInput.setAttribute('aria-label', t.comboSearchPh);
     searchInput.value = build.q;
     function searchChanged(e) {
       if (!alive() || writing || e?.isComposing) return;
@@ -3133,6 +3716,7 @@ const comboPanel = {
       editing = null;
       picked.clear();
       nameInput.value = '';
+      activeSubtab = 'custom';
     }
     function rememberBrowse(capture = true) {
       if (capture && rendered) {
@@ -3140,7 +3724,7 @@ const comboPanel = {
         const pick = wrap.querySelector('.feast-pick');
         if (pick) pickScroll = pick.scrollTop;
       }
-      memory.saveBrowse({ filter: { ...build.filter }, q: build.q, scrollTop: outerScroll, pickScrollTop: pickScroll, shown });
+      memory.saveBrowse({ filter: { ...build.filter }, q: build.q, scrollTop: outerScroll, pickScrollTop: pickScroll, shown, candidatePageSize: PAGE });
     }
     function onScroll() { if (alive() && rendered) rememberBrowse(); }
     const scrollNodes = [wrap];
@@ -3172,9 +3756,24 @@ const comboPanel = {
     }
     function newSeed(id) { return `${id}|${Date.now().toString(36)}`; }
 
+    function rememberActionFocus() {
+      const active = root.activeElement ?? document.activeElement;
+      actionFocus = active?.getAttribute?.('data-combo-action') ?? actionFocus;
+    }
+    function restoreActionFocus() {
+      if (!actionFocus || !alive()) return;
+      const active = root.activeElement ?? document.activeElement;
+      if (active && root.contains(active) && !active.getAttribute?.('data-combo-action')) { actionFocus = null; return; }
+      const node = Array.from(wrap.querySelectorAll('[data-combo-action]')).find((button) => button.getAttribute('data-combo-action') === actionFocus && !button.closest('[role="tabpanel"]')?.hidden) ?? wrap.querySelector('[aria-selected="true"]');
+      if (!node) return;
+      if (node.disabled) return;
+      node.focus({ preventScroll: true });
+      actionFocus = null;
+    }
     async function refresh({ afterWrite = false, previewId = null } = {}) {
       if (!alive()) return false;
       const current = ++request;
+      rememberActionFocus();
       loading = true;
       refreshAfterWrite = refreshAfterWrite || afterWrite;
       if (!data) wrap.replaceChildren(el('div', 'feast-empty', t.loading));
@@ -3212,12 +3811,14 @@ const comboPanel = {
         if (!data) wrap.replaceChildren();
         showStatus(refreshAfterWrite ? t.uiSavedRefreshFailed : t.uiRefreshFailed, true);
         syncBusy();
+        restoreActionFocus();
         return false;
       }
     }
     async function writeAction(method, args, { message, clearBuilder = false } = {}) {
       if (!alive() || busy()) return;
       const submitted = memory.drafts.combo;
+      rememberActionFocus();
       writing = true;
       confirmId = null;
       showStatus(method === 'save' ? t.comboSaving : t.uiUpdating);
@@ -3239,12 +3840,15 @@ const comboPanel = {
       }
       if (clearBuilder) clearDraft(submitted);
       if (!alive()) { writing = false; return; }
-      toast(root, ctx, message ? message(result) : (result.message ?? t.sayOk));
+      const receipt = method === 'save' ? (args[0]?.id ? t.comboUpdated : t.comboSaved)(result.combo?.name ?? args[0]?.name ?? '')
+        : method === 'remove' ? t.comboDeleted : (result.message ?? t.sayOk);
+      toast(root, ctx, message ? message(result) : receipt);
       // The write has completed. Retry below is read-only even when this refresh fails.
       render();
       await refresh({ afterWrite: true });
       writing = false;
       syncBusy();
+      restoreActionFocus();
     }
 
     function pendingStrip(p) {
@@ -3270,7 +3874,7 @@ const comboPanel = {
       if (data?.pending?.comboId && data.pending.comboId === c.id) card.className += ' is-cur';
       const h = el('div', 'feast-set-h');
       h.appendChild(el('span', 'feast-set-n', c.name));
-      h.appendChild(el('span', 'feast-set-m', [`${c.size} 道`, c.line].filter(Boolean).join(' · ')));
+      h.appendChild(el('span', 'feast-set-m', [t.comboSize(c.size), c.line].filter(Boolean).join(' · ')));
       card.appendChild(h);
       if (c.desc) card.appendChild(el('div', 'feast-set-d', c.desc));
       if (c.dishes?.length) {
@@ -3282,18 +3886,25 @@ const comboPanel = {
       }
       const acts = el('div', 'feast-set-acts');
       const preview = el('button', null, t.comboPick);
+      preview.setAttribute('aria-label', `${t.comboPick}: ${c.name}`);
+      preview.setAttribute('data-combo-action', `preview:${c.id}`);
       preview.onclick = () => { if (alive() && !busy()) void refresh({ previewId: c.id }); };
       acts.appendChild(preview);
       const serve = el('button', 'feast-btn-primary', t.comboServe);
+      serve.setAttribute('aria-label', `${t.comboServe}: ${c.name}`);
+      serve.setAttribute('data-combo-action', `serve:${c.id}`);
       serve.onclick = () => void writeAction('serve', [{ id: c.id, seed: seeds.get(c.id) }], {
         message: (r) => t.served(`${c.name}（${r.dishes?.length ?? c.size}）`),
       });
       acts.appendChild(serve);
       if (isCustom) {
         const edit = el('button', null, t.comboEdit);
+        edit.setAttribute('aria-label', `${t.comboEdit}: ${c.name}`);
+        edit.setAttribute('data-combo-action', `edit:${c.id}`);
         edit.onclick = () => {
           if (!alive() || busy()) return;
           editing = c.id;
+          activeSubtab = 'build';
           picked.clear();
           const live = new Set((data.items ?? []).map((d) => d.id));
           for (const id of c.picked ?? (c.dishes ?? []).map((d) => d.id)) if (live.has(id)) picked.set(id, true);
@@ -3303,6 +3914,8 @@ const comboPanel = {
         };
         acts.appendChild(edit);
         const del = el('button', null, confirmId === c.id ? t.comboConfirmRemove : t.comboRemove);
+        del.setAttribute('aria-label', `${confirmId === c.id ? t.comboConfirmRemove : t.comboRemove}: ${c.name}`);
+        del.setAttribute('data-combo-action', `remove:${c.id}`);
         del.onclick = () => {
           if (!alive() || busy()) return;
           if (confirmId !== c.id) { confirmId = c.id; render(); return; }
@@ -3315,9 +3928,11 @@ const comboPanel = {
     }
     function buildZone() {
       const box = el('div', 'feast-build');
-      box.appendChild(el('div', 'feast-block-t', editing ? `${t.comboEdit} · ${t.comboBuild}` : t.comboBuild));
+      box.appendChild(el('h2', 'feast-block-t', editing ? `${t.comboEdit} · ${t.comboBuild}` : t.comboBuild));
       const bar = el('div', 'feast-build-bar');
       const catSel = el('select');
+      catSel.setAttribute('aria-label', t.allCats);
+      catSel.setAttribute('data-combo-filter', 'category');
       catSel.appendChild(option(t.allCats, ''));
       for (const c of data?.categories ?? []) catSel.appendChild(option(c, c));
       catSel.value = build.filter.category ?? '';
@@ -3331,6 +3946,8 @@ const comboPanel = {
       };
       bar.appendChild(catSel);
       const cuiSel = el('select');
+      cuiSel.setAttribute('aria-label', t.allCuisines);
+      cuiSel.setAttribute('data-combo-filter', 'cuisine');
       cuiSel.appendChild(option(t.allCuisines, ''));
       const cuisines = build.filter.category ? (data?.categoryCuisines?.[build.filter.category] ?? []) : (data?.cuisines ?? []);
       for (const c of cuisines) cuiSel.appendChild(option(c, c));
@@ -3347,44 +3964,78 @@ const comboPanel = {
       const list = (data?.items ?? []).filter((d) => {
         if (build.filter.category && d.category !== build.filter.category) return false;
         if (build.filter.cuisine && d.cuisine !== build.filter.cuisine) return false;
-        if (build.q && !([d.name, d.cuisine, d.region, ...(d.keywords ?? [])].some((value) => String(value ?? '').includes(build.q)))) return false;
+        if (build.q) {
+          const query = build.q.toLocaleLowerCase();
+          const fields = [d.name, d.cuisine, d.category, d.region, ...(d.keywords ?? [])];
+          if (!fields.some((value) => String(value ?? '').toLocaleLowerCase().includes(query))) return false;
+        }
         return true;
       });
+      box.appendChild(el('h3', 'feast-block-t', t.comboCandidates));
       const grid = el('div', 'feast-pick');
       grid.addEventListener('scroll', onScroll, { passive: true });
       for (const d of list.slice(0, shown)) {
         const on = picked.has(d.id);
         const chip = el('button', `feast-chip${on ? ' is-on' : ''}`);
+        chip.setAttribute('data-combo-candidate-id', d.id);
+        chip.setAttribute('aria-pressed', String(on));
         chip.appendChild(el('span', 'feast-chip-n', `${on ? '✓ ' : ''}${d.name}`));
-        chip.appendChild(el('span', 'feast-chip-m', `${d.cuisine}·${d.category}`));
+        chip.appendChild(el('span', 'feast-chip-m', `${d.cuisine} · ${d.category}`));
         chip.onclick = () => {
           if (!alive() || busy()) return;
           if (picked.has(d.id)) picked.delete(d.id);
           else if (picked.size >= (data?.max ?? 12)) {
-            toast(root, ctx, `一桌最多 ${data?.max ?? 12} 道。`, true);
+            toast(root, ctx, t.comboLimit(data?.max ?? 12), true);
             return;
           } else picked.set(d.id, true);
           syncDraft();
-          render();
+          render({ focusCandidateId: d.id });
         };
         grid.appendChild(chip);
       }
-      if (!list.length) grid.appendChild(el('div', 'feast-empty', t.empty));
+      if (!list.length) grid.appendChild(el('div', 'feast-empty', t.comboNoCandidates));
       box.appendChild(grid);
+      box.appendChild(el('div', 'feast-count', t.comboCandidateCount(Math.min(shown, list.length), list.length)));
       if (shown < list.length) {
         const more = el('button', null, t.more(Math.min(PAGE, list.length - shown)));
+        more.setAttribute('data-combo-more', 'true');
         more.onclick = () => {
           if (!alive() || busy()) return;
           shown = Math.min(list.length, shown + PAGE);
-          render();
+          render({ focusMore: true });
         };
         box.appendChild(more);
-        box.appendChild(el('div', 'feast-count', t.shownOf(Math.min(shown, list.length), list.length)));
       }
+
+      const selectedBox = el('div', 'feast-block');
+      selectedBox.appendChild(el('h3', 'feast-block-t', t.comboSelected));
+      const selectedList = el('div', 'feast-combo-selected');
+      const selectedDishes = [...picked.keys()].map((id) => data?.items?.find((dish) => dish.id === id)).filter(Boolean);
+      if (!selectedDishes.length) selectedList.appendChild(el('div', 'feast-count', t.comboNoSelected));
+      for (const dish of selectedDishes) {
+        const row = el('div', 'feast-combo-selected-item');
+        row.appendChild(el('span', null, `${dish.name} · ${dish.cuisine} · ${dish.category}`));
+        const remove = el('button', null, t.comboRemoveOne);
+        remove.setAttribute('data-combo-remove-id', dish.id);
+        remove.setAttribute('aria-label', t.comboRemoveDish(dish.name));
+        remove.onclick = () => {
+          if (!alive() || busy()) return;
+          const ids = [...picked.keys()];
+          const index = ids.indexOf(dish.id);
+          picked.delete(dish.id);
+          syncDraft();
+          render({ focusSelectedId: ids[index + 1] ?? ids[index - 1] ?? null, focusSearch: !ids[index + 1] && !ids[index - 1] });
+        };
+        row.appendChild(remove);
+        selectedList.appendChild(row);
+      }
+      selectedBox.appendChild(selectedList);
+      box.appendChild(selectedBox);
       box.appendChild(el('div', 'feast-count', t.comboPicked(picked.size, data?.max ?? 12)));
       box.appendChild(nameInput);
       const acts = el('div', 'feast-set-acts');
       const save = el('button', 'feast-btn-primary', editing ? t.comboEdit : t.comboBuild);
+      save.setAttribute('data-combo-action', 'save');
       save.onclick = () => {
         const payload = { name: String(nameInput.value ?? '').trim(), dishes: [...picked.keys()] };
         if (editing) payload.id = editing;
@@ -3392,6 +4043,8 @@ const comboPanel = {
       };
       acts.appendChild(save);
       const serveNow = el('button', null, t.comboServe);
+      serveNow.setAttribute('data-combo-action', 'serve-selected');
+      serveNow.setAttribute('aria-label', `${t.comboServe}: ${t.comboSelected}`);
       serveNow.onclick = () => {
         if (!alive() || busy()) return;
         if (!picked.size) { toast(root, ctx, t.comboNoDish, true); return; }
@@ -3404,6 +4057,7 @@ const comboPanel = {
       acts.appendChild(serveNow);
       if (editing) {
         const cancel = el('button', null, t.sayCancel);
+        cancel.setAttribute('data-combo-action', 'cancel-edit');
         cancel.onclick = () => {
           if (!alive() || busy()) return;
           clearDraft();
@@ -3415,32 +4069,87 @@ const comboPanel = {
       box.appendChild(el('div', 'feast-set-d', t.comboHint));
       return box;
     }
-    function render({ resetPick = false } = {}) {
+    function render({ resetPick = false, focusCandidateId = null, focusSelectedId = null, focusSearch = false, focusMore = false } = {}) {
       if (!alive() || !data) return;
       if (rendered) rememberBrowse();
       if (resetPick) pickScroll = 0;
       const a = root.activeElement ?? document.activeElement;
       const focusNode = (a === searchInput || a === nameInput) ? a : null;
+      const focusFilter = a?.getAttribute?.('data-combo-filter') ?? null;
+      rememberActionFocus();
       const focusSel = focusNode ? { start: focusNode.selectionStart, end: focusNode.selectionEnd } : null;
       wrap.replaceChildren();
       pendingBox = null;
       if (data.pending) wrap.appendChild(pendingStrip(data.pending));
-      wrap.appendChild(el('div', 'feast-combo-h', t.comboPresets));
-      if (data.presets?.length) for (const c of data.presets) wrap.appendChild(setCard(c, false));
-      else wrap.appendChild(el('div', 'feast-empty', t.comboEmpty));
-      wrap.appendChild(el('div', 'feast-combo-h', t.comboCustom));
-      if (data.custom?.length) for (const c of data.custom) wrap.appendChild(setCard(c, true));
-      else wrap.appendChild(el('div', 'feast-empty', t.comboNone));
-      wrap.appendChild(el('div', 'feast-combo-h', t.comboBuild));
-      wrap.appendChild(buildZone());
+      const tabs = el('div', 'feast-combo-tabs');
+      tabs.setAttribute('role', 'tablist');
+      tabs.setAttribute('aria-label', t.comboTable);
+      const panels = new Map();
+      const tabButtons = [];
+      const selectTab = (key, focus = false) => {
+        activeSubtab = key;
+        for (const button of tabButtons) {
+          const selected = button.getAttribute('data-combo-tab') === key;
+          button.setAttribute('aria-selected', String(selected));
+          button.tabIndex = selected ? 0 : -1;
+          if (selected && focus) button.focus({ preventScroll: true });
+        }
+        for (const [panelKey, panel] of panels) panel.hidden = panelKey !== key;
+      };
+      for (const [key, label] of [['presets', `${t.comboPresetTab} (${data.presets?.length ?? 0})`], ['custom', `${t.comboCustomTab} (${data.custom?.length ?? 0})`], ['build', t.comboBuild]]) {
+        const tab = el('button', null, label);
+        tab.id = `feast-combo-tab-${key}`;
+        tab.setAttribute('role', 'tab');
+        tab.setAttribute('data-combo-tab', key);
+        tab.setAttribute('aria-controls', `feast-combo-panel-${key}`);
+        tab.onclick = () => { if (!busy()) selectTab(key); };
+        tab.onkeydown = (event) => {
+          if (busy() || !['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+          event.preventDefault();
+          const index = tabButtons.indexOf(tab);
+          const next = event.key === 'Home' ? 0 : event.key === 'End' ? 2 : (index + (event.key === 'ArrowRight' ? 1 : 2)) % 3;
+          selectTab(tabButtons[next].getAttribute('data-combo-tab'), true);
+        };
+        tabButtons.push(tab);
+        tabs.appendChild(tab);
+        const panel = el('section');
+        panel.id = `feast-combo-panel-${key}`;
+        panel.setAttribute('role', 'tabpanel');
+        panel.setAttribute('aria-labelledby', tab.id);
+        panels.set(key, panel);
+      }
+      wrap.appendChild(tabs);
+      for (const [key, cards, custom] of [['presets', data.presets, false], ['custom', data.custom, true]]) {
+        const grid = el('div', 'feast-combo-grid');
+        if (cards?.length) for (const card of cards) grid.appendChild(setCard(card, custom));
+        else grid.appendChild(el('div', 'feast-empty', custom ? t.comboNone : t.comboEmpty));
+        panels.get(key).appendChild(grid);
+      }
+      panels.get('build').appendChild(buildZone());
+      for (const panel of panels.values()) wrap.appendChild(panel);
+      selectTab(activeSubtab);
       syncBusy();
-      if (focusNode) {
-        try { focusNode.focus({ preventScroll: true }); } catch { /* Older hosts may not retain focus. */ }
-        if (typeof focusSel?.start === 'number') {
-          try { focusNode.setSelectionRange(focusSel.start, focusSel.end); } catch { /* Ignore a stale cursor range. */ }
+      setViewScrollTop(root, wrap, outerScroll);
+      const candidates = Array.from(wrap.querySelectorAll('.feast-chip'));
+      const selectedButtons = Array.from(wrap.querySelectorAll('[data-combo-remove-id]'));
+      const focusTarget = focusCandidateId
+        ? candidates.find((node) => node.getAttribute('data-combo-candidate-id') === focusCandidateId)
+        : focusSelectedId
+          ? selectedButtons.find((node) => node.getAttribute('data-combo-remove-id') === focusSelectedId)
+          : focusSearch || (focusMore && !wrap.querySelector('[data-combo-more="true"]'))
+            ? searchInput
+            : focusMore
+              ? wrap.querySelector('[data-combo-more="true"]')
+              : focusFilter
+                ? Array.from(wrap.querySelectorAll('select')).find((node) => node.getAttribute('data-combo-filter') === focusFilter)
+                : focusNode;
+      if (focusTarget) {
+        try { focusTarget.focus({ preventScroll: true }); } catch { /* Older hosts may not retain focus. */ }
+        if (focusTarget === focusNode && typeof focusSel?.start === 'number') {
+          try { focusTarget.setSelectionRange(focusSel.start, focusSel.end); } catch { /* Ignore a stale cursor range. */ }
         }
       }
-      setViewScrollTop(root, wrap, outerScroll);
+      restoreActionFocus();
       const pick = wrap.querySelector('.feast-pick');
       if (pick) pick.scrollTop = pickScroll;
       rendered = true;

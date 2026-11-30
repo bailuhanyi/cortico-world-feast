@@ -1,10 +1,10 @@
 # 发布到 Coo 扩展市场
 
-> **当前发布版本：0.14.0（准备发布，尚未执行 npm 发布）**。npm 上的 `latest` 仍是 `0.13.1`（2026-11-24 实查 registry：已占版本中含 `0.13.1`，`0.14.0` 未被占用）。本版把原来的三个联动开关合并为 `lifePlaceSource` 单选并加入旧配置迁移；`0.13.0` 与 `0.13.1` 的发布记录保留在 [CHANGELOG.md](CHANGELOG.md)。`npm publish` 与 `git push` 由维护者本人执行。
+> **本轮发布版本：0.18.0**。2026-11-30 实时查询 npm 官方 registry：`latest` 是 `0.17.0`（2026-11-29 发布），`0.17.0` 及以前都已占用、不能覆盖；正式发布 0.18.0 前仍须再查一次。`0.15.0`、`0.16.0` 从未单独发布，内容已并入 0.17.0。下方 `0.14.0` 的迁移说明是 2026-11-24 的历史快照，不代表当前线上状态。
 
-`lifePlaceSource` 枚举为 `legacy`、`story`、`off`，默认值 `null` 是宿主预合并默认值时的迁移哨兵；运行时按默认兼容行为解析并持久化 `legacy`。安装器对缺失/null 值按旧开关映射：旧 story 为 true 且旧 fun 不为 false → `story`；旧 fun 和 map 都为 false → `off`；否则 `legacy`。明确选择 `story` 时旧 fun 关闭不构成 veto，来源不可用不回退；`off` 保留手写菜单内容。旧键可保留以支持 `legacy` 细粒度兼容。当前配置卡为 43 项，默认值含 enabled 共 44 键。
+`0.14.0` 历史迁移说明：`lifePlaceSource` 枚举为 `legacy`、`story`、`off`，默认值 `null` 是宿主预合并默认值时的迁移哨兵；运行时按默认兼容行为解析并持久化 `legacy`。安装器对缺失/null 值按旧开关映射：旧 story 为 true 且旧 fun 不为 false → `story`；旧 fun 和 map 都为 false → `off`；否则 `legacy`。明确选择 `story` 时旧 fun 关闭不构成 veto，来源不可用不回退；`off` 保留手写菜单内容。旧键可保留以支持 `legacy` 细粒度兼容。当时配置卡为 43 项，默认值含 enabled 共 44 键（非当前配置计数）。
 
-本版同时包含用户此前未提交的「今天」面板改动：明天没有请求也没有安排时，只显示邀请按钮，不再单独挂一条空白状态行（`dist/webui.js` 与 `panels.test.mjs`），已随全量测试通过。
+`0.14.0` 历史版本同时包含当时「今天」面板的明天状态调整：没有请求也没有安排时只显示邀请按钮，不单独挂空白状态行（`dist/webui.js` 与 `panels.test.mjs`）；这段描述不代表当前 0.17.0 的完整改动清单。
 
 接口和回执约定见 [README 的 D2 开发说明](README.md#d2-故事查询契约开发说明) 及独立 [F3–F5 契约](STORY-QUERY-CONTRACT-F3-F5.md)：只读查询的最低构建仍是 `cortico-world-fun@0.3.2-story.2`；聊天开局要 ≥0.4.0，且 0.7.2 起「文字通道也能玩故事」默认开启（关掉后只剩候选与详情）。普通 `fun_go` 不能指定故事，作者工具 `fun_story` 另有开关（默认关）。将来发布前需核对声明、配置计数和新旧路径兼容，并如实记录当次验证；本段没有宣称本轮测试通过。
 
@@ -20,7 +20,7 @@
 
 ## 发布前检查
 
-版本已在 [package.json](package.json) 和更新日志中同步为 0.14.0。正式发布前仍须实时查询 npm 官方 registry；已存在的版本不能覆盖，网络错误也不能当作版本空缺。
+本地版本 `0.18.0` 已在 [package.json](package.json) 和更新日志中同步。正式发布前仍须由维护者实时查询官方 registry，已存在版本不能覆盖，网络错误也不能当作版本空缺。
 
 ```powershell
 Set-Location 'E:\deep seek\feed-world'
@@ -38,8 +38,8 @@ git diff --check
 ## 打包核对
 
 ```powershell
-New-Item -ItemType Directory -Force '.tmp/release/0.14.0-final' | Out-Null
-npm.cmd pack --json --pack-destination .tmp/release/0.14.0-final --cache=.tmp/npm-release-cache
+New-Item -ItemType Directory -Force '.tmp/release/0.18.0-final' | Out-Null
+npm.cmd pack --json --pack-destination .tmp/release/0.18.0-final --cache=.tmp/npm-release-cache
 ```
 
 应包含运行源码、面板、图标、用户文档、自描述和 28 份菜品数据。不应包含测试、工具、运行记录、备份、凭据或 `.tmp`。按实际包清单及 integrity 核对，不复用旧版本归档。
@@ -66,13 +66,22 @@ npm.cmd publish --access public --tag latest --registry=https://registry.npmjs.o
 ## 发布后核对
 
 ```powershell
-npm.cmd view cortico-world-feast@0.14.0 version dist.integrity --json --registry=https://registry.npmjs.org
+npm.cmd view cortico-world-feast@0.18.0 version dist.integrity --json --registry=https://registry.npmjs.org
 npm.cmd view cortico-world-feast dist-tags --json --registry=https://registry.npmjs.org
 ```
 
-核对实际发布版本、`latest` 和归档 integrity。正常提交并推送相关 Git 改动，不强制覆盖远端；npm 发布核对成功后才创建和推送 `v0.14.0` 标签。npm 发布成功不代表 Coo 市场索引已更新。
+核对实际发布版本、`latest` 和归档 integrity。正常提交并推送相关 Git 改动，不强制覆盖远端；npm 发布核对成功后才创建和推送 `v0.18.0` 标签。npm 发布成功不代表 Coo 市场索引已更新。
 
-在 Coo 中更新后完全退出再重新打开，使进程加载新面板资源。0.14.0 的实机复核重点：
+在 Coo 中更新后完全退出再重新打开，使进程加载新面板资源。0.18.0 的实机复核重点（B 档重构）：
+
+- **今天**：名片整合日期导航与开关；「此刻 / 接下来」与完整时间线在同一张可展开卡片里，展开后不重复标题；刷新不丢正在填的表单。
+- **菜单**：默认从中文/常见菜系排起，不再按字母序从非洲菜开始；同一天翻页顺序稳定，换一天换一批；卡片带风味标签，能直接端菜。
+- **吃过什么**：九轴口味图是 SVG 雷达图，与数值一致；单次记录默认折叠前四道，展开能看全。
+- **提示**：任何 Toast 都不再压在面板文字上，可手动关闭；暗色与窄屏下不溢出。
+- **一起吃饭**：空桌时给三道可带原话的邀请；开席六道不堆「未尝」标签；「换一批」不重样，切「全部菜单 · 824」搜「麻婆豆腐」只剩一道。
+- **回执**：邀请、接住她分的一口推送事件失败时只显示「已完成，暂未更新」并重读一次，不重复投喂。
+
+## 0.14.0 历史实机复核重点（留档）
 
 - **设置页只剩一个选择**：「她自己的时间」卡里只有「地点与故事来源」一项，原来三个联动开关不再出现，卡内总数显示 43 项。
 - **旧配置迁移**：升级后打开设置，选中项应与升级前的行为一致——原来开着故事的是「使用肥鱼大冒险」，原来两个旧提示都关掉的是「关闭自动提示」，其余是「沿用旧提示」；手写菜单和候选一字未变。

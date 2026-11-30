@@ -172,7 +172,9 @@ if (describe) {
   const live = await buildDescribe();
   if (live.missing.length) {
     fail(`tools() 返回了 describe 里没声明的工具：${live.missing.join(', ')}`);
-  } else if (serialize(live.file).trim() !== read(c.describe).trim()) {
+  } else if (serialize(live.file).trim() !== read(c.describe).replace(/\r\n/g, '\n').trim()) {
+    // 盘上那份可能是 CRLF（这台机器 core.autocrlf=true），serialize() 写的是 LF。
+    // 不归一的话，同一份源码会在 --check 里绿、在 prepublishOnly 里红，把发布卡死。
     fail('describe.json 与代码里的声明不一致：重跑 node tools/make-describe.mjs');
   } else {
     pass('describe.json 与代码里的声明一致');

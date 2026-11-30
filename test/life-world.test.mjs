@@ -8,14 +8,14 @@
  * 宿主、定时器、时钟都是假的，跟 world.test.mjs 同一套做法。
  * 不写死工具数 / 事件数 / 面板数（不变式 3），一律从声明算。
  *
- * 临时目录故意不删：见 life.test.mjs 末尾的说明（删目录会被沙箱当批量删除拦下）。
+ * 临时目录由 harness 登记，文件结束时只清理本次创建的独立目录。
  */
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rmdir, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rmdir, unlink, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-import { test, report } from './harness.mjs';
+import { tempDir, test, report } from './harness.mjs';
 import { FeastWorld, FEAST_TOOL_DECLS } from '../src/world.js';
 import { feastDefinition } from '../src/definition.js';
 import { DEFAULTS, EVENT_LIFE_FREE, EVENT_LIFE_MOMENT, EVENT_LIFE_PLAN, EVENT_MEAL } from '../src/config.js';
@@ -24,7 +24,6 @@ import { clearWardrobeCache } from '../src/life/wardrobe.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TMP_ROOT = join(HERE, '.tmp');
-await mkdir(TMP_ROOT, { recursive: true });
 
 const TZ = 'Asia/Shanghai';
 /** 11-05 是周四（工作日），模板一定给「上班日」，日程内容可预期。 */
@@ -34,7 +33,7 @@ const NOON = Date.parse(`${DAY}T12:05:00+08:00`);
 const NIGHT = Date.parse(`${DAY}T22:30:00+08:00`);
 
 async function makeWorld({ now = () => NOON, cfg = {}, dataDir: reuse = null, botDir, create = (opts) => new FeastWorld(opts) } = {}) {
-  const dataDir = reuse ?? await mkdtemp(join(TMP_ROOT, 'lifew-'));
+  const dataDir = reuse ?? await tempDir('lifew-', TMP_ROOT);
   const events = [];
   const ticks = [];
   const warnings = [];
@@ -149,7 +148,7 @@ test('到点请她写明天：只推一次，落一个占位；重启也不会�
 });
 
 test('写日程和重写按当前配置独立联动小世界与娱乐时间', async () => {
-  const hostDir = await mkdtemp(join(TMP_ROOT, 'plan-links-'));
+  const hostDir = await tempDir('plan-links-', TMP_ROOT);
   const dataDir = join(hostDir, 'data');
   const configPath = join(hostDir, 'config.json');
   const enableBoth = JSON.stringify({ worlds: { map: { enabled: true }, fun: { enabled: true } } });
@@ -191,7 +190,7 @@ test('写日程和重写按当前配置独立联动小世界与娱乐时间', as
 });
 
 test('D1 工厂把部署目录传给计划与自由时间联动', async () => {
-  const root = await mkdtemp(join(TMP_ROOT, 'd1-deployment-'));
+  const root = await tempDir('d1-deployment-', TMP_ROOT);
   const botDir = join(root, 'deployment');
   const dataDir = join(root, 'legacy', 'data');
   await mkdir(botDir);
@@ -224,7 +223,7 @@ test('D1 工厂把部署目录传给计划与自由时间联动', async () => {
 });
 
 test('D1 自由时间定时、工具和面板共用同一配置优先级', async () => {
-  const root = await mkdtemp(join(TMP_ROOT, 'd1-compatible-'));
+  const root = await tempDir('d1-compatible-', TMP_ROOT);
   const dataDir = join(root, 'data');
   await mkdir(dataDir);
   const current = join(dataDir, 'config.json');
@@ -256,7 +255,7 @@ test('D1 自由时间定时、工具和面板共用同一配置优先级', async
 });
 
 test('D1 故事候选只服务计划，显式记录保留实际游玩与中途暂停', async () => {
-  const dataDir = await mkdtemp(join(TMP_ROOT, 'd1-story-'));
+  const dataDir = await tempDir('d1-story-', TMP_ROOT);
   const foreignState = ['fun', 'map'].map((id) => join(dataDir, id, 'state.json'));
   for (const file of foreignState) {
     await mkdir(dirname(file));
@@ -426,7 +425,7 @@ test('envPromptVars：饭点占位符按有效配置渲染，提醒关闭时明�
 });
 
 test('旧提示词覆盖只读告警并附到灯提示，缺占位符和旧版本均可见', async () => {
-  const botDir = await mkdtemp(join(TMP_ROOT, 'prompt-override-'));
+  const botDir = await tempDir('prompt-override-', TMP_ROOT);
   const overrideDir = join(botDir, 'worlds', 'feast');
   await mkdir(overrideDir, { recursive: true });
   const file = join(overrideDir, 'ENV_PROMPT.md');
@@ -991,6 +990,43 @@ test('自由时间：发送失败不消耗积压档位，下一拍成功后只�
   await setup.world.stop();
 });
 
+test('自由时间：推送返回 false / ok:false 不消耗 fired，下一拍可重试且只送达一次', async () => {
+  for (const rejected of [false, { ok: false, message: '宿主未接受提醒' }]) {
+    const setup = await makeWorld({
+      now: () => Date.parse(DAY + 'T21:12:00+08:00'),
+      cfg: { lifeFreeSlots: '21:00,21:05,21:10' },
+    });
+    try {
+      const logged = await setup.tools.feast_life_play({ activity: '读了一会儿书' });
+      assert.ok(!logged.failed, logged.text);
+      const before = await readPlay(setup.dataDir, DAY);
+      const beforeBytes = await readFile(playPath(setup.dataDir, DAY), 'utf8');
+      assert.deepEqual(before.fired, {});
+      const push = setup.host.pushEvent;
+      let attempts = 0;
+      setup.host.pushEvent = async (event, options) => {
+        if (event.type === EVENT_LIFE_FREE && ++attempts === 1) return rejected;
+        return push(event, options);
+      };
+
+      await setup.runTick();
+      assert.equal(attempts, 1);
+      assert.equal(setup.lifeEvents(EVENT_LIFE_FREE).length, 0);
+      assert.equal(await readFile(playPath(setup.dataDir, DAY), 'utf8'), beforeBytes,
+        '宿主拒绝投递时不能写入 fired 或改动已有活动记录');
+      assert.deepEqual((await readPlay(setup.dataDir, DAY)).fired, before.fired);
+
+      await setup.runTick();
+      await setup.runTick();
+      assert.equal(attempts, 2, '成功后的下一拍不应再次尝试投递');
+      assert.equal(setup.lifeEvents(EVENT_LIFE_FREE).length, 1);
+      const saved = await readPlay(setup.dataDir, DAY);
+      assert.deepEqual(Object.keys(saved.fired).sort(), ['21:00', '21:05', '21:10']);
+      assert.deepEqual(saved.done, before.done, '成功重试也应保留已有实际活动');
+    } finally { await setup.world.stop(); }
+  }
+});
+
 test('自由时间：送达后写盘失败只重试保存，关闭提醒也会补存，重启不重叫', async () => {
   const now = () => Date.parse(DAY + 'T21:02:00+08:00');
   const cfg = { lifeFreeSlots: '21:00' };
@@ -1296,16 +1332,35 @@ test('自由时间：play 单独存一份，不被 feast_life_plan 重写覆盖'
   await world.stop();
 });
 
-test('自由时间：关掉之后不叫，工具如实说关着', async () => {
+test('自由时间：关闭自动提醒后不叫，但手动 start / play / skip 仍可用', async () => {
   const clock = { t: Date.parse(`${DAY}T21:02:00+08:00`) };
-  const { world, tools, runTick, lifeEvents } = await makeWorld({
+  const { world, tools, dataDir, runTick, lifeEvents } = await makeWorld({
     now: () => clock.t, cfg: { lifeFreeEnabled: false, lifeFreeSlots: '21:00' },
   });
-  await runTick();
-  assert.equal(lifeEvents(EVENT_LIFE_FREE).length, 0);
-  const r = await tools.feast_life_play({ activity: '出去走走' });
-  assert.equal(r.failed, true);
-  await world.stop();
+  try {
+    await runTick();
+    assert.equal(lifeEvents(EVENT_LIFE_FREE).length, 0, '自动提醒关闭后不应推送');
+
+    const started = await tools.feast_life_start({});
+    assert.ok(!started.failed, `关闭自动提醒不应禁止主动开始：${started.text}`);
+    assert.ok(started.text.includes('现在就是你自己的时间'), started.text);
+    assert.equal(lifeEvents(EVENT_LIFE_FREE).length, 0, '主动开始工具不应伪装成自动提醒事件');
+
+    const logged = await tools.feast_life_play({ activity: '出去走走' });
+    assert.ok(!logged.failed, `关闭自动提醒不应禁止记实际活动：${logged.text}`);
+    assert.equal((await readPlay(dataDir, DAY)).done[0].activity, '出去走走');
+    const skipped = await tools.feast_life_skip({ reason: '今天不想被叫' });
+    assert.ok(!skipped.failed, `关闭自动提醒不应禁止手动暂停：${skipped.text}`);
+    assert.ok((await readPlay(dataDir, DAY)).skipped);
+
+    const ui = world.webUi('zh');
+    const view = await ui.invoke('today', 'list', []);
+    assert.equal(view.reminders.free.status, 'off');
+    assert.equal(view.free.enabled, false, '关闭提醒后不再显示自动提醒状态');
+    assert.equal(view.free.manualAvailable, true, 'life master 开启且数据可读时应保留手动动作');
+    assert.equal((await ui.invoke('today', 'freeStart', [])).ok, true);
+    assert.equal((await ui.invoke('today', 'freeSkip', [])).ok, true);
+  } finally { await world.stop(); }
 });
 
 test('自由时间：清「她的一天」把记录一起清掉，但不碰吃过的和套餐', async () => {
@@ -1363,7 +1418,7 @@ test('联动：请她写明天的事件正文里列出素材库', async () => {
   const clock = { t: NIGHT };
   // 先建 dataDir + 库，再 makeWorld：start() 里就会 #lifeEnsure 推 plan，
   // 必须那时库已就绪，否则 plan 正文（start 时推的那条）不带库。
-  const dataDir = await mkdtemp(join(TMP_ROOT, 'lifew-lib-'));
+  const dataDir = await tempDir('lifew-lib-', TMP_ROOT);
   await makeImggenLib(dataDir);
   const { world, lifeEvents } = await makeWorld({ now: () => clock.t, dataDir });
   const plan = lifeEvents(EVENT_LIFE_PLAN).at(-1);
@@ -1451,7 +1506,7 @@ test('联动：imggen 改了 libraryRoot，feast 自动跟上（不靠默认路�
   clearWardrobeCache();
   // 造一个独立 parent：config.json 在 parent/，dataDir 在 parent/data，
   // 库建在 parent/自定义库/ 下（不是默认的 parent/data/imggen-library）。
-  const parent = join(TMP_ROOT, `libroot-${Date.now()}`);
+  const parent = await tempDir('libroot-', TMP_ROOT);
   const dataDir = join(parent, 'data');
   await mkdir(dataDir, { recursive: true });
   const customLib = join(parent, '自定义生图库');
@@ -1480,7 +1535,7 @@ test('联动：imggen 改了 libraryRoot，feast 自动跟上（不靠默认路�
 });
 
 test('损坏日程不会在启动或下一拍被模板覆盖', async () => {
-  const dataDir = await mkdtemp(join(TMP_ROOT, 'broken-day-'));
+  const dataDir = await tempDir('broken-day-', TMP_ROOT);
   await mkdir(join(dataDir, 'feast', 'life'), { recursive: true });
   const file = join(dataDir, 'feast', 'life', `${DAY}.json`);
   const broken = '{broken-day';
@@ -1492,7 +1547,7 @@ test('损坏日程不会在启动或下一拍被模板覆盖', async () => {
 });
 
 test('损坏活动记录不会在提醒或记活动时被空记录覆盖', async () => {
-  const dataDir = await mkdtemp(join(TMP_ROOT, 'broken-play-'));
+  const dataDir = await tempDir('broken-play-', TMP_ROOT);
   await mkdir(join(dataDir, 'feast', 'life'), { recursive: true });
   const file = playPath(dataDir, DAY);
   const broken = '{broken-play';
@@ -2031,6 +2086,235 @@ test('首页补提醒、关闭与未排档状态遵守原调度规则', async ()
     assert.equal((await reminders()).free.status, 'unconfigured');
     assert.equal(events.length, 0);
   } finally { await world.stop(); }
+});
+
+// --------------------------------------------------------------------------
+// Reliability regressions: delivery, schema/date validation, and failed commits
+// --------------------------------------------------------------------------
+
+test('已写好的明天：推送抛错/false/ok:false 可立即重试，成功后才冷却，兼容旧 void', async () => {
+  const tomorrow = addDays(DAY, 1);
+  for (const rejected of ['throw', false, { ok: false, message: '宿主拒绝' }]) {
+    const setup = await makeWorld({ now: () => NOON });
+    try {
+      assert.ok(!(await setup.tools.feast_life_plan(planPayload(tomorrow))).failed);
+      const before = await readDay(setup.dataDir, tomorrow);
+      const push = setup.host.pushEvent;
+      let attempts = 0;
+      setup.host.pushEvent = async (...args) => {
+        if (args[0]?.type === EVENT_LIFE_PLAN && attempts++ === 0) {
+          if (rejected === 'throw') throw new Error('模拟发送失败');
+          return rejected;
+        }
+        return push(...args);
+      };
+
+      const failed = await setup.world.webUi('zh').invoke('today', 'plan', []);
+      assert.equal(failed.ok, false, `宿主结果 ${String(rejected)} 不能报告成功`);
+      assert.equal(attempts, 1);
+      assert.deepEqual(await readDay(setup.dataDir, tomorrow), before, '失败发送不得覆盖已写好的明天');
+      const retry = await setup.world.webUi('zh').invoke('today', 'plan', []);
+      assert.equal(retry.ok, true, `失败投递后应可立即重试：${retry.message}`);
+      assert.equal(setup.lifeEvents(EVENT_LIFE_PLAN).length, 1);
+      assert.deepEqual(await readDay(setup.dataDir, tomorrow), before);
+      assert.equal((await setup.world.webUi('zh').invoke('today', 'plan', [])).ok, true);
+      assert.equal(setup.lifeEvents(EVENT_LIFE_PLAN).length, 1, '送达成功后才应启动冷却');
+    } finally { await setup.world.stop(); }
+  }
+
+  const legacy = await makeWorld({ now: () => NOON });
+  try {
+    assert.ok(!(await legacy.tools.feast_life_plan(planPayload(tomorrow))).failed);
+    const push = legacy.host.pushEvent;
+    legacy.host.pushEvent = async (...args) => { await push(...args); };
+    assert.equal((await legacy.world.webUi('zh').invoke('today', 'plan', [])).ok, true,
+      '旧宿主成功时返回 undefined 仍应被接受');
+    assert.equal(legacy.lifeEvents(EVENT_LIFE_PLAN).length, 1);
+    await legacy.world.webUi('zh').invoke('today', 'plan', []);
+    assert.equal(legacy.lifeEvents(EVENT_LIFE_PLAN).length, 1, 'void 成功也应启动冷却');
+  } finally { await legacy.world.stop(); }
+});
+
+test('pending 明天手动重试：false/抛错后保留文件，随后成功发送且不重写', async () => {
+  const tomorrow = addDays(DAY, 1);
+  for (const rejected of ['throw', false]) {
+    const clock = { t: NOON };
+    const setup = await makeWorld({ now: () => clock.t });
+    try {
+      assert.equal((await setup.world.webUi('zh').invoke('today', 'plan', [])).ok, true);
+      const file = join(setup.dataDir, 'feast', 'life', `${tomorrow}.json`);
+      const initialBytes = await readFile(file, 'utf8');
+      const initial = await readDay(setup.dataDir, tomorrow);
+      assert.equal(initial.source, 'pending');
+      clock.t += 11 * 60_000;
+      const push = setup.host.pushEvent;
+      let rejectOnce = true;
+      setup.host.pushEvent = async (...args) => {
+        if (args[0]?.type === EVENT_LIFE_PLAN && rejectOnce) {
+          rejectOnce = false;
+          if (rejected === 'throw') throw new Error('模拟重试发送失败');
+          return false;
+        }
+        return push(...args);
+      };
+
+      const failed = await setup.world.webUi('zh').invoke('today', 'plan', [{ retry: true }]);
+      assert.equal(failed.ok, false, failed.message);
+      assert.equal(await readFile(file, 'utf8'), initialBytes, '发送失败不能改写 pending 文件');
+      assert.deepEqual(await readDay(setup.dataDir, tomorrow), initial);
+      const success = await setup.world.webUi('zh').invoke('today', 'plan', [{ retry: true }]);
+      assert.equal(success.ok, true, success.message);
+      assert.equal(await readFile(file, 'utf8'), initialBytes, '重试成功只重新发送，不重写占位');
+      assert.deepEqual(await readDay(setup.dataDir, tomorrow), initial);
+      assert.equal(setup.lifeEvents(EVENT_LIFE_PLAN).length, 2, '初次邀请 + 成功重试各一条');
+    } finally { await setup.world.stop(); }
+  }
+});
+
+test('life plan / adjust 声明 scene schema、校验输入并持久化有效及旧档清洗', async () => {
+  const setup = await makeWorld();
+  try {
+    const planDecl = FEAST_TOOL_DECLS.find((decl) => decl.name === 'feast_life_plan');
+    const adjustDecl = FEAST_TOOL_DECLS.find((decl) => decl.name === 'feast_life_adjust');
+    const planScene = planDecl.parameters.properties.items.items.properties.scene;
+    const adjustScene = adjustDecl.parameters.properties.scene;
+    assert.equal(planScene.type, 'string');
+    assert.equal(planScene.maxLength, 40);
+    assert.equal(adjustScene.type, 'string');
+    assert.equal(adjustScene.maxLength, 40);
+
+    const tomorrow = addDays(DAY, 1);
+    const payload = planPayload(tomorrow);
+    payload.items[1].scene = '旧书店二楼';
+    assert.ok(!(await setup.tools.feast_life_plan(payload)).failed);
+    assert.equal((await readDay(setup.dataDir, tomorrow)).items.find((it) => it.scene)?.scene, '旧书店二楼');
+
+    for (const [offset, scene] of [[1, { name: '不是文本' }], [2, '景'.repeat(41)]]) {
+      const date = addDays(tomorrow, offset);
+      const payloadBad = planPayload(date);
+      payloadBad.items[1].scene = scene;
+      assert.equal((await setup.tools.feast_life_plan(payloadBad)).failed, true);
+      assert.equal(await readDay(setup.dataDir, date), null, '无效 scene 的计划不得写盘');
+    }
+    const adjusted = await setup.tools.feast_life_adjust({
+      date: tomorrow, start: '09:00', end: '12:00', activity: '逛旧书店', scene: '书店一楼',
+    });
+    assert.ok(!adjusted.failed, adjusted.text);
+    assert.equal((await readDay(setup.dataDir, tomorrow)).items.find((it) => it.activity === '逛旧书店').scene, '书店一楼');
+    const beforeBadAdjust = await readDay(setup.dataDir, tomorrow);
+    for (const scene of [{ bad: true }, '景'.repeat(41)]) {
+      const bad = await setup.tools.feast_life_adjust({
+        date: tomorrow, start: '09:00', end: '12:00', activity: '不能覆盖', scene,
+      });
+      assert.equal(bad.failed, true);
+      assert.deepEqual(await readDay(setup.dataDir, tomorrow), beforeBadAdjust);
+    }
+
+    // 手工/旧版持久化的非文本字段不应流入日程视图。
+    const file = join(setup.dataDir, 'feast', 'life', `${tomorrow}.json`);
+    const raw = JSON.parse(await readFile(file, 'utf8'));
+    raw.items.find((item) => item.activity === '逛旧书店').scene = { corrupted: true };
+    await writeFile(file, JSON.stringify(raw), 'utf8');
+    assert.equal((await readDay(setup.dataDir, tomorrow)).items.find((item) => item.activity === '逛旧书店').scene, undefined);
+  } finally { await setup.world.stop(); }
+});
+
+test('life plan / adjust 严格拒绝非法日历日期且不写入文件', async () => {
+  const setup = await makeWorld();
+  try {
+    const before = await listDays(setup.dataDir, 10);
+    for (const date of ['2026-02-30', '2026-13-01', '2026-2-03']) {
+      const plan = await setup.tools.feast_life_plan(planPayload(date));
+      assert.equal(plan.failed, true, `plan 接受了非法日期 ${date}`);
+      const adjust = await setup.tools.feast_life_adjust({ date, start: '10:00', end: '11:00', activity: '非法日期' });
+      assert.equal(adjust.failed, true, `adjust 接受了非法日期 ${date}`);
+      const panel = await setup.world.webUi('zh').invoke('today', 'adjust', [{
+        date, start: '10:00', end: '11:00', activity: '非法日期',
+      }]);
+      assert.equal(panel.ok, false, `面板 adjust 接受了非法日期 ${date}`);
+      assert.equal(await readDay(setup.dataDir, date), null);
+    }
+    assert.deepEqual(await listDays(setup.dataDir, 10), before, '非法日期请求不能创建日程文件');
+  } finally { await setup.world.stop(); }
+});
+
+test('日程备份失败不污染工具/面板缓存；成功重试后 resync 且 moment 不重复', async () => {
+  const clock = { t: Date.parse(`${DAY}T15:00:00+08:00`) };
+  const setup = await makeWorld({ now: () => clock.t, cfg: { lifeMomentEvents: true } });
+  const backupDir = join(setup.dataDir, 'feast', 'life', `${DAY}.json.bak`);
+  try {
+    await setup.runTick(); // 建立 moment 基线。
+    const ui = setup.world.webUi('zh');
+    const beforeDay = await readDay(setup.dataDir, DAY);
+    const beforeTool = await setup.tools.feast_life_now({});
+    const beforePanel = await ui.invoke('today', 'list', []);
+    await mkdir(backupDir);
+
+    const failed = await setup.tools.feast_life_adjust({
+      date: DAY, start: '14:00', end: '16:00', activity: '去买咖啡', scene: '咖啡店',
+    });
+    assert.equal(failed.failed, true, '备份失败应让本次提交失败');
+    assert.deepEqual(await readDay(setup.dataDir, DAY), beforeDay, '备份失败不能覆盖主记录');
+    assert.deepEqual(await setup.tools.feast_life_now({}), beforeTool, '失败写入不能污染 life tool 上下文');
+    const panelAfterFailure = await ui.invoke('today', 'list', []);
+    assert.deepEqual(panelAfterFailure.today, beforePanel.today, '失败写入不能污染面板日程');
+    assert.deepEqual(panelAfterFailure.nowItem, beforePanel.nowItem, '失败写入不能污染面板此刻段');
+    assert.equal(setup.lifeEvents(EVENT_LIFE_MOMENT).length, 0, '失败写入不应推 moment');
+
+    await rmdir(backupDir);
+    const retried = await ui.invoke('today', 'adjust', [{
+      date: DAY, start: '14:00', end: '16:00', activity: '去买咖啡', scene: '咖啡店',
+    }]);
+    assert.equal(retried.ok, true, retried.message);
+    assert.ok((await readDay(setup.dataDir, DAY)).items.some((item) => item.activity === '去买咖啡' && item.scene === '咖啡店'));
+    assert.ok((await setup.tools.feast_life_now({})).text.includes('去买咖啡'), '成功写入后工具仍是旧缓存');
+    const panelAfterRetry = await ui.invoke('today', 'list', []);
+    assert.equal(panelAfterRetry.nowItem.activity, '去买咖啡', '成功写入后面板仍是旧缓存');
+    assert.equal(panelAfterRetry.nowItem.scene, '咖啡店');
+    assert.equal(setup.lifeEvents(EVENT_LIFE_MOMENT).length, 1, '成功更换当前安排应立即 resync');
+    await setup.runTick();
+    assert.equal(setup.lifeEvents(EVENT_LIFE_MOMENT).length, 1, 'resync 后下一个 tick 不应重复 moment');
+  } finally {
+    try { await rmdir(backupDir); } catch { /* 已在重试前移除 */ }
+    await setup.world.stop();
+  }
+});
+
+test('手动 skip 备份失败不污染活动记录或面板；修复后成功重试', async () => {
+  const setup = await makeWorld({
+    now: () => Date.parse(`${DAY}T21:02:00+08:00`),
+    cfg: { lifeFreeSlots: '22:00' },
+  });
+  const backupDir = `${playPath(setup.dataDir, DAY)}.bak`;
+  try {
+    const logged = await setup.tools.feast_life_play({ activity: '窗边读书', note: '看到一只麻雀' });
+    assert.ok(!logged.failed, logged.text);
+    const before = await readPlay(setup.dataDir, DAY);
+    const ui = setup.world.webUi('zh');
+    const beforePanel = await ui.invoke('today', 'list', []);
+    await mkdir(backupDir);
+
+    const failedTool = await setup.tools.feast_life_skip({ reason: '临时不想被叫' });
+    assert.equal(failedTool.failed, true, '备份失败的 skip 工具应如实失败');
+    assert.match(failedTool.text, /备份失败/);
+    const failedPanel = await ui.invoke('today', 'freeSkip', []);
+    assert.equal(failedPanel.ok, false, '备份失败的面板 skip 应如实失败');
+    assert.deepEqual(await readPlay(setup.dataDir, DAY), before, '失败的 skip 不应写入 skipped 或改活动');
+    const afterFailure = await ui.invoke('today', 'list', []);
+    assert.deepEqual(afterFailure.actual, beforePanel.actual, '失败的 skip 不应污染面板实际记录');
+    assert.deepEqual(afterFailure.reminders.free, beforePanel.reminders.free, '失败的 skip 不应污染面板提醒状态');
+
+    await rmdir(backupDir);
+    const retry = await ui.invoke('today', 'freeSkip', []);
+    assert.equal(retry.ok, true, retry.message);
+    const saved = await readPlay(setup.dataDir, DAY);
+    assert.equal(saved.skipped, true);
+    assert.deepEqual(saved.done, before.done, '重试 skip 不能改动实际活动记录');
+    assert.equal((await ui.invoke('today', 'list', [])).reminders.free.status, 'paused');
+  } finally {
+    try { await rmdir(backupDir); } catch { /* 已在重试前移除 */ }
+    await setup.world.stop();
+  }
 });
 
 await report();

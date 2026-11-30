@@ -136,6 +136,7 @@ class Node {
 
   setAttribute(name, value) {
     this.attributes[name] = String(value);
+    if (name === 'class') this.className = String(value);
     if (name === 'id') this.id = String(value);
     if (name.startsWith('data-')) this.dataset[Node.dataKey(name)] = String(value);
   }
@@ -226,6 +227,7 @@ const originalComputedStyle = Object.getOwnPropertyDescriptor(globalThis, 'getCo
 Object.defineProperty(globalThis, 'getComputedStyle', { configurable: true, writable: true, value: (node) => node.style ?? {} });
 globalThis.document = {
   createElement: (tag) => new Node(tag),
+  createElementNS: (namespace, tag) => Object.assign(new Node(tag), { namespaceURI: namespace }),
   createTextNode: (t) => Object.assign(new Node('#text'), { _text: String(t) }),
   activeElement: null,
 };
@@ -266,6 +268,7 @@ async function openDishCard(root, name) {
   const card = find();
   assert.ok(card, `没找到 ${name} 那张卡`);
   card.fire('click');
+  await waitFor(() => root.querySelector('.feast-detail-n')?.textContent.includes(name), `${name}详情就绪`);
 }
 
 // --------------------------------------------------------------------------
@@ -443,14 +446,36 @@ async function mountPanels({ language = 'zh', failList = false, clock = null, cf
   return { world, bundle, decl, mount, root, invocations, timeouts, intervals, panels };
 }
 
+// UI page/selection limits are interaction contracts, not cuisine data counts.
+const MENU_INITIAL_ROWS = 24;
+const COMBO_INITIAL_CANDIDATES = 8;
+const COMBO_PICK_LIMIT = 12;
+
 function comboChips(root) {
+  const builder = root.querySelector('#feast-combo-panel-build');
+  if (builder?.hidden) root.querySelector('[data-combo-tab="build"]').click();
+  return root.querySelector('.feast-pick')?.querySelectorAll('.feast-chip') ?? [];
+}
+
+function findComboChip(root, name) {
+  let chip = comboChips(root).find((node) => node.textContent.includes(name));
+  if (chip) return chip;
+  const search = root.querySelector('.feast-build')?.querySelectorAll('input').find((input) => input.getAttribute('type') === 'search');
+  assert.ok(search, '缺套餐候选搜索框');
+  search.value = name;
+  search.fire('input');
+  chip = comboChips(root).find((node) => node.textContent.includes(name));
+  return chip;
+}
+
+async function showMenuAll(root) {
   for (let guard = 0; guard < 40; guard += 1) {
-    const more = root.querySelector('.feast-build')?.findAll((node) => node.tagName === 'BUTTON' && /再看 \d+ 道/.test(node.textContent))[0];
-    if (!more) return root.querySelectorAll('.feast-chip');
-    assert.equal(more.disabled, false, '分页入口应可点击');
-    more.click();
+    const more = root.findAll((node) => node.tagName === 'BUTTON' && /再看 \d+ 道/.test(node.textContent))[0];
+    if (!more) return;
+    more.fire('click');
+    await new Promise((resolve) => setTimeout(resolve, 0));
   }
-  throw new Error('套餐分页未能到达末页');
+  throw new Error('菜单分页未能到达末页');
 }
 
 function changeFormOf(root) {
@@ -462,7 +487,7 @@ function changeFormOf(root) {
 
 function threadInputOf(root) {
   const block = root.querySelectorAll('.feast-block')
-    .find((node) => node.querySelector('.feast-block-t')?.textContent === '她留下的线索');
+    .find((node) => node.querySelector('.feast-block-t')?.textContent === '还想继续的小事');
   const input = block?.querySelector('input.feast-activity');
   assert.ok(input, '缺线索区的想法输入框');
   return input;
@@ -491,12 +516,13 @@ test('菜单面板：挂载后拉到菜、画出首屏卡片、注入了样式',
   assert.ok(invocations.some((call) => call.method === 'list' && call.result), '挂载后应读取列表并收到回执');
   assert.ok(root.querySelector('style'), '没注入样式');
   const cards = root.querySelectorAll('.feast-card');
-  // 0.7.2 起首屏只画 MENU_PAGE 张，剩下的按「再看 N 道」加——
-  // 800 道一次全画是 8000 多个节点，而一屏最多看十几张。所以这里钉的是「分页」不是「全画」。
+  // 紧凑列表首屏只画 24 道；详情里仍保留标签和长描写，首屏不再重复堆叠。
   assert.ok(cards.length > 0, '一张卡都没画');
+  assert.equal(cards.length, MENU_INITIAL_ROWS, '首屏候选需限制为 24 道');
   assert.ok(cards.length < lib.dishes.length, `首屏不该把 ${lib.dishes.length} 道全画出来`);
   assert.ok(root.texts('feast-count')[0].includes(`共 ${lib.dishes.length} 道`));
-  assert.ok(root.texts('feast-tag').length > 0, '标签没画出来');
+  assert.equal(root.querySelectorAll('.feast-menu-row').length, cards.length, '菜品以紧凑行呈现');
+  assert.ok(root.querySelector('.feast-menu-mark'), '菜单装饰使用本地自绘标记');
   await world.stop();
 });
 
@@ -533,16 +559,18 @@ test('菜单面板：换筛选会回到第一页', async () => {
     await new Promise((r) => setTimeout(r, 0));
     const grown = root.querySelectorAll('.feast-card').length;
 
-    // 再筛一个结果很少的条件：应该回到第一页，而不是带着上一次的分页位置。
+    // 再筛一个条件：应回到紧凑首屏，而不是带着上一次的分页位置。
     const selects = root.findAll((n) => n.tagName === 'SELECT');
+    selects[1].focus();
     selects[1].value = '川菜';
     selects[1].fire('change');
-    // 川菜 45 道，一页 60 张装得下，所以「再看」不该出现。
-    await waitFor(() => root.querySelectorAll('.feast-card').length
-      === lib.dishes.filter((d) => d.cuisine === '川菜').length, '筛出川菜');
+    const chuanCount = lib.dishes.filter((d) => d.cuisine === '川菜').length;
+    await waitFor(() => root.querySelectorAll('.feast-card').length === Math.min(MENU_INITIAL_ROWS, chuanCount), '筛出川菜首屏');
+    assert.equal(document.activeElement?.getAttribute('data-menu-control'), 'cuisine', '筛选响应后键盘焦点仍在菜系');
     assert.ok(grown > 0);
-    assert.equal(root.querySelectorAll('.feast-card').length,
-      lib.dishes.filter((d) => d.cuisine === '川菜').length);
+    if (chuanCount > MENU_INITIAL_ROWS) assert.ok(root.findAll((n) => n.tagName === 'BUTTON' && /再看 \d+ 道/.test(n.textContent)).length);
+    await showMenuAll(root);
+    assert.equal(root.querySelectorAll('.feast-card').length, chuanCount);
   } finally {
     panels.lastHandle?.dispose?.();
   }
@@ -634,9 +662,10 @@ test('菜单面板：筛选下拉真的会带上条件再请求', async () => {
   selects[1].fire('change');
   // 不写死道数：菜会一直加，跟库里实际数对上就行。
   const chuanCount = lib.dishes.filter((d) => d.cuisine === '川菜').length;
-  await waitFor(() => root.querySelectorAll('.feast-card').length === chuanCount, `筛出 ${chuanCount} 道川菜`);
+  await waitFor(() => root.querySelectorAll('.feast-card').length === Math.min(MENU_INITIAL_ROWS, chuanCount), `筛出川菜紧凑首屏`);
   const last = invocations.filter((i) => i.method === 'list').pop();
   assert.equal(last.args[0].cuisine, '川菜');
+  await showMenuAll(root);
   assert.equal(root.querySelectorAll('.feast-card').length, chuanCount);
   await world.stop();
 });
@@ -858,6 +887,7 @@ test('一起吃饭页：没开席时能邀请，开席后能喂一口、散桌',
     bite.fire('click');
     await waitFor(() => invocations.some((i) => i.method === 'bite'), '没调 bite');
 
+    await waitFor(() => root.findByText('散桌')?.disabled === false, '喂一口后读取完成');
     root.findByText('散桌').fire('click');
     await waitFor(() => invocations.some((i) => i.method === 'end'), '没调 end');
   } finally {
@@ -884,6 +914,7 @@ test('一起吃饭页：默认六道推荐，可换批，并能切全部菜单�
     assert.equal(reroll.args[0].count, 6);
     assert.equal(reroll.args[0].exclude.length, 6, '换一批排除刚显示的六道');
 
+    await waitFor(() => invocations.filter((call) => call.method === 'suggest').at(-1)?.result, '换批读取完成');
     root.findByText(`全部菜单 · ${lib.dishes.length}`).fire('click');
     await waitFor(() => root.querySelectorAll('.feast-together-menu-item').length > 0, '全部菜单首屏显示菜品');
     const firstPageCount = invocations.filter((call) => call.method === 'list').at(-1).result.items.length;
@@ -1073,16 +1104,20 @@ test('套餐面板：勾几道 → 直接端，勾的那几道就是端过去的
   const { mount, invocations, world, panels } = await mountPanels();
   try {
     const root = await mount('combo');
-    const chips = root.querySelectorAll('.feast-chip');
-    assert.ok(chips.length > 100, `勾选区该有整库：${chips.length}`);
-    // 勾三道
+    const chips = comboChips(root);
+    assert.equal(lib.dishes.length, 824, '长列表测量应使用真实菜库');
+    assert.equal(chips.length, COMBO_INITIAL_CANDIDATES, `首屏候选应限为 8 道，而非整库：${chips.length}`);
+    // 搜索找到并攒三道；每次勾选后键盘焦点应留在当前候选。
     const want = ['麻婆豆腐', '东坡肉', '腌笃鲜'];
     for (const name of want) {
-      const chip = comboChips(root).find((c) => c.textContent.includes(name));
-      assert.ok(chip, `勾选区里没找到${name}`);
+      const chip = findComboChip(root, name);
+      assert.ok(chip, `候选搜索里没找到${name}`);
+      chip.focus();
       chip.fire('click');
+      assert.equal(document.activeElement?.getAttribute('data-combo-candidate-id'), chip.getAttribute('data-combo-candidate-id'), '勾选后键盘焦点仍在候选上');
       await new Promise((r) => setTimeout(r, 0));
     }
+    assert.equal(root.querySelectorAll('.feast-combo-selected-item').length, 3, '选中项在单独区域可见');
     const card = root.querySelectorAll('.feast-build')[0];
     assert.ok(card.textContent.includes('已选 3'), `该显示已选 3 道：${card.textContent.slice(-80)}`);
 
@@ -1108,11 +1143,11 @@ test('套餐面板：攒一桌存下来，重开面板还在', async () => {
   const { mount, invocations, world, panels } = await mountPanels();
   try {
     let root = await mount('combo');
-    const chips = () => comboChips(root);
-    chips().find((c) => c.textContent.includes('麻婆豆腐')).fire('click');
+    const chipFor = (name) => findComboChip(root, name);
+    chipFor('麻婆豆腐').fire('click');
     await new Promise((r) => setTimeout(r, 0));
     root = root; // 重绘后 root 还在
-    chips().find((c) => c.textContent.includes('东坡肉')).fire('click');
+    chipFor('东坡肉').fire('click');
     await new Promise((r) => setTimeout(r, 0));
 
     const input = root.findAll((n) => n.tagName === 'INPUT').find((i) => i.placeholder.includes('名字'));
@@ -1158,7 +1193,7 @@ test('菜单面板：搜索框打完字重拉，焦点和光标还在输入框�
     search.selectionStart = 2;
     search.selectionEnd = 2; // 光标在词尾
     search.fire('compositionend'); // 组词结束才真正去搜
-    await waitFor(() => root.querySelectorAll('.feast-card').length < allCount, '按词筛出结果');
+    await waitFor(() => !root.contains(search) && document.activeElement?.value === '豆腐', '按词筛出结果');
 
     const active = document.activeElement;
     assert.ok(active, '重画后焦点还在');
@@ -1193,6 +1228,86 @@ test('一起吃饭页：记「我在吃」的草稿在同会话重开页面后�
   await world.stop();
 });
 
+test('套餐紧凑浏览：真实 824 道菜只露 8 个候选，触控目标与窄屏规则在 bundle 中', async () => {
+  const { mount, world, panels } = await mountPanels();
+  try {
+    const root = await mount('combo');
+    assert.equal(lib.dishes.length, 824, '应使用真实菜品 bundle 数据');
+    assert.equal(comboChips(root).length, COMBO_INITIAL_CANDIDATES, '初始键盘停靠候选从整库缩到 8 个');
+    assert.ok(root.querySelector('.feast-build').textContent.includes('候选 8 / 824 道'), '显示候选与总量');
+    const css = root.querySelector('style').textContent;
+    assert.match(css, /\.feast-chip\{[^}]*min-height:44px/, '候选触控目标不少于 44px');
+    assert.match(css, /\.feast-set-acts button\{min-width:44px;min-height:44px\}/, '套餐主动作触控目标不少于 44px');
+    assert.match(css, /\.feast-menu-row\{[^}]*min-height:44px/, '菜单行触控目标不少于 44px');
+    assert.match(css, /@media\(max-width:480px\)/, 'bundle 包含窄屏布局');
+    assert.match(css, /\.feast-menu-row\{grid-template-columns:16px minmax\(0,1fr\)/, '窄屏菜单行切成单一信息列');
+
+    const candidate = findComboChip(root, '麻婆豆腐');
+    assert.ok(candidate, '可用本地菜名搜索到真实菜');
+    candidate.focus();
+    candidate.fire('click');
+    const remove = root.querySelector('.feast-combo-selected')?.querySelector('button');
+    assert.ok(remove?.getAttribute('aria-label')?.includes('麻婆豆腐'), '移除操作有菜名可读标签');
+    remove.focus();
+    remove.fire('click');
+    assert.equal(root.querySelectorAll('.feast-combo-selected-item').length, 0, '移除后选中清空');
+    assert.equal(document.activeElement?.getAttribute('type'), 'search', '移除最后一道后焦点回搜索框');
+  } finally {
+    panels.lastHandle?.dispose?.();
+  }
+  await world.stop();
+});
+
+test('套餐翻页恢复：新布局展开到三页后重开仍保留候选数量', async () => {
+  const setup = await mountPanels();
+  try {
+    const root = await setup.mount('combo');
+    root.querySelector('[data-combo-more="true"]').click();
+    root.querySelector('[data-combo-more="true"]').click();
+    assert.equal(comboChips(root).length, COMBO_INITIAL_CANDIDATES * 3);
+    await setup.mount('menu'); await setup.mount('combo');
+    assert.equal(comboChips(root).length, COMBO_INITIAL_CANDIDATES * 3, '同会话重开保留主动展开的三页');
+  } finally { setup.panels.lastHandle?.dispose?.(); await setup.world.stop(); }
+});
+
+test('套餐浏览：筛选和分页保留键盘焦点，输入法与已选项独立，12 道上限不丢草稿', async () => {
+  const setup = await mountPanels();
+  try {
+    const root = await setup.mount('combo');
+    const category = root.querySelectorAll('select')[0];
+    category.focus(); category.value = '汤羹'; category.fire('change');
+    assert.equal(document.activeElement?.getAttribute('data-combo-filter'), 'category', '筛选重绘后焦点留在类别');
+    const reset = root.querySelectorAll('select')[0];
+    reset.focus(); reset.value = ''; reset.fire('change');
+    const more = root.querySelector('[data-combo-more="true"]');
+    more.focus(); more.click();
+    assert.equal(comboChips(root).length, COMBO_INITIAL_CANDIDATES * 2, '按需增加八道');
+    assert.equal(document.activeElement?.getAttribute('data-combo-more'), 'true', '分页后焦点仍在分页入口');
+    const search = root.querySelector('.feast-build').querySelectorAll('input').find((n) => n.type === 'search');
+    search.focus(); search.value = '豆腐'; search.oninput({ isComposing: true });
+    assert.equal(comboChips(root).length, COMBO_INITIAL_CANDIDATES * 2, '组词中保留当前 DOM');
+    search.fire('compositionend');
+    assert.equal(document.activeElement, search, '组合输入结束后保留搜索焦点');
+    assert.equal(search.value, '豆腐');
+    for (const dish of lib.dishes.slice(0, 12)) findComboChip(root, dish.name).click();
+    assert.equal(root.querySelectorAll('.feast-combo-selected-item').length, COMBO_PICK_LIMIT, '可选满十二道');
+    findComboChip(root, lib.dishes[12].name).click();
+    assert.equal(root.querySelectorAll('.feast-combo-selected-item').length, COMBO_PICK_LIMIT, '第十三道不能加入');
+    assert.match(root.textContent, /一桌最多 12 道/);
+    const first = root.querySelectorAll('[data-combo-remove-id]')[0];
+    const nextId = root.querySelectorAll('[data-combo-remove-id]')[1].getAttribute('data-combo-remove-id');
+    first.focus(); first.click();
+    assert.equal(document.activeElement?.getAttribute('data-combo-remove-id'), nextId, '移除后转到下一个已选项');
+    const savedQuery = search.value;
+    await setup.mount('menu');
+    await setup.mount('combo');
+    assert.equal(root.querySelectorAll('.feast-combo-selected-item').length, COMBO_PICK_LIMIT - 1, '同会话重开保留已选草稿');
+    const restored = root.querySelector('.feast-build').querySelectorAll('input').find((n) => n.type === 'search');
+    assert.equal(restored.value, savedQuery, '重开保留候选搜索');
+    assert.ok(!setup.invocations.some((c) => ['save', 'serve', 'remove'].includes(c.method)), '浏览和草稿移除不执行持久化或端桌');
+  } finally { setup.panels.lastHandle?.dispose?.(); await setup.world.stop(); }
+});
+
 test('套餐面板：攒桌搜索打字不丢焦点，点靠下的 chip 后滚动位置不跳顶', async () => {
   const { mount, world, panels } = await mountPanels();
   try {
@@ -1209,19 +1324,21 @@ test('套餐面板：攒桌搜索打字不丢焦点，点靠下的 chip 后滚�
     assert.equal(search.selectionStart, 2, '光标位置放回去了');
     assert.ok(root.querySelector('.feast-pick'), '筛选后勾选区还在');
 
-    // 清掉搜索回到全量，把勾选区滚下去再点 chip：不该弹回顶
-    search.value = '';
+    // 搜索命中目标后将候选区滚动，再以键盘焦点选中：列表位置与焦点都保留。
+    search.value = '麻婆豆腐';
     search.fire('input');
     const pick = root.querySelector('.feast-pick');
-    assert.ok(pick, '缺勾选区');
+    assert.ok(pick, '缺候选区');
     pick.scrollTop = 250;
-    const chip = comboChips(root).find((c) => c.textContent.includes('麻婆豆腐'));
-    assert.ok(chip, '全量列表里该有麻婆豆腐');
+    pick.fire('scroll');
+    const chip = findComboChip(root, '麻婆豆腐');
+    assert.ok(chip, '搜索结果里该有麻婆豆腐');
+    chip.focus();
     chip.fire('click');
     const nextPick = root.querySelector('.feast-pick');
-    assert.equal(nextPick.scrollTop, 250, '点 chip 后勾选区不该跳回顶');
-    assert.ok(nextPick.querySelectorAll('.feast-chip').some((c) => c.classList.contains('is-on')
-      && c.textContent.includes('麻婆豆腐')), 'chip 勾上了');
+    assert.equal(nextPick.scrollTop, 250, '勾选后候选区不该跳回顶');
+    assert.ok(document.activeElement?.getAttribute('aria-pressed') === 'true', '勾选后键盘焦点仍在按钮上');
+    assert.ok(root.querySelector('.feast-combo-selected').textContent.includes('麻婆豆腐'), '选中菜在单独区域可见');
   } finally {
     panels.lastHandle?.dispose?.();
   }
@@ -1232,10 +1349,10 @@ test('套餐面板：攒的桌能改（名字和勾选带进攒桌区，保存�
   const { mount, invocations, world, panels } = await mountPanels();
   try {
     const root = await mount('combo');
-    const chips = () => comboChips(root);
-    chips().find((c) => c.textContent.includes('麻婆豆腐')).fire('click');
+    const chipFor = (name) => findComboChip(root, name);
+    chipFor('麻婆豆腐').fire('click');
     await new Promise((r) => setTimeout(r, 0));
-    chips().find((c) => c.textContent.includes('东坡肉')).fire('click');
+    chipFor('东坡肉').fire('click');
     await new Promise((r) => setTimeout(r, 0));
     const input = root.findAll((n) => n.tagName === 'INPUT').find((i) => i.placeholder.includes('名字'));
     input.value = '改前桌';
@@ -1250,11 +1367,12 @@ test('套餐面板：攒的桌能改（名字和勾选带进攒桌区，保存�
     const nameInput = root.findAll((n) => n.tagName === 'INPUT').find((i) => i.placeholder.includes('名字'));
     assert.equal(nameInput.value, '改前桌', '名字带进了攒桌区');
     assert.ok(root.querySelector('.feast-build').textContent.includes('已选 2'), '勾选带进了攒桌区');
-    assert.ok(root.querySelectorAll('.feast-chip').some((c) => c.classList.contains('is-on')
-      && c.textContent.includes('麻婆豆腐')), '原来勾的菜还亮着');
+    const selected = root.querySelector('.feast-combo-selected');
+    assert.ok(selected.textContent.includes('麻婆豆腐') && selected.textContent.includes('东坡肉'), '原来选的菜独立于当前搜索展示');
+    assert.equal(findComboChip(root, '麻婆豆腐').getAttribute('aria-pressed'), 'true', '搜回原菜仍标为已选');
 
     // 加一道再存：这次 save 要带 id，改的是同一张桌
-    comboChips(root).find((c) => c.textContent.includes('腌笃鲜')).fire('click');
+    findComboChip(root, '腌笃鲜').fire('click');
     await new Promise((r) => setTimeout(r, 0));
     root.querySelectorAll('.feast-set-acts').at(-1).findAll((n) => n.tagName === 'BUTTON')
       .find((b) => b.textContent.trim() === '改').fire('click');
@@ -1273,8 +1391,8 @@ test('套餐面板：删要按两次（第一次只亮确认话术，第二次�
   const { mount, invocations, world, panels } = await mountPanels();
   try {
     const root = await mount('combo');
-    const chips = () => comboChips(root);
-    chips().find((c) => c.textContent.includes('麻婆豆腐')).fire('click');
+    const chipFor = (name) => findComboChip(root, name);
+    chipFor('麻婆豆腐').fire('click');
     await new Promise((r) => setTimeout(r, 0));
     const input = root.findAll((n) => n.tagName === 'INPUT').find((i) => i.placeholder.includes('名字'));
     input.value = '待删桌';
@@ -1307,7 +1425,7 @@ test('套餐面板：英文界面的按钮和标题是英文', async () => {
   try {
     const root = await mount('combo');
     const text = root.textContent;
-    assert.ok(text.includes('Ready-made sets'), '缺英文标题');
+    assert.ok(text.includes('Ready-made tables (8)'), '缺英文亚页签');
     assert.ok(text.includes('Serve this table'), '缺英文按钮');
     assert.ok(text.includes('Build a table'), '缺英文攒桌标题');
     // 套餐名、菜名是数据，跟整个菜品库一样是中文——英文界面不译数据。
@@ -1340,10 +1458,11 @@ test('今天首页：摘要区分计划与事实，线程和存储操作调用�
     await mount('today');
     assert.ok(root.textContent.includes('今天留下的事'));
     assert.ok(root.textContent.includes('午饭') && root.textContent.includes('一起吃'));
-    assert.ok(root.textContent.includes('她邀请你一起吃饭'));
+    assert.ok(root.textContent.includes('她说想和你一起吃饭'));
     assert.ok(root.textContent.includes('这是计划，不代表事情已经发生'));
     assert.ok(root.textContent.includes('水果') || root.textContent.includes('有一份餐点'));
-    assert.ok(root.textContent.includes('她留下: 买花'));
+    assert.ok(root.querySelector('[data-ux-island="thread-list"]').textContent.includes('买花'));
+    assert.ok(root.findAll(n=>n.getAttribute('aria-label')?.includes('她留下')&&n.getAttribute('aria-label').includes('路过花店')).length,'小事来源在可访问上下文中保留');
     const threadInput = threadInputOf(root);
     assert.ok(threadInput && threadInput.tagName === 'INPUT', '缺想法输入框');
     assert.equal(threadInput.maxLength, 120, '想法输入框仍须保留 120 字上限');
@@ -1390,11 +1509,11 @@ test('今天面板：thread 完成与搁下、pending 重发走正确动作', as
       && invocations.filter((i) => i.method === 'list').length >= 2 && latestCall(invocations, 'list')?.result, 'plan retry 和刷新回执');
     await endTurn();
     assert.deepEqual(invocations.find((i) => i.method === 'plan' && i.args[0]?.retry).args, [{ retry: true }]);
-    root.findByText('完成').fire('click');
+    root.findByText('做过了').fire('click');
     await waitFor(() => invocations.find((i) => i.method === 'thread' && i.args[0]?.status === 'done')?.result?.ok
       && invocations.filter((i) => i.method === 'list').length >= 3 && latestCall(invocations, 'list')?.result, 'thread done 与刷新回执');
     await endTurn();
-    const drop = root.findByText('搁下');
+    const drop = root.findByText('先放下');
     assert.ok(drop, '第二条活跃 thread 应仍可操作');
     drop.fire('click');
     await waitFor(() => invocations.some((i) => i.method === 'thread' && i.args[0]?.status === 'dropped'), 'thread dropped 调用');
@@ -1563,8 +1682,8 @@ test('今天面板：明天标题始终在状态之前，折叠、刷新和中�
     let tomorrow = null;
     const setup = await mountPanels({ language, todayList: (base) => ({ ...base, tomorrow }) });
     const label = language === 'en' ? 'Tomorrow' : '明天';
-    const expand = language === 'en' ? 'Expand full timeline' : '展开完整时间线';
-    const collapse = language === 'en' ? 'Collapse full timeline' : '收起完整时间线';
+    const expand = language === 'en' ? 'Expand tomorrow’s timeline' : '展开明天的时间线';
+    const collapse = language === 'en' ? 'Collapse tomorrow’s timeline' : '收起明天的时间线';
     try {
       const root = await setup.mount('today');
       const verify = () => {
@@ -1707,9 +1826,12 @@ test('今天面板：关掉 lifeEnabled 时给一句说明，不硬画时间线'
   const clock = { now: Date.parse('2026-11-05T12:05:00+08:00') };
   const { mount, world, panels } = await mountPanels({ clock, cfg: { lifeEnabled: false } });
   try {
+    const view = await world.webUi('zh').invoke('today', 'list', []);
+    assert.equal(view.free.manualAvailable, false, 'life master 关闭时不可手动开始');
     const root = await mount('today');
     assert.ok(root.textContent.includes('关着'), `关掉时该有说明：${root.textContent.slice(0, 120)}`);
     assert.equal(root.querySelectorAll('.feast-tl-row').length, 0, '关掉时不该画时间线');
+    assert.equal(root.findByText('现在就想动'), null, 'life master 关闭时不显示手动开始');
   } finally {
     panels.lastHandle?.dispose?.();
   }
@@ -1802,14 +1924,22 @@ test('今天面板：只在有可填空档时显示主动补充，点击仅调�
   } finally { available.panels.lastHandle?.dispose?.(); await available.world.stop(); }
 });
 
-test('今天面板：自由时间关着时只说一句，不硬画进度', async () => {
+test('今天面板：关闭自动提醒后仍可手动开始，但没有可跳过的提醒', async () => {
   const clock = { now: Date.parse('2026-11-05T12:05:00+08:00') };
-  const { mount, world, panels } = await mountPanels({ clock, cfg: { lifeFreeEnabled: false } });
+  const { mount, world, panels, invocations } = await mountPanels({ clock, cfg: { lifeFreeEnabled: false } });
   try {
+    const view = await world.webUi('zh').invoke('today', 'list', []);
+    assert.equal(view.free.enabled, false, '自动提醒应保持关闭');
+    assert.equal(view.free.manualAvailable, true, 'life master 开着且记录可读时，手动动作仍可用');
     const root = await mount('today');
     const block = root.querySelectorAll('.feast-block').find((b) => b.textContent.includes('她自己的时间'));
     assert.ok(block, '缺自由时间那一块');
     assert.ok(block.textContent.includes('关着'), `关着时该有说明：${block.textContent.slice(0, 100)}`);
+    const start = root.findByText('现在就想动');
+    assert.ok(start, '提醒关闭不应隐藏手动开始');
+    assert.equal(root.findByText('今天先别叫了'), null, '自动提醒关闭时没有可跳过的提醒');
+    start.fire('click');
+    await waitFor(() => invocations.some((i) => i.method === 'freeStart'), '手动开始调用 freeStart');
   } finally {
     panels.lastHandle?.dispose?.();
   }
@@ -1877,7 +2007,7 @@ test('今天面板：预览后日程变化时 revision 拒绝关闭并清除旧�
     const submit = calls.find((i) => i.args[0].action !== 'preview' && i.args[0].action !== 'undo');
     assert.equal(calls.length, 2);
     assert.equal(submit.args[0].revision, preview.result.revision);
-    assert.ok(root.querySelector('.feast-toast')?.textContent.includes('日程已经变化'));
+    assert.ok(root.querySelector('.feast-view-status')?.textContent.includes('日程已经变化'));
     const latest = await (await world.webUi('zh')).invoke('today', 'list', []);
     assert.equal(latest.work, true, '并发修改后仍保持上班状态');
   } finally { panels.lastHandle?.dispose?.(); await world.stop(); }
@@ -1993,7 +2123,7 @@ test('长期排程开关：关闭不触碰当日日程，仍可单独清理今�
     await waitFor(() => latestCall(failed.invocations, 'workPolicy')?.result?.ok === false && toastMatching(root, /保存失败/), '失败回执与提示');
     await waitFor(() => root.findByText('关闭长期工作排程')?.disabled === false, '失败后可重试');
     assert.equal(root.findByText('开启长期工作排程').disabled, true);
-    assert.ok(root.querySelector('.feast-toast')?.textContent.includes('保存失败'));
+    assert.ok(root.querySelector('.feast-view-status')?.textContent.includes('保存失败'));
   } finally { failed.panels.lastHandle?.dispose?.(); await failed.world.stop(); }
 });
 
@@ -2107,7 +2237,10 @@ test('菜单换口味：最多三道可开详情，推荐和查看都不 feed、
   try {
     const root = await setup.mount('menu');
     const before = await setup.decl.invoke('history', 'list', []);
-    root.findByText('今天换换口味').click();
+    assert.equal(root.querySelector('.feast-discovery').querySelectorAll('.feast-chip').length, 3, '进入菜单主动推荐三道');
+    const previous = latestCall(setup.invocations, 'recommend');
+    root.findByText('换一批').click();
+    await waitFor(() => latestCall(setup.invocations, 'recommend') !== previous && latestCall(setup.invocations, 'recommend')?.result, '换一批推荐回执');
     await waitFor(() => root.querySelector('.feast-discovery'), '候选出现');
     const picks = root.querySelector('.feast-discovery').querySelectorAll('.feast-chip');
     const call = latestCall(setup.invocations, 'recommend');
@@ -2286,7 +2419,7 @@ async function seedPast(setup, date, text) {
 }
 
 function expandTimeline(root) {
-  const toggle = root.querySelector('.feast-timeline-toggle');
+  const toggle = root.querySelector('[data-ux-island="timeline"]')?.querySelector('.feast-timeline-toggle');
   assert.ok(toggle, '缺完整时间线开关');
   if (/展开/.test(toggle.textContent)) toggle.click();
 }
@@ -2328,7 +2461,7 @@ test('菜单链：按搜索及分类浏览→进详情→返回→跨面板回�
   const dishButton = () => root.querySelector('[data-dish-id="mapo-tofu"]');
   const select = root.querySelectorAll('select')[1];
   select.value = '川菜'; select.fire('change');
-  await waitFor(() => root.querySelectorAll('.feast-card').length === lib.dishes.filter((d) => d.cuisine === '川菜').length, '川菜列表落地');
+  await waitFor(() => root.querySelectorAll('.feast-card').length === Math.min(MENU_INITIAL_ROWS, lib.dishes.filter((d) => d.cuisine === '川菜').length), '川菜列表落地');
   setInput(root.findAll((node) => node.tagName === 'INPUT').find((node) => node.placeholder.includes('搜菜名')), '麻婆豆腐');
   await waitFor(() => latestCall(setup.invocations, 'list')?.result && root.querySelectorAll('.feast-card').length === 1 && dishButton(), '搜出目标菜');
   root.clientHeight = 400; root.scrollHeight = 1000;
@@ -2357,7 +2490,7 @@ test('仅浏览状态可落盘：fresh bundle 恢复同 scope 菜单筛选，不
   setInput(root.findAll((node) => node.tagName === 'INPUT').find((node) => node.placeholder.includes('搜菜名')), '豆腐');
   await waitFor(() => latestCall(setup.invocations, 'list')?.args[0]?.query === '豆腐' && latestCall(setup.invocations, 'list').result, '菜单浏览状态已更新');
   await setup.mount('combo');
-  comboChips(root).find((node) => node.textContent.includes('麻婆豆腐')).click();
+  findComboChip(root, '麻婆豆腐').click();
   setInput(root.findAll((n) => n.tagName === 'INPUT').find((n) => n.placeholder.includes('名字')), '私人套餐草稿！');
   const ownTable = () => root.querySelectorAll('.feast-set').find((node) => node.textContent.includes('确认状态测试桌'));
   ownTable().findByText('删').click();
@@ -2627,7 +2760,7 @@ test('套餐保存失败保留名字与勾选；成功后读失败明确已完�
     return result;
   } });
   const root = await setup.mount('combo');
-  comboChips(root).find((chip) => chip.textContent.includes('麻婆豆腐')).click();
+  findComboChip(root, '麻婆豆腐').click();
   const nameInput = () => root.findAll((n) => n.tagName === 'INPUT').find((n) => n.placeholder.includes('名字'));
   const save = () => root.querySelector('.feast-build').findByText('攒一桌');
   setInput(nameInput(), '失败也留住的一桌');
@@ -2657,7 +2790,7 @@ test('菜单详情读取失败：保留原 grid、筛选与滚动，重试读取
   const cuisine = root.querySelectorAll('select')[1];
   cuisine.value = '川菜'; cuisine.fire('change');
   await waitFor(() => latestCall(setup.invocations, 'list')?.result
-    && root.querySelectorAll('.feast-card').length === lib.dishes.filter((dish) => dish.cuisine === '川菜').length, '分类列表就绪');
+    && root.querySelectorAll('.feast-card').length === Math.min(MENU_INITIAL_ROWS, lib.dishes.filter((dish) => dish.cuisine === '川菜').length), '分类列表就绪');
   setInput(root.findAll((node) => node.tagName === 'INPUT').find((node) => node.placeholder.includes('搜菜名')), '麻婆豆腐');
   await waitFor(() => latestCall(setup.invocations, 'list')?.args[0]?.query === '麻婆豆腐'
     && latestCall(setup.invocations, 'list')?.result && root.querySelectorAll('.feast-card').length === 1, '搜索最终结果就绪');
@@ -2687,6 +2820,238 @@ test('菜单详情读取失败：保留原 grid、筛选与滚动，重试读取
   assert.equal(root.querySelectorAll('select')[1].value, '川菜');
   assert.equal(root.findAll((node) => node.tagName === 'INPUT').find((node) => node.placeholder.includes('搜菜名')).value, '麻婆豆腐');
   assert.equal(root.scrollTop, 118);
+});
+
+
+// Daily/history/invitation feedback regressions: real invoke contract, isolated data.
+test('今天首次读取失败只有一个重试，没有虚构保留内容；已有内容失败保留原节点', async () => {
+  let fail=true;
+  const setup=await mountPanels({invokeHook:(call,next)=>{if(call.panelId==='today'&&call.method==='list'&&fail)throw Error('暂不可读');return next();}});
+  const root=await setup.mount('today');
+  const status=root.querySelector('.feast-view-status');
+  assert.match(status.textContent,/暂时无法读取/);
+  assert.doesNotMatch(root.textContent,/原内容已保留/);
+  assert.equal(root.findAll(n=>n.tagName==='BUTTON'&&n.textContent==='重试读取').length,1);
+  fail=false;status.querySelector('button').click();
+  await waitFor(()=>root.querySelector('[data-ux-island="current"]'),'重试读出今天');
+  const current=root.querySelector('[data-ux-island="current"]');
+  fail=true;setup.intervals.find(i=>i.ms===60_000).fn();
+  await waitFor(()=>/原内容已保留/.test(status.textContent),'刷新失败保留提示');
+  assert.equal(root.querySelector('[data-ux-island="current"]'),current);
+  assert.equal(root.findAll(n=>n.tagName==='BUTTON'&&n.textContent==='重试读取').length,1);
+});
+
+test('今天写明天成功但读取失败：禁止重复写入，单一重试只读取', async () => {
+  let fail=false;
+  const setup=await mountPanels({invokeHook:async(call,next)=>{
+    if(call.panelId==='today'&&call.method==='list'&&fail)throw Error('回读失败');
+    const result=await next();if(call.method==='plan'&&result?.ok)fail=true;return result;
+  }});
+  const root=await setup.mount('today');
+  root.findByText('请她写明天').click();
+  const status=root.querySelector('.feast-view-status');
+  await waitFor(()=>/已完成.*暂未更新/.test(status.textContent),'完成而未回读');
+  const ask=root.findByText('已经跟她说了…');
+  assert.ok(ask && ask.disabled,'旧动作锁定');ask.click();
+  assert.equal(setup.invocations.filter(c=>c.method==='plan').length,1);
+  assert.equal(status.querySelectorAll('button').length,1);
+  fail=false;status.querySelector('button').click();
+  await waitFor(()=>root.querySelector('[data-ux-island="tomorrow"]').textContent.includes('等她写'),'只读取待回应状态');
+  assert.equal(setup.invocations.filter(c=>c.method==='plan').length,1);
+  assert.ok(!status.querySelector('button'),'恢复后撤掉重试');
+});
+
+test('一起吃饭邀请失败留草稿，成功后回读失败只重读，回读成功清除错误', async () => {
+  let phase='write';
+  const setup=await mountPanels({invokeHook:async(call,next)=>{
+    if(call.panelId==='together'&&call.method==='invite'&&phase==='write')return {ok:false,message:'邀请未完成'};
+    if(call.panelId==='together'&&['list','suggest'].includes(call.method)&&phase==='read')throw Error('列表不可读');
+    const result=await next();if(call.method==='invite'&&result?.ok)phase='read';return result;
+  }});
+  const root=await setup.mount('together');
+  const input=()=>root.querySelector('input');setInput(input(),'想一起尝一口');
+  root.findByText('🍽 一起吃').click();
+  await waitFor(()=>/邀请未完成/.test(root.querySelector('.feast-view-status').textContent)&&!root.findByText('🍽 一起吃').disabled,'真实失败');
+  assert.equal(input().value,'想一起尝一口');
+  phase='success';root.findByText('🍽 一起吃').click();
+  const status=root.querySelector('.feast-view-status');
+  await waitFor(()=>/已完成.*暂未更新/.test(status.textContent),'邀请成功而回读失败');
+  assert.ok(root.findByText('🍽 一起吃').disabled);
+  assert.equal(status.querySelectorAll('button').length,1);
+  phase='recovered';status.querySelector('button').click();
+  await waitFor(()=>root.findByText('散桌')&&!root.findByText('散桌').disabled,'回读恢复');
+  assert.equal(setup.invocations.filter(c=>c.method==='invite').length,2,'一次失败一次成功');
+  assert.doesNotMatch(status.textContent,/暂未更新|失败/);
+  assert.ok(!status.querySelector('button'));
+});
+
+test('一起吃饭邀请倒计时和过期回读准确，拒绝不通知说明明确，卸载取消定时器', async () => {
+  const clock={now:Date.parse('2026-11-05T12:00:00+08:00')};
+  const setup=await mountPanels({clock,cfg:{togetherInviteMin:5}});
+  await setup.world.tools().find(t=>t.name==='feast_together').handler({action:'invite'});
+  const root=await setup.mount('together');
+  assert.doesNotMatch(root.textContent,/现在没在一起吃/);
+  assert.match(root.textContent,/不会通知她/);
+  assert.match(root.textContent,/还剩约 5 分钟/);
+  const timer=setup.intervals.find(i=>i.ms===60_000);assert.ok(timer);
+  clock.now+=60_000;timer.fn();
+  await waitFor(()=>/还剩约 4 分钟/.test(root.textContent),'倒计时随真实后端时钟减少');
+  clock.now+=6*60_000;timer.fn();
+  await waitFor(()=>root.textContent.includes('现在没在一起吃'),'邀请到期自动收起');
+  assert.equal(setup.invocations.filter(c=>['invite','accept','decline'].includes(c.method)).length,0,'过期只读取不替用户回应');
+  setup.panels.lastHandle.dispose();assert.ok(timer.disposed);
+});
+
+
+test('邀请已提交但响应丢失不声称失败，先读状态且不重复邀请', async () => {
+  let lost=true;
+  const setup=await mountPanels({invokeHook:async(call,next)=>{
+    const result=await next();
+    if(call.method==='invite'&&lost){lost=false;throw Error('回执丢失');}
+    return result;
+  }});
+  const root=await setup.mount('together');root.findByText('🍽 一起吃').click();
+  const status=root.querySelector('.feast-view-status');
+  await waitFor(()=>/暂未确认操作结果/.test(status.textContent),'结果不确定提示');
+  assert.ok(root.findByText('🍽 一起吃').disabled);
+  assert.doesNotMatch(status.textContent,/操作未完成/);
+  status.querySelector('button').click();
+  await waitFor(()=>root.findByText('散桌')&&!root.findByText('散桌').disabled,'重读已开桌状态');
+  assert.equal(setup.invocations.filter(c=>c.method==='invite').length,1);
+  assert.match(status.textContent,/显示已更新/);
+});
+
+test('B 档菜单：主动推荐、风味标签、行内端菜直达真实 feed，保留筛选和滚动', async () => {
+  const setup = await mountPanels({ language: 'en' });
+  const root = await setup.mount('menu');
+  const recommendation = latestCall(setup.invocations, 'recommend');
+  assert.equal(root.querySelector('.feast-discovery').querySelectorAll('.feast-quick-serve').length, 3);
+  assert.equal(recommendation.result.items.length, 3);
+  const entry = root.querySelector('.feast-menu-entry');
+  const dishId = entry.querySelector('.feast-card').getAttribute('data-dish-id');
+  const dish = latestCall(setup.invocations, 'list').result.items.find((item) => item.id === dishId);
+  assert.equal(entry.querySelectorAll('.feast-tag').length, Math.min(2, dish.tasteTags.length));
+  assert.ok(entry.textContent.includes(dish.name), '英文保留原菜名');
+  const labels = { 辣: 'Heat', 麻: 'Numbing', 咸: 'Saltiness', 鲜: 'Umami', 甜: 'Sweetness', 酸: 'Sourness', 苦: 'Bitterness', 油: 'Oiliness', 香: 'Aroma' };
+  assert.deepEqual(entry.querySelectorAll('.feast-tag').map((tag) => tag.textContent), dish.tasteTags.slice(0, 2).map((tag) => labels[tag]));
+  readPosition(root, 143);
+  entry.querySelector('.feast-quick-serve').click();
+  await waitFor(() => root.querySelector('.feast-strip')?.textContent.includes(dish.name), '行内端菜回读');
+  assert.deepEqual(latestCall(setup.invocations, 'feed').args, [dishId]);
+  assert.equal(setup.invocations.filter((call) => call.method === 'dish').length, 0, '无需打开详情');
+  assert.equal(root.scrollTop, 143);
+  assert.equal(root.querySelectorAll('.feast-card').length, MENU_INITIAL_ROWS);
+});
+
+test('B 档今天：名片整合导航和开关，此刻、预览和完整时间线共卡，快照保留表单', async () => {
+  const clock = { now: Date.parse('2026-11-05T12:05:00+08:00') };
+  const setup = await mountPanels({ clock });
+  const root = await setup.mount('today');
+  const identity = root.querySelector('.feast-today-identity');
+  assert.ok(identity.querySelector('.feast-date-navigation'));
+  assert.ok(identity.querySelector('.feast-work-pill'));
+  assert.ok(identity.querySelector('[aria-pressed]'));
+  const card = root.querySelector('[data-today-island="timeline"]');
+  assert.ok(card.querySelector('[data-ux-island="current"]'));
+  assert.ok(card.querySelector('[data-ux-island="next"]'));
+  assert.ok(card.querySelector('[data-ux-island="timeline"]'));
+  expandTimeline(root);
+  const row = card.querySelector('.feast-tl-row');
+  row.click();
+  const activity = root.querySelector('.feast-management').querySelector('.feast-activity');
+  assert.ok(activity.value, '点计划仍填入改主意表单');
+  const original = activity.value;
+  const current = card.querySelector('[data-ux-island="current"]');
+  clock.now += 60_000;
+  setup.intervals.find((timer) => timer.ms === 60_000).fn();
+  await waitFor(() => card.querySelector('[data-ux-island="current"]') !== current, '此刻局部刷新');
+  assert.ok(root.contains(activity));
+  assert.equal(activity.value, original);
+  assert.ok(root.querySelector('.feast-today-identity').contains(identity.querySelector('.feast-date-navigation')));
+  assert.equal(card.querySelector('[data-ux-island="timeline"]').querySelector('button').getAttribute('aria-expanded'), 'true');
+});
+
+test('B 档一起吃：空态三道可带原话邀请，开席六道不堆未尝标签', async () => {
+  const setup = await mountPanels();
+  const root = await setup.mount('together');
+  const preview = root.querySelector('.feast-together-preview');
+  assert.equal(preview.querySelectorAll('.feast-together-dish').length, 3);
+  const name = preview.querySelector('.feast-card-n').textContent;
+  setInput(root.querySelector('input'), '今天慢慢吃');
+  preview.querySelector('button').click();
+  await waitFor(() => root.findByText('散桌') && !root.findByText('散桌').disabled, '菜卡邀请开席');
+  assert.match(latestCall(setup.invocations, 'invite').args[0].note, /今天慢慢吃/);
+  assert.ok(latestCall(setup.invocations, 'invite').args[0].note.includes(name));
+  const cards = root.querySelectorAll('.feast-together-dish');
+  assert.equal(cards.length, 6);
+  assert.doesNotMatch(cards.map((card) => card.textContent).join(''), /还没吃过，尝个新味道/);
+  const items = latestCall(setup.invocations, 'suggest').result.items;
+  cards.forEach((card, index) => assert.equal(card.querySelectorAll('.feast-tag').length, Math.min(items[index].tasteTags.length, 2) + (items[index].eaten > 0 ? 1 : 0)));
+});
+
+test('B 档套餐：默认仅现成套餐可见，亚页签键盘切换、保存编辑与草稿恢复', async () => {
+  const setup = await mountPanels();
+  let root = await setup.mount('combo');
+  const visiblePanel = () => root.querySelectorAll('[role="tabpanel"]').filter((panel) => !panel.hidden);
+  assert.equal(visiblePanel().length, 1);
+  assert.equal(visiblePanel()[0].id, 'feast-combo-panel-presets');
+  assert.equal(visiblePanel()[0].querySelectorAll('.feast-set').length, 8);
+  root.querySelector('[data-combo-tab="presets"]').fire('keydown', { key: 'End' });
+  assert.equal(visiblePanel()[0].id, 'feast-combo-panel-build');
+  assert.equal(document.activeElement.getAttribute('data-combo-tab'), 'build');
+  findComboChip(root, '麻婆豆腐').click();
+  setInput(root.querySelector('.feast-build').querySelectorAll('input').find((input) => input.placeholder.includes('名字')), '亚页签的一桌');
+  await setup.mount('menu');
+  root = await setup.mount('combo');
+  assert.equal(visiblePanel()[0].id, 'feast-combo-panel-build', '同会话草稿恢复到攒桌');
+  assert.equal(root.querySelectorAll('.feast-combo-selected-item').length, 1);
+  root.querySelector('[data-combo-action="save"]').click();
+  await waitFor(() => visiblePanel()[0]?.id === 'feast-combo-panel-custom' && visiblePanel()[0].textContent.includes('亚页签的一桌'), '保存后可见我的桌');
+  const edit = visiblePanel()[0].querySelectorAll('button').find((button) => button.getAttribute('data-combo-action')?.startsWith('edit:'));
+  edit.click();
+  assert.equal(visiblePanel()[0].id, 'feast-combo-panel-build');
+  assert.equal(root.querySelectorAll('.feast-combo-selected-item').length, 1);
+});
+
+test('B 档历史：真实单次记录折叠前四道，SVG 九轴与数值同源且英文可读', async () => {
+  const setup = await mountPanels({ language: 'en' });
+  for (const dish of lib.dishes.slice(0, 7)) await setup.world.tools().find((tool) => tool.name === 'feast_eat').handler({ dish: dish.name });
+  const root = await setup.mount('history');
+  const radar = root.querySelector('.feast-radar');
+  assert.ok(radar);
+  assert.equal(radar.namespaceURI, 'http://www.w3.org/2000/svg');
+  assert.equal(radar.querySelectorAll('text').length, 9);
+  assert.equal(radar.querySelectorAll('line').length, 9);
+  assert.equal(radar.querySelector('.feast-radar-area').getAttribute('points').split(' ').length, 9);
+  assert.equal(root.querySelector('.feast-history-chart').children.length, 9);
+  assert.match(radar.querySelector('title').textContent, /Umami:/);
+  const toggle = root.querySelector('.feast-history-top-toggle');
+  assert.ok(toggle);
+  const rows = toggle.parentNode.querySelector('ul').children;
+  assert.equal(rows.filter((row) => !row.hidden).length, 4);
+  toggle.click();
+  assert.equal(rows.filter((row) => !row.hidden).length, 7);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  toggle.click();
+  assert.equal(rows.filter((row) => !row.hidden).length, 4);
+});
+
+test('B 档反馈：Toast 占独立文档流，可手动关闭，触屏与主题规则存在', async () => {
+  const setup = await mountPanels({ language: 'en' });
+  const root = await setup.mount('combo');
+  root.querySelector('[data-combo-tab="build"]').click();
+  root.querySelector('[data-combo-action="serve-selected"]').click();
+  const toast = root.querySelector('.feast-toast');
+  assert.ok(toast);
+  assert.equal(toast.getAttribute('role'), 'alert');
+  assert.equal(toast.querySelector('button').getAttribute('aria-label'), 'Dismiss feedback');
+  const css = root.querySelector('style').textContent;
+  assert.doesNotMatch(css.match(/\.feast-toast\{[^}]+\}/)[0], /sticky|fixed|absolute/);
+  assert.match(css, /min-width:44px;min-height:44px/);
+  assert.match(css, /\.feast-radar-area\{[^}]*var\(--fe-accent\)/);
+  assert.match(css, /\.feast-history-chart\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+  toast.querySelector('button').click();
+  assert.equal(root.querySelector('.feast-toast'), null);
 });
 
 try {

@@ -44,7 +44,7 @@ import {
   autoOutfit, clearWardrobeCache, emptyWardrobe, enrichItems, loadWardrobe,
   wardrobeHintLine, wardrobeText,
 } from './life/wardrobe.js';
-import { briefLine, filterDishes, filterMenuDishes, recommendMenuDishes, findDish, findDishExact, loadDishes, pickFew, pickOne, tasteProfile } from './dishes.js';
+import { briefLine, filterDishes, filterMenuDishes, recommendMenuDishes, findDish, findDishExact, loadDishes, pickFew, pickOne, tasteProfile, topTasteTags } from './dishes.js';
 import {
   MAX_TABLE, PRESETS, adhocCombo, comboIdFrom, comboProblem, comboSize, findCombo, findPreset,
   normalizeCombo, resolveCombo, tableLine, tableTaste,
@@ -256,6 +256,7 @@ export const FEAST_TOOL_DECLS = [
               category: { type: 'string', enum: ACTIVITY_CATEGORIES, description: '可选分类：sleep睡眠/work工作/commute通勤/meal用餐/personal个人安排；不填自动判断，个人活动也可能忙碌。' },
               location: { type: 'string', description: '在哪儿，可选。' },
               detail: { type: 'string', description: '一个小细节，可选。' },
+              scene: { type: 'string', maxLength: 40, description: '场景，40 字以内的文本，可选。' },
               outfit: { type: 'string', description: '穿着，纯文本，可选。' },
               props: { type: 'array', description: '手边的东西，可选。', items: { type: 'string' } },
               with: { type: 'array', description: '和谁在一起，可选。', items: { type: 'string' } },
@@ -283,6 +284,7 @@ export const FEAST_TOOL_DECLS = [
         fillRequest: { type: 'string', description: '仅回应补充空闲安排邀请时，原样带回邀请中的请求编号；只允许修改邀请列出的时段。' },
         location: { type: 'string', description: '在哪儿，可选。' },
         detail: { type: 'string', description: '一个小细节，可选。' },
+        scene: { type: 'string', maxLength: 40, description: '场景，40 字以内的文本，可选。' },
       },
       required: ['start', 'end'],
       additionalProperties: false,
@@ -612,7 +614,7 @@ export class FeastWorld {
   async #refreshWardrobe() {
     if (!this.#wardrobeOn()) { this.#wardrobe = emptyWardrobe(); return; }
     try {
-      this.#wardrobe = await loadWardrobe(this.dataDir, { cfgDir: this.cfg?.lifeWardrobeDir });
+      this.#wardrobe = await loadWardrobe(this.dataDir, { cfgDir: this.cfg?.lifeWardrobeDir, botDir: this.#botDir });
     } catch {
       this.#wardrobe = emptyWardrobe();
     }
@@ -882,7 +884,8 @@ export class FeastWorld {
 
     const now = this.#now();
     const day = dayIn(this.timezone, now);
-    rollover(this.#state, day);
+    const state = this.#stateDraft();
+    rollover(state, day);
 
     let dish = null;
     let by = 'self';
@@ -902,9 +905,9 @@ export class FeastWorld {
       }
     } else {
       servedTtlMin = this.#cfgNumber('ownerFeedTTL', 1, 240);
-      if (servedStillFresh(this.#state, now, servedTtlMin)) {
+      if (servedStillFresh(state, now, servedTtlMin)) {
         // 端来的可能是一桌：吃这一桌里**还没吃的那道**。
-        const remaining = servedRemaining(this.#state);
+        const remaining = servedRemaining(state);
         dish = remaining.length ? (lib.byId.get(remaining[0]) ?? null) : null;
       }
     }
@@ -918,7 +921,7 @@ export class FeastWorld {
     }
 
     if (!dish) {
-      const last = lastEaten(this.#state);
+      const last = lastEaten(state);
       dish = pickOne(lib, {
         rng: this.#random,
         avoidId: this.#avoidRepeat() ? last?.id : undefined,
@@ -927,11 +930,11 @@ export class FeastWorld {
     if (!dish) return { text: '挑不出菜来。', failed: true };
 
     const miss = this.#rollMiss();
-    const nth = eatCount(this.#state, dish.id);
+    const nth = eatCount(state, dish.id);
     // 吃掉之前先记下这一桌还剩几道（recordEat 之后 served 可能已经收了）。
     servedTtlMin = this.#cfgNumber('ownerFeedTTL', 1, 240);
-    const currentTable = servedStillFresh(this.#state, now, servedTtlMin)
-      && servedRemaining(this.#state).includes(dish.id) ? this.#state.served : null;
+    const currentTable = servedStillFresh(state, now, servedTtlMin)
+      && servedRemaining(state).includes(dish.id) ? state.served : null;
     if (currentTable) {
       by = currentTable.by === 'self' ? 'self' : 'owner';
       why = by === 'self' ? '自己选的' : '主人端来的';
@@ -939,9 +942,8 @@ export class FeastWorld {
     }
     const tableBefore = currentTable?.ids.length > 1 ? currentTable : null;
     if (by === 'self' && this.#cfgBool('selfCooked')) why = '你亲手做的';
-    const entry = recordEat(this.#state, { nowMs: now, dish, by, miss });
-    this.#invalidateCalendar(day);
-    await this.#save();
+    const entry = recordEat(state, { nowMs: now, dish, by, miss });
+    await this.#save(state);
 
     const body = renderBite(dish, { nth, day, miss, compact: true });
     const tail = [];
@@ -954,7 +956,7 @@ export class FeastWorld {
     }
     if (tableBefore) {
       // 一桌：说清还剩哪几道，不然她不知道还有没有下一道。
-      const left = servedRemaining(this.#state);
+      const left = servedRemaining(state);
       const leftNames = left.map((id) => lib.byId.get(id)?.name ?? id);
       if (leftNames.length) {
         tail.push(`（这一桌${tableBefore.name ? `「${tableBefore.name}」` : ''}共 ${tableBefore.ids.length} 道，还剩 ${leftNames.length} 道：${leftNames.join('、')}。）`);
@@ -984,8 +986,8 @@ export class FeastWorld {
   #historyTool() {
     const now = this.#now();
     const day = dayIn(this.timezone, now);
-    rollover(this.#state, day);
-    const state = this.#state;
+    const state = this.#stateDraft();
+    rollover(state, day);
     const profile = tasteProfile(this.#lib, state);
 
     const lines = [`吃过 ${state.eaten.length} 回，其中认识的菜 ${Object.keys(state.counts).length} 道。`];
@@ -1030,26 +1032,27 @@ export class FeastWorld {
   async #reactionTool(args) {
     const now = this.#now();
     const day = dayIn(this.timezone, now);
-    rollover(this.#state, day);
+    const state = this.#stateDraft();
+    rollover(state, day);
 
     const action = typeof args.action === 'string' ? args.action.trim() : '';
     if (!ACTIONS.includes(action)) return { text: `action 只能是 ${ACTIONS.join(' / ')}。`, failed: true };
 
     const asked = typeof args.dish === 'string' ? args.dish.trim() : '';
     const dish = asked ? findDish(this.#lib, asked) : null;
-    const fallback = lastEaten(this.#state);
+    const fallback = lastEaten(state);
     const id = dish?.id ?? fallback?.id;
     const name = dish?.name ?? fallback?.name ?? '';
     if (!id) return { text: '还没吃过什么，没什么可记的。先 feast_eat 吃一道。', failed: true };
 
-    const entry = recordReaction(this.#state, {
+    const entry = recordReaction(state, {
       nowMs: now,
       id,
       name,
       liked: action === 'like' ? true : action === 'dislike' ? false : null,
       note: args.note,
     });
-    await this.#save();
+    await this.#save(state);
 
     const word = action === 'like' ? '合口味' : action === 'dislike' ? '不太对付' : '一般';
     this.#host?.log?.info?.('鱼的每一天：记了一句反应', { dish: id, action });
@@ -1059,9 +1062,10 @@ export class FeastWorld {
   async #skipTool(args) {
     const now = this.#now();
     const day = dayIn(this.timezone, now);
-    rollover(this.#state, day);
-    skipToday(this.#state, day);
-    await this.#save();
+    const state = this.#stateDraft();
+    rollover(state, day);
+    skipToday(state, day);
+    await this.#save(state);
     const reason = typeof args.reason === 'string' && args.reason.trim() ? `（${args.reason.trim().slice(0, 80)}）` : '';
     this.#host?.log?.info?.('鱼的每一天：今天不吃', { reason });
     return { text: `好，今天剩下的饭点不叫你了${reason}。主人端菜过来还是会告诉你；想吃随时自己来。` };
@@ -1077,8 +1081,6 @@ export class FeastWorld {
     const now = this.#now();
     // 主状态损坏期间保留恢复入口，不运行可能写回空记录的饭点流程。
     if (!this.#stateLoaded) return;
-    // 主人端来的菜过期就撤掉，免得半天后突然回一句。
-    servedStillFresh(this.#state, now, this.#cfgNumber('ownerFeedTTL', 1, 240));
     // 天气在每拍最前面刷（内部按 weatherRefreshMin 节流，不会真的一拍一次请求）。
     // 单独兜住，天气出问题不该连饭点也不叫了。
     try {
@@ -1098,25 +1100,32 @@ export class FeastWorld {
     // 一起吃饭这一顿到点也自己散（面板没开着也得散）。
     await this.#togetherSettle();
 
-    const plan = planTick(this.#state, this.cfg, now, this.timezone, this.#ownMealSlots());
-    if (plan.action === 'none') return;
+    // 收摊可能已经提交新状态；饭点从这份最新快照计算。
+    const state = this.#stateDraft();
+    const before = JSON.stringify(state);
+    servedStillFresh(state, now, this.#cfgNumber('ownerFeedTTL', 1, 240));
+    const plan = planTick(state, this.cfg, now, this.timezone, this.#ownMealSlots());
+    if (plan.action === 'none') {
+      if (JSON.stringify(state) !== before) await this.#save(state);
+      return;
+    }
 
     if (plan.action === 'drop') {
-      this.#state.pending = null;
-      await this.#save();
+      state.pending = null;
+      await this.#save(state);
       this.#host?.log?.info?.('鱼的每一天：放掉这一顿', { reason: plan.reason });
       return;
     }
 
     try {
-      await this.#pushMeal(plan);
+      await this.#pushMeal(plan, state);
     } catch (err) {
       // 发不出去就不记账，下一拍再试。
       this.#host?.log?.warn?.('鱼的每一天：叫饭失败', { err: msg(err) });
       return;
     }
-    markNudged(this.#state, now, plan.slot, plan.action === 'retry');
-    await this.#save();
+    markNudged(state, now, plan.slot, plan.action === 'retry');
+    await this.#save(state);
     this.#host?.log?.info?.('鱼的每一天：叫饭', {
       slot: plan.slot,
       retry: plan.action === 'retry',
@@ -1124,11 +1133,10 @@ export class FeastWorld {
     });
   }
 
-  async #pushMeal(plan) {
+  async #pushMeal(plan, state = this.#state) {
     const host = this.#host;
     if (!host?.pushEvent) throw new Error('宿主没有 pushEvent');
     const now = this.#now();
-    const state = this.#state;
 
     const head = plan.action === 'retry'
       ? `【鱼的每一天 · 再问一句】${plan.slot} 那顿你还没吃。`
@@ -1166,7 +1174,7 @@ export class FeastWorld {
     tail.push('不想吃就 feast_skip，今天剩下的饭点就不再叫你了。');
     lines.push(tail.join(''));
 
-    await host.pushEvent({
+    const result = await host.pushEvent({
       type: EVENT_MEAL,
       source: this.id,
       senderKey: 'feast-meal',
@@ -1175,6 +1183,7 @@ export class FeastWorld {
       text: lines.join('\n'),
       meta: { slot: plan.slot, retry: plan.action === 'retry', catchup: plan.catchup === true },
     }, { deliver: true, trigger: 'flush' });
+    if (result === false || result?.ok === false) throw new Error(result?.message || '宿主未确认饭点推送成功');
   }
 
   // -------------------------------------------------------------------------
@@ -1190,9 +1199,10 @@ export class FeastWorld {
     const now = this.#now();
     const ttlMin = this.#cfgNumber('ownerFeedTTL', 1, 240);
     const day = dayIn(this.timezone, now);
-    rollover(this.#state, day);
-    setServed(this.#state, { nowMs: now, id: dish.id });
-    await this.#save();
+    const state = this.#stateDraft();
+    rollover(state, day);
+    setServed(state, { nowMs: now, id: dish.id });
+    await this.#save(state);
 
     const lines = [
       `【主人端来一道菜 · ${dish.name}】`,
@@ -1201,13 +1211,14 @@ export class FeastWorld {
     ];
     if (dish.serving) lines.push('', dish.serving);
     if (dish.aroma) lines.push(`闻到的：${dish.aroma}`);
-    lines.push('', `用 feast_eat 尝（dish 可以留空，端来的这道会先吃到）；吃完跟主人说一句你尝到了什么。`);
+    lines.push('', `用 feast_eat 尝（dish 可以留空，端来的这道会先吃到）。${this.#askReaction() ? '吃完跟主人说一句你尝到了什么。' : ''}`);
     // 只写"放 30 分钟"她不知道还剩多久；把到点的那一刻写出来，她才能自己看表决定先吃哪个。
     lines.push(`（现在刚端过来，${hmIn(this.timezone, now + ttlMin * 60_000)} 之前吃掉都算数；过了就收了。）`);
 
     const host = this.#host;
-    if (host?.pushEvent) {
-      await host.pushEvent({
+    try {
+      if (host?.pushEvent) {
+        const result = await host.pushEvent({
         type: EVENT_FEED,
         source: this.id,
         senderKey: 'feast-feed',
@@ -1215,9 +1226,13 @@ export class FeastWorld {
         ts: new Date(now).toISOString(),
         text: lines.join('\n'),
         meta: { dish: dish.id, name: dish.name },
-      }, { deliver: true, trigger: 'flush' });
-    } else {
-      throw new Error('宿主没有 pushEvent，端不过去');
+        }, { deliver: true, trigger: 'flush' });
+        if (result === false || result?.ok === false) throw new Error(result?.message || '宿主未确认投喂推送成功');
+      } else {
+        throw new Error('宿主没有 pushEvent，端不过去');
+      }
+    } catch (error) {
+      return this.#savedPushFailure('端菜', error, { pending: true });
     }
 
     this.#host?.log?.info?.('鱼的每一天：主人端了一道菜', { dish: dish.id });
@@ -1237,15 +1252,16 @@ export class FeastWorld {
     const now = this.#now();
     const ttlMin = this.#cfgNumber('ownerFeedTTL', 1, 240);
     const day = dayIn(this.timezone, now);
-    rollover(this.#state, day);
-    setServed(this.#state, {
+    const state = this.#stateDraft();
+    rollover(state, day);
+    setServed(state, {
       nowMs: now,
       ids: dishes.map((d) => d.id),
       name: combo?.name ?? '一桌菜',
       comboId: combo?.id ?? '',
       by,
     });
-    await this.#save();
+    await this.#save(state);
 
     const name = combo?.name ?? '一桌菜';
     if (by === 'self') {
@@ -1259,12 +1275,13 @@ export class FeastWorld {
     ];
     const taste = tableTaste(dishes);
     if (taste) lines.push('', `这一桌合起来${tableLine(taste)}。`);
-    lines.push('', '用 feast_eat 一道一道吃（dish 留空就吃这一桌里还没吃的那道）；吃完跟主人说一句你尝到了什么。');
+    lines.push('', `用 feast_eat 一道一道吃（dish 留空就吃这一桌里还没吃的那道）。${this.#askReaction() ? '吃完跟主人说一句你尝到了什么。' : ''}`);
     lines.push(`（现在刚摆上，${hmIn(this.timezone, now + ttlMin * 60_000)} 之前吃掉都算数；过了就收了。）`);
 
     const host = this.#host;
-    if (host?.pushEvent) {
-      await host.pushEvent({
+    try {
+      if (host?.pushEvent) {
+        const result = await host.pushEvent({
         type: EVENT_TABLE,
         source: this.id,
         senderKey: 'feast-table',
@@ -1272,9 +1289,13 @@ export class FeastWorld {
         ts: new Date(now).toISOString(),
         text: lines.join('\n'),
         meta: { combo: combo?.id ?? '', name, ids: dishes.map((d) => d.id), seed: seed ?? '', by },
-      }, { deliver: true, trigger: 'flush' });
-    } else {
-      throw new Error('宿主没有 pushEvent，端不过去');
+        }, { deliver: true, trigger: 'flush' });
+        if (result === false || result?.ok === false) throw new Error(result?.message || '宿主未确认投喂推送成功');
+      } else {
+        throw new Error('宿主没有 pushEvent，端不过去');
+      }
+    } catch (error) {
+      return this.#savedPushFailure('摆桌', error, { pending: true });
     }
 
     this.#host?.log?.info?.('鱼的每一天：主人端了一桌', { combo: combo?.id, n: dishes.length });
@@ -1291,10 +1312,11 @@ export class FeastWorld {
   #servedView() {
     const now = this.#now();
     const ttlMin = this.#cfgNumber('ownerFeedTTL', 1, 240);
-    const fresh = servedStillFresh(this.#state, now, ttlMin);
+    const state = this.#stateDraft();
+    const fresh = servedStillFresh(state, now, ttlMin);
     if (!fresh) return null;
-    const s = this.#state.served;
-    const remaining = servedRemaining(this.#state);
+    const s = state.served;
+    const remaining = servedRemaining(state);
     const named = remaining
       .map((id) => this.#lib.byId.get(id))
       .filter(Boolean);
@@ -1347,17 +1369,23 @@ export class FeastWorld {
    */
   async #togetherSettle() {
     const now = this.#now();
-    const t = this.#state.together;
-    dropStaleInvite(t, now, this.#togetherInviteMin());
-    if (!isTogether(t)) return false;
-    const ateSince = eatenSince(this.#state, t.at);
-    const tableEmpty = servedRemaining(this.#state).length === 0;
+    const state = this.#stateDraft();
+    const t = state.together;
+    const servedBefore = state.served;
+    servedStillFresh(state, now, this.#cfgNumber('ownerFeedTTL', 1, 240));
+    const expired = dropStaleInvite(t, now, this.#togetherInviteMin()) || servedBefore !== state.served;
+    if (!isTogether(t)) {
+      if (expired) await this.#save(state);
+      return false;
+    }
+    const ateSince = eatenSince(state, t.at);
+    const tableEmpty = servedRemaining(state).length === 0;
     // 空桌不再立即散：先记下开始等的时刻，宽限内加一道就继续。
     // 状态有变化才落盘（面板每读一次都会经过这里）。
     const dirty = ateSince > 0 && tableEmpty
       ? markTableEmpty(t, now)
       : clearTableEmpty(t);
-    if (dirty) await this.#save();
+    if (dirty || expired) await this.#save(state);
     const why = togetherWhy(t, {
       nowMs: now,
       ttlMin: this.#togetherTtlMin(),
@@ -1367,7 +1395,7 @@ export class FeastWorld {
     });
     if (!why) return false;
     // 「吃完了」不另发一条：她刚在 feast_eat 的回执里看到"这一桌吃完了"。
-    await this.#finishTogether(why, { push: why === 'ttl' });
+    await this.#finishTogether(why, { push: why === 'ttl', state });
     return true;
   }
 
@@ -1382,12 +1410,19 @@ export class FeastWorld {
   }
 
   /** 收摊：记 lastEnd、存盘，必要时告诉她。 */
-  async #finishTogether(why, { push = false } = {}) {
-    const ended = finishTogether(this.#state.together, { nowMs: this.#now(), why });
+  async #finishTogether(why, { push = false, state = this.#state } = {}) {
+    const candidate = structuredClone(state);
+    const ended = finishTogether(candidate.together, { nowMs: this.#now(), why });
     if (!ended) return null;
-    await this.#save();
+    await this.#save(candidate);
     this.#host?.log?.info?.('鱼的每一天：这一顿散了', { why, bites: ended.bites });
-    if (push) await this.#pushTogether(this.#endLines(ended), { kind: 'end', why });
+    if (push) {
+      try {
+        await this.#pushTogether(this.#endLines(ended), { kind: 'end', why });
+      } catch (error) {
+        throw Object.assign(new Error(msg(error)), { stateSaved: true, cause: error });
+      }
+    }
     return ended;
   }
 
@@ -1405,7 +1440,7 @@ export class FeastWorld {
   async #pushTogether(lines, meta = {}) {
     const host = this.#host;
     if (!host?.pushEvent) throw new Error('宿主没有 pushEvent，说不过去');
-    await host.pushEvent({
+    const result = await host.pushEvent({
       type: EVENT_TOGETHER,
       source: this.id,
       senderKey: 'feast-together',
@@ -1414,24 +1449,41 @@ export class FeastWorld {
       text: lines.filter(Boolean).join('\n'),
       meta,
     }, { deliver: true, trigger: 'flush' });
+    if (result === false || result?.ok === false) throw new Error(result?.message || '宿主未确认一起吃饭推送成功');
+  }
+
+  #savedPushFailure(action, error, { together = false, pending = false } = {}) {
+    this.#host?.log?.warn?.(`鱼的每一天：${action}已保存，但推送失败`, { error: msg(error) });
+    const result = { ok: false, saved: true };
+    result.message = action === '开席'
+      ? '已记下开席状态，但通知她失败，请稍后重试或直接在聊天里叫她。'
+      : `已记下${action}状态，但通知她失败，请稍后重试或直接在聊天里告诉她。`;
+    if (together) result.together = this.#togetherView();
+    if (pending) result.pending = this.#servedView();
+    return result;
   }
 
   /** 面板点「一起吃」：主人邀请她。 */
   async inviteTogether(note = '') {
     this.#ensureStarted();
-    const t = this.#state.together;
+    const state = this.#stateDraft();
+    const t = state.together;
     if (isTogether(t)) return { ok: false, message: '你们已经在一起吃了。' };
     const said = typeof note === 'string' ? note.trim().slice(0, 120) : '';
     startTogether(t, { nowMs: this.#now(), starter: 'owner' });
-    await this.#save();
+    await this.#save(state);
 
-    await this.#pushTogether([
-      '【一起吃饭 · 主人问你】主人问你要不要一起吃点什么。',
-      said ? `他说：${said}` : '',
-      '',
-      '想一起就应一声，然后 feast_eat 吃（dish 留空就吃桌上还没吃的那道，桌上没有就先挑一道）；也可以 feast_together（action 填 feed，dish 填菜名）分他一口。',
-      '他喂你一口、或者他自己吃了什么，都会告诉你。不想吃就直说——feast_skip 管的是饭点提醒，不管这个。',
-    ], { kind: 'invite' });
+    try {
+      await this.#pushTogether([
+        '【一起吃饭 · 主人问你】主人问你要不要一起吃点什么。',
+        said ? `他说：${said}` : '',
+        '',
+        '想一起就应一声，然后 feast_eat 吃（dish 留空就吃桌上还没吃的那道，桌上没有就先挑一道）；也可以 feast_together（action 填 feed，dish 填菜名）分他一口。',
+        '他喂你一口、或者他自己吃了什么，都会告诉你。不想吃就直说——feast_skip 管的是饭点提醒，不管这个。',
+      ], { kind: 'invite' });
+    } catch (error) {
+      return this.#savedPushFailure('开席', error, { together: true });
+    }
 
     this.#host?.log?.info?.('鱼的每一天：邀请她一起吃');
     return { ok: true, message: '问她了：一起吃点？', together: this.#togetherView() };
@@ -1442,28 +1494,32 @@ export class FeastWorld {
     this.#ensureStarted();
     const dish = this.#lib.byId.get(String(id ?? ''));
     if (!dish) return { ok: false, message: `库里没有这道菜：${id}` };
-    const t = this.#state.together;
+    const state = this.#stateDraft();
+    const t = state.together;
     if (!isTogether(t)) return { ok: false, message: '现在没在一起吃；先点「一起吃」邀请她。' };
 
     const now = this.#now();
     const day = dayIn(this.timezone, now);
-    rollover(this.#state, day);
-    const nth = eatCount(this.#state, dish.id);
+    rollover(state, day);
+    const nth = eatCount(state, dish.id);
     const miss = this.#rollMiss();
-    recordEat(this.#state, { nowMs: now, dish, by: 'owner', miss, bite: true });
-    this.#invalidateCalendar(day);
+    recordEat(state, { nowMs: now, dish, by: 'owner', miss, bite: true });
     addBite(t, { nowMs: now, dish, nth });
-    await this.#save();
+    await this.#save(state);
 
     const count = biteCount(t, dish.id);
-    await this.#pushTogether([
+    try {
+      await this.#pushTogether([
       `【一起吃饭 · 主人喂你一口】主人夹了${dish.name}递到你嘴边。`,
       '',
       renderBite(dish, { nth, day, miss }),
       '',
       `（这一顿他喂你的第 ${count} 口${miss ? '，这一口不太合口味' : ''}；${dish.cuisine === dish.category ? dish.cuisine : `${dish.cuisine} · ${dish.category}`}。）`,
       this.#askReaction() ? '说一句这一口什么味儿——一句话就够。' : '',
-    ], { kind: 'bite', dish: dish.id, name: dish.name });
+      ], { kind: 'bite', dish: dish.id, name: dish.name });
+    } catch (error) {
+      return this.#savedPushFailure('喂她一口', error, { together: true });
+    }
 
     this.#host?.log?.info?.('鱼的每一天：喂了她一口', { dish: dish.id, nth });
     return { ok: true, message: `喂了一口：${dish.name}`, together: this.#togetherView() };
@@ -1478,7 +1534,8 @@ export class FeastWorld {
    */
   async takeTogether({ id = '', note = '' } = {}) {
     this.#ensureStarted();
-    const t = this.#state.together;
+    const state = this.#stateDraft();
+    const t = state.together;
     if (!isTogether(t)) return { ok: false, message: '现在没在一起吃；先点「一起吃」邀请她。' };
 
     const want = String(id ?? '').trim();
@@ -1497,7 +1554,7 @@ export class FeastWorld {
 
     const entry = setOwnerAte(t, { nowMs: this.#now(), dish, note: text });
     if (!entry) return { ok: false, message: '要说清你吃的是哪道，或者写一句你在吃什么。' };
-    await this.#save();
+    await this.#save(state);
 
     const lines = entry.kind === 'dish'
       ? [
@@ -1510,7 +1567,11 @@ export class FeastWorld {
         `【一起吃饭 · 主人也在吃】主人说他${entry.note}。`,
         '（**这条没进库**：只按他说的这句话写，别拿库里别的菜替他形容。）',
       ];
-    await this.#pushTogether(lines, { kind: 'owner-ate', ...(dish ? { dish: dish.id, name: dish.name } : {}) });
+    try {
+      await this.#pushTogether(lines, { kind: 'owner-ate', ...(dish ? { dish: dish.id, name: dish.name } : {}) });
+    } catch (error) {
+      return this.#savedPushFailure('记录同桌用餐', error, { together: true });
+    }
 
     this.#host?.log?.info?.('鱼的每一天：主人也吃了点什么', { kind: entry.kind, matched });
     const said = entry.kind === 'dish'
@@ -1524,17 +1585,23 @@ export class FeastWorld {
   /** 面板点「好，一起吃」：接住她的邀请。这对她来说也是主人开口了，所以要推事件。 */
   async acceptTogether() {
     this.#ensureStarted();
-    const t = this.#state.together;
+    const state = this.#stateDraft();
+    const t = state.together;
     if (isTogether(t)) return { ok: false, message: '你们已经在一起吃了。' };
+    if (dropStaleInvite(t, this.#now(), this.#togetherInviteMin())) await this.#save(state);
     if (!t.invite) return { ok: false, message: '她现在没有挂着邀请。' };
 
     startTogether(t, { nowMs: this.#now(), starter: 'her' });
-    await this.#save();
+    await this.#save(state);
 
-    await this.#pushTogether([
-      '【一起吃饭 · 主人应了】你刚才问他要不要一起吃，他应了：好，一起吃。',
-      '那就 feast_eat 吃起来（dish 留空就吃桌上还没吃的那道）；也可以 feast_together（action 填 feed）分他一口。',
-    ], { kind: 'invite', accepted: true });
+    try {
+      await this.#pushTogether([
+        '【一起吃饭 · 主人应了】你刚才问他要不要一起吃，他应了：好，一起吃。',
+        '那就 feast_eat 吃起来（dish 留空就吃桌上还没吃的那道）；也可以 feast_together（action 填 feed）分他一口。',
+      ], { kind: 'invite', accepted: true });
+    } catch (error) {
+      return this.#savedPushFailure('接下邀请', error, { together: true });
+    }
 
     this.#host?.log?.info?.('鱼的每一天：接住了一起吃的邀请');
     return { ok: true, message: '应了：这顿一起吃。', together: this.#togetherView() };
@@ -1543,8 +1610,9 @@ export class FeastWorld {
   /** 面板点「今天不了」：把她的邀请收掉。**不推事件**——回绝请直接在她聊天里说。 */
   async declineTogether() {
     this.#ensureStarted();
-    if (!clearInvite(this.#state.together)) return { ok: false, message: '她现在没有挂着邀请。' };
-    await this.#save();
+    const state = this.#stateDraft();
+    if (!clearInvite(state.together)) return { ok: false, message: '她现在没有挂着邀请。' };
+    await this.#save(state);
     return {
       ok: true,
       message: '收掉了。她不会收到提示——要回绝就直接在聊天里跟她说一句。',
@@ -1555,11 +1623,13 @@ export class FeastWorld {
   /** 面板点「接过来 / 下次吧」：回应她的回喂。 */
   async replyTogether(ok = true) {
     this.#ensureStarted();
-    const g = answerBack(this.#state.together, { ok: ok === true });
+    const state = this.#stateDraft();
+    const g = answerBack(state.together, { ok: ok === true });
     if (!g) return { ok: false, message: '没有等着回应的——她还没分你什么。' };
-    await this.#save();
+    await this.#save(state);
 
-    await this.#pushTogether(ok === true
+    try {
+      await this.#pushTogether(ok === true
       ? [
         `【一起吃饭 · 主人接住了】你刚才分他的${g.name || g.id}，他接过去吃了。`,
         '（他也在吃你爱吃的东西——这顿算两个人的。）',
@@ -1568,6 +1638,9 @@ export class FeastWorld {
         `【一起吃饭 · 主人这次没要】你刚才分他的${g.name || g.id}，他这次没要。`,
         '（大概是客气或者吃不下，不是不喜欢。别追问，也别往心里去。）',
       ], { kind: 'back', dish: g.id, name: g.name, accepted: ok === true });
+    } catch (error) {
+      return this.#savedPushFailure('回应回喂', error, { together: true });
+    }
 
     this.#host?.log?.info?.('鱼的每一天：回喂的回应', { dish: g.id, accepted: ok === true });
     return {
@@ -1581,7 +1654,13 @@ export class FeastWorld {
   async endTogether() {
     this.#ensureStarted();
     if (!isTogether(this.#state.together)) return { ok: false, message: '现在没在一起吃。' };
-    const ended = await this.#finishTogether('owner', { push: true });
+    let ended;
+    try {
+      ended = await this.#finishTogether('owner', { push: true });
+    } catch (error) {
+      if (error?.stateSaved !== true) throw error;
+      return this.#savedPushFailure('散桌', error, { together: true });
+    }
     return {
       ok: true,
       message: `散了${ended?.bites ? `（他一共喂了她 ${ended.bites} 口）` : ''}。`,
@@ -1593,18 +1672,19 @@ export class FeastWorld {
   async #togetherTool(args) {
     const now = this.#now();
     const day = dayIn(this.timezone, now);
-    rollover(this.#state, day);
+    const state = this.#stateDraft();
+    rollover(state, day);
     const action = typeof args?.action === 'string' ? args.action.trim() : '';
     const note = typeof args?.note === 'string' ? args.note.trim().slice(0, 200) : '';
 
-    if (action === 'invite') return await this.#togetherInviteTool(note, now, day);
-    if (action === 'feed') return await this.#togetherFeedTool(args, now);
-    if (action === 'end') return await this.#togetherEndTool(note);
+    if (action === 'invite') return await this.#togetherInviteTool(note, now, day, state);
+    if (action === 'feed') return await this.#togetherFeedTool(args, now, state);
+    if (action === 'end') return await this.#togetherEndTool(note, state);
     return { text: 'action 只能是 invite（问主人要不要一起吃）/ feed（分他一口）/ end（这顿先收了）。', failed: true };
   }
 
-  async #togetherInviteTool(note, now, day) {
-    const t = this.#state.together;
+  async #togetherInviteTool(note, now, day, state) {
+    const t = state.together;
     if (isTogether(t)) {
       return { text: '你们已经在一起吃了——直接 feast_eat 吃，或者 feast_together（action 填 feed）分他一口。' };
     }
@@ -1624,7 +1704,7 @@ export class FeastWorld {
       };
     }
 
-    await this.#save();
+    await this.#save(state);
     return {
       text: [
         '挂上了：主人一开面板就看得见你问过。',
@@ -1635,7 +1715,7 @@ export class FeastWorld {
     };
   }
 
-  async #togetherFeedTool(args, now) {
+  async #togetherFeedTool(args, now, state) {
     const asked = typeof args?.dish === 'string' ? args.dish.trim() : '';
     if (!asked) return { text: '要分主人一口，得说清是哪一道：dish 填菜名或 id。', failed: true };
     const dish = findDish(this.#lib, asked);
@@ -1645,13 +1725,13 @@ export class FeastWorld {
       return { text: `没找到这道菜。${hint}`, failed: true };
     }
 
-    const t = this.#state.together;
+    const t = state.together;
     // 分他一口就是一起吃的开始——不用先走一遍邀请。
     if (!isTogether(t)) startTogether(t, { nowMs: now, starter: 'her' });
     addBack(t, { nowMs: now, dish });
-    await this.#save();
+    await this.#save(state);
 
-    const mine = eatCount(this.#state, dish.id);
+    const mine = eatCount(state, dish.id);
     return {
       text: [
         `分过去了：${dish.name}${dish.serving ? `（${dish.serving}）` : ''}。`,
@@ -1662,10 +1742,10 @@ export class FeastWorld {
     };
   }
 
-  async #togetherEndTool(note) {
-    const t = this.#state.together;
+  async #togetherEndTool(note, state) {
+    const t = state.together;
     if (!isTogether(t)) return { text: '现在没在一起吃（没有开着的这一顿）。', failed: true };
-    const ended = await this.#finishTogether('her', { push: false });
+    const ended = await this.#finishTogether('her', { push: false, state });
     return {
       text: [
         `好，这顿到这儿了${ended?.bites ? `（他一共喂了你 ${ended.bites} 口）` : ''}。`,
@@ -1788,13 +1868,19 @@ export class FeastWorld {
     return structuredClone(value);
   }
 
-  async #save() {
-    if (!this.#state || !this.#stateLoaded) return;
+  #stateDraft() {
+    return structuredClone(this.#state);
+  }
+
+  async #save(state = this.#state) {
+    if (!state || !this.#stateLoaded) throw new Error('吃过的记录读取失败，请先恢复后再保存。');
     const file = this.stateFile();
     await mkdir(dirname(file), { recursive: true });
-    await writeStoredJson(file, this.#state);
+    await writeStoredJson(file, state);
+    // Candidate state becomes visible only after the durable write succeeds.
+    this.#state = state;
     for (const [month, cached] of this.#calendarCache) {
-      if (!cached.recordsAvailable || cached.meals !== this.#calendarMealKey(this.#state.eaten, month)) {
+      if (!cached.recordsAvailable || cached.meals !== this.#calendarMealKey(state.eaten, month)) {
         this.#calendarCache.delete(month);
       }
     }
@@ -1827,7 +1913,7 @@ export class FeastWorld {
   async #saveCombos(list) {
     const file = this.combosFile();
     await mkdir(dirname(file), { recursive: true });
-    await writeStoredJson(file, { combos: list });
+    await writeStoredJson(file, { combos: list }, { allowArray: true });
     this.#combos = list;
   }
 
@@ -1925,7 +2011,7 @@ export class FeastWorld {
     ];
     if (missing.length) lines.push('', `少配的：${missing.join('；')}`);
     lines.push('', this.#mealOriginHint());
-    lines.push('', '用 feast_eat 一道一道吃（dish 留空就吃还没吃的那道）。吃完跟主人说一句你尝到了什么。');
+    lines.push('', `用 feast_eat 一道一道吃（dish 留空就吃还没吃的那道）。${this.#askReaction() ? '吃完跟主人说一句你尝到了什么。' : ''}`);
     return { text: lines.join('\n') };
   }
 
@@ -1998,7 +2084,7 @@ export class FeastWorld {
     let continuation = '';
     try { continuation = threadHint(await readThreads(this.dataDir)); }
     catch (err) { host.log?.warn?.('鱼的每一天：小事记录未读到，邀请仍正常发送', { err: msg(err) }); }
-    await host.pushEvent({
+    const result = await host.pushEvent({
       type: EVENT_LIFE_PLAN,
       source: this.id,
       senderKey: 'feast-life-plan',
@@ -2011,6 +2097,9 @@ export class FeastWorld {
       }), continuation].filter(Boolean).join('\n\n'),
       meta: { date, dayType: type.id, ...(rewrite ? { rewrite: true } : {}) },
     }, { deliver: true, trigger: 'flush' });
+    if (result === false || result?.ok === false) {
+      throw new Error(result?.message || '宿主未确认邀请推送成功');
+    }
   }
 
   /**
@@ -2056,7 +2145,6 @@ export class FeastWorld {
       if (last && now - last < REWRITE_COOLDOWN_MS) {
         return `刚跟她说过，她还没回。再等等——她不理会的话，明天这一版就留着。`;
       }
-      this.#lifeRewriteAt[date] = now;
     }
     try {
       await this.#pushLifePlan(date, type, z.date, now, { rewrite: written, noWork });
@@ -2067,6 +2155,7 @@ export class FeastWorld {
       }
       throw err;
     }
+    this.#lifeRewriteAt[date] = now;
     return written
       ? `已经请她重新想想 ${dateLabel(date)} 了。她想好了才会盖掉现在这一版；不想改就留着。`
       : `已经请她想想 ${dateLabel(date)} 怎么过了。`;
@@ -2149,7 +2238,7 @@ export class FeastWorld {
     await writeDay(this.dataDir, next);
     try {
       if (!this.#host?.pushEvent) throw new Error('宿主没有 pushEvent');
-      await this.#host.pushEvent({
+      const result = await this.#host.pushEvent({
         type: EVENT_LIFE_PLAN, source: this.id, senderKey: 'feast-life-fill-free', origin: 'internal',
         ts: new Date(now).toISOString(),
         text: [
@@ -2160,6 +2249,7 @@ export class FeastWorld {
         ].join('\n'),
         meta: { date, reason: 'fill-free', requestId: request.id },
       }, { deliver: true, trigger: 'flush' });
+      if (result === false || result?.ok === false) throw new Error(result?.message || '宿主未确认邀请推送成功');
     } catch (err) {
       await writeDay(this.dataDir, day);
       return { ok: false, message: `邀请未发送：${msg(err)}。可以重新尝试。` };
@@ -2187,6 +2277,10 @@ export class FeastWorld {
     }
     if (Array.isArray(raw?.items) && raw.items.some((item) => item?.category !== undefined && !validCategory(item.category))) {
       return { text: '[记日程失败] category 用 sleep/work/commute/meal/personal，不确定就省略。原日程没动。', failed: true };
+    }
+    if (Array.isArray(raw?.items) && raw.items.some((item) => item?.scene !== undefined
+      && (typeof item.scene !== 'string' || item.scene.length > 40))) {
+      return { text: '[记日程失败] scene 必须是 40 字以内的文本；原日程没动。', failed: true };
     }
     let day;
     try {
@@ -2229,8 +2323,7 @@ export class FeastWorld {
       }, date, { maxItems: this.#lifeMaxItems(), rand: this.#random, types: this.#lifeDayTypes() });
     }
     day.by = 'coo';
-    await writeDay(this.dataDir, day);
-    this.#cacheLifeDay(day, now);
+    await this.#commitLifeDay(day, now);
     const notes = [];
     if (day.mealSlots.length) notes.push(`饭点 ${day.mealSlots.join('、')}`);
     if (!isWorkDayType(day.dayType)) notes.push('这天按不上班过');
@@ -2258,6 +2351,9 @@ export class FeastWorld {
     const cancel = !String(args?.activity ?? '').trim();
     if (args?.category !== undefined && args.category !== '' && !validCategory(args.category)) {
       return { text: 'category 用 sleep/work/commute/meal/personal，或空字符串自动判断。', failed: true };
+    }
+    if (args?.scene !== undefined && (typeof args.scene !== 'string' || args.scene.length > 40)) {
+      return { text: 'scene 必须是 40 字以内的文本。', failed: true };
     }
     if (args?.fillRequest !== undefined) {
       const request = day.freePlanRequest;
@@ -2306,10 +2402,7 @@ export class FeastWorld {
       by: fromOwner ? 'owner' : 'coo',
       changes: [...(day.changes ?? []), { at: now, by: fromOwner ? 'owner' : 'coo', note }],
     }, date, { maxItems: this.#lifeMaxItems(), types: this.#lifeDayTypes() });
-    await writeDay(this.dataDir, changed);
-    this.#cacheLifeDay(changed, now);
-    // 改到「此刻」这一段时，她那一拍的依据变了：补一条时段事件，别让她继续说旧的。
-    await this.#lifeResync(now);
+    await this.#commitLifeDay(changed, now);
 
     if (cancel) return { text: `记下了：${args.start}–${args.end} 不去了。就这样，不用说成「调整计划」。` };
     return { text: `记下了：${args.start}–${args.end} 改成${args.activity}。跟人说起时直接说决定本身，别提「调整日程」。` };
@@ -2344,6 +2437,13 @@ export class FeastWorld {
     } catch (err) {
       this.#host?.log?.warn?.('鱼的每一天：改完日程后补的时段事件没发出去', { err: msg(err) });
     }
+  }
+
+  async #commitLifeDay(day, now) {
+    await writeDay(this.dataDir, day);
+    this.#cacheLifeDay(day, now);
+    await this.#lifeResync(now);
+    return day;
   }
 
   #cacheLifeDay(day, now) {
@@ -2465,7 +2565,7 @@ export class FeastWorld {
       // 新路径仅在明确选择时引导主会话核对能力；旧路径保留各自的自动行和去重。
       menu = linkedMenu(rawMenu, this.#funInstalled, this.#mapInstalled, this.cfg);
     }
-    await host.pushEvent({
+    const result = await host.pushEvent({
       type: EVENT_LIFE_FREE,
       source: this.id,
       senderKey: 'feast-life-free',
@@ -2488,11 +2588,12 @@ export class FeastWorld {
       }),
       meta: { slot: plan.slot, kind, done: play.done.length },
     }, { deliver: true, trigger: 'flush' });
+    if (result === false || result?.ok === false) throw new Error(result?.message || '宿主未确认自由时间推送成功');
   }
 
   /** feast_life_play：记一笔她刚做完的事。 */
   async #lifePlayTool(args) {
-    if (!this.#freeOn()) return { text: '「她的一天」现在关着。', failed: true };
+    if (!this.#lifeOn()) return { text: '「她的一天」现在关着。', failed: true };
     const now = this.#now();
     const z = zonedNow(this.timezone, now);
     const current = await this.#freePlay(now);
@@ -2512,14 +2613,21 @@ export class FeastWorld {
     return { text: playDoneText({ entry, play: next, cfg: this.cfg, nowHm: z.hm }) };
   }
 
+  async #skipFreeReminder(now) {
+    const current = await this.#freePlay(now);
+    const next = structuredClone(current);
+    skipFreeToday(next);
+    await writePlay(this.dataDir, next);
+    this.#play = next;
+    if (this.#freePendingSave === current) this.#freePendingSave = null;
+    this.#invalidateCalendar(next.date);
+  }
+
   /** feast_life_skip：今天剩下的档不叫了。 */
   async #lifeFreeSkipTool(args) {
-    if (!this.#freeOn()) return { text: '「她的一天」现在关着。', failed: true };
+    if (!this.#lifeOn()) return { text: '「她的一天」现在关着。', failed: true };
     const now = this.#now();
-    const play = await this.#freePlay(now);
-    skipFreeToday(play);
-    await writePlay(this.dataDir, play);
-    this.#invalidateCalendar(play.date);
+    await this.#skipFreeReminder(now);
     const reason = typeof args?.reason === 'string' && args.reason.trim()
       ? `（${args.reason.trim().slice(0, 80)}）` : '';
     this.#host?.log?.info?.('鱼的每一天：今天不玩了', { reason });
@@ -2533,7 +2641,7 @@ export class FeastWorld {
    * 没到档也能用。只给例子和记账办法，不派任务。
    */
   async #lifeFreeStartTool(args) {
-    if (!this.#freeOn()) return { text: '「她的一天」现在关着。', failed: true };
+    if (!this.#lifeOn()) return { text: '「她的一天」现在关着。', failed: true };
     const now = this.#now();
     const z = zonedNow(this.timezone, now);
     // 走 #freePlay 而不是内存缓存：lifeFreeSlots 留空时 #freeTick 会提前 return，
@@ -2645,8 +2753,7 @@ export class FeastWorld {
         expected: workScheduleKey(written),
       };
     }
-    await writeDay(this.dataDir, written);
-    this.#cacheLifeDay(written, now);
+    await this.#commitLifeDay(written, now);
 
     const lines = [`记下了：${said.join('；')}。`];
     if (rawSlots !== undefined) {
@@ -2780,8 +2887,7 @@ export class FeastWorld {
     fresh.fired = this.#state?.fired ?? {};
     fresh.pending = this.#state?.pending ?? null;
     fresh.skippedDay = this.#state?.skippedDay ?? '';
-    this.#state = fresh;
-    await this.#save();
+    await this.#save(fresh);
     this.#invalidateCalendar();
     await unlink(`${this.stateFile()}.bak`).catch((err) => { if (err?.code !== 'ENOENT') throw err; });
     this.#host?.log?.info?.('鱼的每一天：吃过的记录已清空');
@@ -2792,7 +2898,7 @@ export class FeastWorld {
     const date = zonedNow(this.timezone, this.#now()).date;
     return [
       { key: 'state', label: '吃过的记录', file: this.stateFile() },
-      { key: 'combos', label: '保存的套餐', file: this.combosFile() },
+      { key: 'combos', label: '保存的套餐', file: this.combosFile(), allowArray: true },
       { key: 'workPolicy', label: '工作排程设置', file: this.#workPolicyFile() },
       { key: 'today', label: '今天的安排', file: join(this.lifeDirectory(), `${date}.json`) },
       { key: 'tomorrow', label: '明天的安排', file: join(this.lifeDirectory(), `${addDays(date, 1)}.json`) },
@@ -2806,7 +2912,7 @@ export class FeastWorld {
     if (!target || !['reload', 'restore'].includes(opts?.action)) return { ok: false, message: '请选择可恢复的记录和操作。' };
     try {
       if (opts.action === 'restore') {
-        await restoreStoredJson(target.file);
+        await restoreStoredJson(target.file, { allowArray: target.allowArray === true });
         if (['state', 'play'].includes(target.key)) {
           this.#invalidateCalendar(target.key === 'state' ? null : zonedNow(this.timezone, this.#now()).date);
         }
@@ -2897,7 +3003,7 @@ export class FeastWorld {
       try { return await load(); }
       catch (err) {
         const target = this.#recordTargets().find((item) => item.key === key);
-        const inspected = target ? await inspectStoredJson(target.file) : {};
+        const inspected = target ? await inspectStoredJson(target.file, { allowArray: target.allowArray === true }) : {};
         issues.push({ key, label: target?.label ?? key, ...inspected, status: 'error', message: msg(err) });
         return fallback;
       }
@@ -2911,7 +3017,7 @@ export class FeastWorld {
     }, newPlay(z.date));
     const threads = await safeRead('threads', () => readThreads(this.dataDir), { items: [] });
     for (const target of this.#recordTargets().filter((item) => ['state', 'combos'].includes(item.key))) {
-      const status = await inspectStoredJson(target.file);
+      const status = await inspectStoredJson(target.file, { allowArray: target.allowArray === true });
       if (status.status === 'error' || (target.key === 'state' && !this.#stateLoaded)) {
         issues.push({ key: target.key, label: target.label, ...status, status: 'error' });
       }
@@ -3008,7 +3114,9 @@ export class FeastWorld {
       tomorrowWritten: Boolean(tomorrow?.items?.length),
       eatenToday: eaten.map((e) => ({ at: e.at, name: e.name || e.id, by: e.by, bite: e.bite === true })),
       free: {
-        enabled: this.#freeOn() && !issues.some((issue) => issue.key === 'play'), slots: slots.map((s) => s.hm), done: play.done,
+        enabled: this.#freeOn() && !issues.some((issue) => issue.key === 'play'),
+        manualAvailable: this.#lifeOn() && !issues.some((issue) => issue.key === 'play'),
+        slots: slots.map((s) => s.hm), done: play.done,
         skipped: play.skipped, next: this.#freeOn() ? nextFreeSlotText(play, this.cfg, z.minute) : '',
         busyCall: this.cfg?.lifeFreeBusyCall === true,
         skippedSlots: Object.entries(play.skippedSlots ?? {}).map(([slot, v]) => ({ slot, doing: v.doing })).sort((a, b) => a.slot.localeCompare(b.slot)),
@@ -3049,9 +3157,9 @@ export class FeastWorld {
             cuisines: this.#lib.cuisines,
             categories: this.#lib.categories,
             categoryCuisines: this.#lib.categoryCuisines,
-            items: this.#lib.dishes.map((d) => ({
+            items: filterMenuDishes(this.#lib, this.#state, {}, this.#now()).map((d) => ({
               id: d.id, name: d.name, cuisine: d.cuisine, category: d.category,
-              region: d.region, keywords: d.keywords,
+              region: d.region, keywords: d.keywords, tasteTags: topTasteTags(d.taste, 2),
             })),
           };
         }
@@ -3071,12 +3179,9 @@ export class FeastWorld {
           const now = this.#now();
           const existing = raw?.id ? list.find((x) => x.id === raw.id) : null;
           if (existing) {
-            existing.name = c.name;
-            existing.desc = c.desc;
-            existing.dishes = c.dishes;
-            existing.updatedAt = now;
-            await this.#saveCombos(list);
-            return { ok: true, message: `改好了：${c.name}`, combo: this.#panelCombo(existing, true) };
+            const changed = { ...existing, name: c.name, desc: c.desc, dishes: c.dishes, updatedAt: now };
+            await this.#saveCombos(list.map((item) => item === existing ? changed : item));
+            return { ok: true, message: `改好了：${c.name}`, combo: this.#panelCombo(changed, true) };
           }
           const id = comboIdFrom(c.name, taken);
           const made = { ...c, id, createdAt: now, updatedAt: now };
@@ -3161,6 +3266,7 @@ export class FeastWorld {
             categories: this.#lib.categories,
             items: items.slice(offset, offset + cap).map((d) => ({
               id: d.id, name: d.name, cuisine: d.cuisine, category: d.category,
+              tasteTags: topTasteTags(d.taste, 2),
             })),
           };
         }
@@ -3182,6 +3288,7 @@ export class FeastWorld {
             maxPerCategory: 2,
           }).map((d) => ({
             id: d.id, name: d.name, cuisine: d.cuisine, category: d.category,
+            tasteTags: topTasteTags(d.taste, 2),
             eaten: eatCount(this.#state, d.id),
           }));
           return {
@@ -3241,6 +3348,7 @@ export class FeastWorld {
             items: items.slice(0, cap).map((d) => ({
               id: d.id, name: d.name, cuisine: d.cuisine, category: d.category,
               region: d.region, keywords: d.keywords, serving: d.serving,
+              tasteTags: topTasteTags(d.taste, 2),
               // 0.7.2：不再带 taste。卡片画不出九维条，只有详情页用，
               // 800 道一次性带上是 61KB 的死重量，每翻一次菜单都付一遍。
               eaten: eatCount(this.#state, d.id),
@@ -3273,11 +3381,12 @@ export class FeastWorld {
         case 'retract': {
           // 端错了能收回：0.7.1 只能等 ownerFeedTTL 到点自己收走。
           // 不推事件——她要是不在，撤回本身就是无声的；她真要问，主人自己在聊天里说一句。
-          const s = this.#state?.served;
+          const state = this.#stateDraft();
+          const s = state.served;
           if (!s?.ids?.length) return { ok: false, message: '现在没有摆在她面前的菜。' };
           const names = s.ids.map((id) => this.#lib.byId.get(id)?.name ?? id);
-          this.#state.served = null;
-          await this.#save();
+          state.served = null;
+          await this.#save(state);
           this.#host?.log?.info?.('鱼的每一天：主人把端过去的菜收回去了', { ids: s.ids });
           return {
             ok: true,
@@ -3348,7 +3457,11 @@ export class FeastWorld {
         }
         case 'plan': {
           if (!this.#lifeOn()) return { ok: false, message: '「她的一天」现在关着。' };
-          return { ok: true, message: await this.#lifeAskAgain(this.#now(), { retry: args[0]?.retry === true }) };
+          try {
+            return { ok: true, message: await this.#lifeAskAgain(this.#now(), { retry: args[0]?.retry === true }) };
+          } catch (err) {
+            return { ok: false, message: `邀请未发送：${msg(err)}。可以重新尝试。` };
+          }
         }
         case 'adjust': {
           const [opts] = args;
@@ -3392,8 +3505,7 @@ export class FeastWorld {
               items: day.workUndo.items, workUndo: null,
               changes: [...day.changes, { at: this.#now(), by: 'owner', note: '撤销关闭上班' }],
             }, date, { types: this.#lifeDayTypes() });
-            await writeDay(this.dataDir, restored);
-            this.#cacheLifeDay(restored, this.#now());
+            await this.#commitLifeDay(restored, this.#now());
             return { ok: true, message: '已撤销关闭上班，饭点及其他记录保留。' };
           }
           if (typeof raw.work !== 'boolean') return { ok: false, message: '要说清今天上不上班。' };
@@ -3410,17 +3522,18 @@ export class FeastWorld {
         }
         case 'freeSkip': {
           // 面板上替她说「今天先别叫了」。以前只有 feast_life_skip 工具，主人点不到。
-          if (!this.#freeOn()) return { ok: false, message: '自由时间现在关着。' };
-          const play = await this.#freePlay(this.#now());
-          skipFreeToday(play);
-          await writePlay(this.dataDir, play);
-          this.#invalidateCalendar(play.date);
+          if (!this.#lifeOn()) return { ok: false, message: '「她的一天」现在关着。' };
+          try {
+            await this.#skipFreeReminder(this.#now());
+          } catch (err) {
+            return { ok: false, message: msg(err) };
+          }
           this.#host?.log?.info?.('鱼的每一天：主人替她把今天剩下的档停了');
           return { ok: true, message: '好了，今天剩下的档不叫了。她随时能自己动。' };
         }
         case 'freeStart': {
           // 面板上替她说「现在就想动」。回执就是她开始用那套例子，不派任务。
-          if (!this.#freeOn()) return { ok: false, message: '自由时间现在关着。' };
+          if (!this.#lifeOn()) return { ok: false, message: '「她的一天」现在关着。' };
           const now = this.#now();
           const play = await this.#freePlay(now);
           const { item, kind, where } = this.#lifeNow(now);
@@ -3441,7 +3554,8 @@ export class FeastWorld {
             : kind === 'asleep'
               ? `【鱼的每一天 · 你自己的时间】主人说，这会儿你想干点什么就去吧。（日程里这会儿你在${item?.activity ?? '睡觉'}）`
               : `【鱼的每一天 · 有点儿空】主人说，这会儿你想干点什么就去吧。（日程里这会儿你在${at || '忙'}，手头的事不用撂下）`;
-          await this.#host?.pushEvent?.({
+          if (!this.#host?.pushEvent) throw new Error('宿主没有 pushEvent');
+          const result = await this.#host.pushEvent({
             type: EVENT_LIFE_FREE,
             source: this.id,
             senderKey: 'feast-life-free',
@@ -3458,6 +3572,7 @@ export class FeastWorld {
             ].join('\n'),
             meta: { reason: 'owner-start', kind },
           }, { deliver: true, trigger: 'flush' });
+          if (result === false || result?.ok === false) throw new Error(result?.message || '宿主未确认自由时间推送成功');
           return { ok: true, message: '行，这会儿就由她自己安排。' };
         }
         default:

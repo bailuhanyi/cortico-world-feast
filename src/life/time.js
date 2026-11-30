@@ -30,8 +30,9 @@ export function addDays(date, n) {
 }
 
 export function isDateKey(s) {
-  return typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s)
-    && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const ms = Date.parse(`${s}T00:00:00Z`);
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === s;
 }
 
 /** 'HH:MM' → 分钟；'24:00' → 1440；非法返回 null。 */

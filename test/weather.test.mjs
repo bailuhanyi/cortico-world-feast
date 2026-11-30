@@ -4,10 +4,7 @@
  * 联网一律注入假的 fetchImpl，测试不碰真实网络（也不该碰：CI / 沙箱不一定出网）。
  */
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
-import { test, report } from './harness.mjs';
+import { tempDir, test, report } from './harness.mjs';
 import { FeastWorld } from '../src/world.js';
 import { DEFAULTS } from '../src/config.js';
 import {
@@ -15,12 +12,8 @@ import {
   weatherPickHint, weatherFreeHint, fetchWeather, EMPTY_WEATHER,
 } from '../src/weather.js';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const TMP_ROOT = join(HERE, '.tmp');
 const TZ = 'Asia/Shanghai';
 const NOON = Date.parse('2026-11-05T12:05:00+08:00');
-const dirs = [];
-
 /** 假的 open-meteo：第二次请求返回当前天气。 */
 function fakeFetch({ code = 0, tempC = 31, isDay = 1, city = '上海' } = {}) {
   return async (url) => {
@@ -35,8 +28,7 @@ function fakeFetch({ code = 0, tempC = 31, isDay = 1, city = '上海' } = {}) {
 }
 
 async function makeWorld({ cfg = {}, weatherFetch = null } = {}) {
-  const dataDir = await mkdtemp(join(TMP_ROOT, 'weather-'));
-  dirs.push(dataDir);
+  const dataDir = await tempDir('weather-');
   const events = [];
   const ticks = [];
   const host = {
@@ -159,8 +151,7 @@ test('开了天气但没填城市：依然不提天气、不联网', async () =>
 
 test('填了城市 + 注入天气：前缀有天气块，饭点事件与候选都带天气', async () => {
   const MEAL = Date.parse('2026-11-05T11:35:00+08:00');
-  const dataDir = await mkdtemp(join(TMP_ROOT, 'weather-meal-'));
-  dirs.push(dataDir);
+  const dataDir = await tempDir('weather-meal-');
   const events = [];
   const ticks = [];
   const host = {
@@ -216,4 +207,3 @@ test('天气接口挂了：envPromptVars 仍是空串而不是抛错 / 编天气
 });
 
 await report();
-for (const d of dirs) await rm(d, { recursive: true, force: true });

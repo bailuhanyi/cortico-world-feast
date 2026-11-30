@@ -1,15 +1,14 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rmdir, writeFile } from 'node:fs/promises';
+import { mkdir, rmdir, writeFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { test, report } from './harness.mjs';
+import { tempDir, test, report } from './harness.mjs';
 import { DEFAULTS, EVENT_LIFE_FREE, EVENT_LIFE_PLAN } from '../src/config.js';
 import { addDays, playPath, readDay, readPlay } from '../src/life/index.js';
 import { linkedMenu } from '../src/life/storylink.js';
 import { FeastWorld } from '../src/world.js';
 
 const TMP = fileURLToPath(new URL('./.tmp/', import.meta.url));
-await mkdir(TMP, { recursive: true });
 const DAY = '2026-11-05', TOMORROW = addDays(DAY, 1);
 const at = (hm) => Date.parse(`${DAY}T${hm}:00+08:00`);
 const MENU = '- 先给阳台浇水\n  保留缩进与标点！\n\n- 然后听唱片';
@@ -23,7 +22,7 @@ async function removeBlocker(path) {
   await rmdir(path); // only an empty directory created by this test
 }
 async function withWorld({ worlds = BOTH, cfg = STORY_ON } = {}, exercise) {
-  const botDir = await mkdtemp(join(TMP, 'storylink-'));
+  const botDir = await tempDir('storylink-', TMP);
   const dataDir = join(botDir, 'data'); await mkdir(dataDir);
   await writeFile(join(botDir, 'config.json'), JSON.stringify({ worlds }));
   let now = at('20:55'); const events = [], ticks = [];
