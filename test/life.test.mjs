@@ -590,6 +590,54 @@ test('free.cleanPlay：不信任脏文件；老文件里的 pending 认了但不
   assert.deepEqual(cleanPlay(null, '2026-11-05'), newPlay('2026-11-05'));
 });
 
+test('free.cleanPlay：保留并 trim 来源键，空值和非字符串不改变旧记录形状', () => {
+  const play = cleanPlay({ done: [
+    { at: 1, activity: '故事', sourceRef: '  run-1\n' },
+    { at: 2, activity: '走走' },
+    { at: 3, activity: '看书', sourceRef: ' \t\n' },
+    { at: 4, activity: '听歌', sourceRef: 42 },
+  ] }, '2026-11-05');
+  assert.deepEqual(play.done, [
+    { at: 1, activity: '故事', note: '', sourceRef: 'run-1' },
+    { at: 2, activity: '走走', note: '' },
+    { at: 3, activity: '看书', note: '' },
+    { at: 4, activity: '听歌', note: '' },
+  ]);
+  assert.deepEqual(cleanPlay(JSON.parse(JSON.stringify(play)), play.date), play);
+});
+
+test('free.recordPlay：同来源返回原记录，不覆盖时间或经历，不同来源照常追加', () => {
+  const play = newPlay('2026-11-05');
+  const first = recordPlay(play, { nowMs: 1, activity: '故事', note: '第一幕', sourceRef: ' run-1 ' });
+  const duplicate = recordPlay(play, { nowMs: 2, activity: '不同标题', note: '不同摘要', sourceRef: '\trun-1\n' });
+  assert.equal(duplicate, first);
+  assert.deepEqual(play.done, [{ at: 1, activity: '故事', note: '第一幕', sourceRef: 'run-1' }]);
+  assert.throws(() => recordPlay(play, { nowMs: 3, activity: '', sourceRef: 'run-1' }), /activity/);
+  const second = recordPlay(play, { nowMs: 4, activity: '故事', note: '第一幕', sourceRef: 'run-2' });
+  assert.notEqual(second, first);
+  assert.equal(play.done.length, 2);
+});
+
+test('free.recordPlay：未传、空串与纯空白来源均保持普通追加', () => {
+  const play = newPlay('2026-11-05');
+  for (const sourceRef of [undefined, undefined, '', '', ' \t\n', ' \t\n']) {
+    const entry = recordPlay(play, { nowMs: 1, activity: '走走', sourceRef });
+    assert.deepEqual(entry, { at: 1, activity: '走走', note: '' });
+  }
+  assert.equal(play.done.length, 6);
+});
+
+test('free.recordPlay：来源键仅 trim，不截断或合并内部空白造成碰撞', () => {
+  const play = newPlay('2026-11-05');
+  const prefix = 'run-'.repeat(100);
+  const refs = [`${prefix}1`, `${prefix}2`, 'run  1', 'run 1', 'RUN 1'];
+  for (const sourceRef of refs) recordPlay(play, { nowMs: 1, activity: '故事', sourceRef });
+  const restored = cleanPlay(JSON.parse(JSON.stringify(play)), play.date);
+  assert.deepEqual(restored.done.map((entry) => entry.sourceRef), refs);
+  for (const sourceRef of refs) recordPlay(restored, { nowMs: 2, activity: '故事', sourceRef });
+  assert.equal(restored.done.length, refs.length);
+});
+
 test('kind.classifyItem：睡觉优先、上班算占用、其余算她的空档', () => {
   assert.equal(classifyItem(null), 'none');
   assert.equal(classifyItem({ activity: '   ' }), 'none');

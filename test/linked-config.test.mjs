@@ -1,154 +1,115 @@
 import assert from 'node:assert/strict';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import fs from 'node:fs';
+import fsPromises from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tempDir, test, report } from './harness.mjs';
-import { readLinkedWorldEnabled } from '../src/life/linked-config.js';
-import { readFunEnabled } from '../src/life/funlink.js';
-import { readMapEnabled } from '../src/life/maplink.js';
+import { DEFAULTS, EVENT_LIFE_FREE, EVENT_LIFE_PLAN } from '../src/config.js';
+import { FeastWorld } from '../src/world.js';
+import * as funlink from '../src/life/funlink.js';
+import * as wardrobe from '../src/life/wardrobe.js';
+import { storyFreeHint, storyPlanHint } from '../src/life/storylink.js';
 
-const tempParent = join(dirname(fileURLToPath(import.meta.url)), '..', '.tmp');
-const root = await tempDir('linked-config-tests-', tempParent);
-const config = (world, enabled) => JSON.stringify({ worlds: { [world]: { enabled } } });
-const ioError = (code) => Object.assign(new Error(code), { code });
-async function fixture() {
-  const dir = await tempDir('case-', root);
-  const dataDir = join(dir, 'store');
-  const botDir = join(dir, 'deployment');
-  await mkdir(dataDir); await mkdir(botDir);
-  return { dataDir, botDir, current: join(dataDir, 'config.json'), parent: join(dir, 'config.json'), authoritative: join(botDir, 'config.json') };
-}
-function observe(read) {
-  const calls = [], pauses = [];
-  return {
-    calls, pauses,
-    readText: async (path, encoding) => { calls.push(path); assert.equal(encoding, 'utf8'); return read(path, calls.length); },
-    pause: async (ms) => { pauses.push(ms); },
-  };
-}
+const TMP = fileURLToPath(new URL('./.tmp/', import.meta.url));
+const DAY = '2026-11-05';
+const at = (hm) => Date.parse(`${DAY}T${hm}:00+08:00`);
 
-for (const [world, enabled] of [['fun', readFunEnabled], ['map', readMapEnabled]]) {
-  test(`${world}: 数据目录内的配置独立可用，读取不修改原文`, async () => {
-    const f = await fixture();
-    const original = config(world, true);
-    await writeFile(f.current, original);
-    assert.equal(await enabled(f.dataDir), true);
-    assert.equal(await readFile(f.current, 'utf8'), original);
-  });
+test('跨 World 配置读取器不再导出，linked-config 实现已移除', async () => {
+  assert.equal('readFunEnabled' in funlink, false);
+  assert.equal('readImggenRoot' in wardrobe, false);
+  await assert.rejects(fsPromises.access(new URL('../src/life/linked-config.js', import.meta.url)), { code: 'ENOENT' });
+});
 
-  test(`${world}: 当前配置缺失时兼容旧父目录布局`, async () => {
-    const f = await fixture();
-    await writeFile(f.parent, config(world, true));
-    assert.equal(await enabled(f.dataDir), true);
-  });
-
-  test(`${world}: 当前明确禁用时不能被父目录旧 true 覆盖`, async () => {
-    const f = await fixture();
-    await writeFile(f.current, config(world, false));
-    await writeFile(f.parent, config(world, true));
-    assert.equal(await enabled(f.dataDir), false);
-  });
-
-  test(`${world}: 当前缺段、坏字段或非布尔值均权威降级为 false`, async () => {
-    const f = await fixture();
-    await writeFile(f.parent, config(world, true));
-    for (const value of ['{}', 'null', '[]', JSON.stringify({ worlds: { other: { enabled: true } } }),
-      config(world, 'true'), config(world, 1), config(world, null), config(world, false)]) {
-      await writeFile(f.current, value);
-      assert.equal(await enabled(f.dataDir), false, value);
+for (const [label, cfg, raw, expected] of [
+  ['新用户默认关闭', {}, true, false],
+  ['null 默认关闭', { lifePlaceSource: null }, true, false],
+  ['legacy 默认关闭', { lifePlaceSource: 'legacy' }, true, false],
+  ['旧 fun 开启不能迁移为故事', { lifeFreeFunOn: true }, true, false],
+  ['旧故事显式开启可以迁移', { lifeStoryOn: true }, false, true],
+  ['明确 off 优先于旧故事开启', { lifePlaceSource: 'off', lifeStoryOn: true }, true, false],
+  ['明确 story 不受外部停用影响', { lifePlaceSource: 'story' }, false, true],
+  ['明确 story 不受损坏配置影响', { lifePlaceSource: 'story' }, '{写入未完成', true],
+]) {
+  test(`所有生活入口不读取任何位置的 config.json：${label}`, async () => {
+    const root = await tempDir('no-linked-config-', TMP);
+    const dataDir = join(root, 'data');
+    const botDir = join(root, 'deployment');
+    const foreignLib = join(root, 'foreign-library');
+    const defaultLib = join(dataDir, 'imggen-library');
+    await fsPromises.mkdir(botDir);
+    for (const [library, name] of [[defaultLib, '本包默认人物'], [foreignLib, '外部配置人物']]) {
+      const entryDir = join(library, 'characters', name);
+      await fsPromises.mkdir(entryDir, { recursive: true });
+      await fsPromises.writeFile(join(entryDir, 'entry.json'), JSON.stringify({ name }));
     }
-  });
+    const content = typeof raw === 'string' ? raw : JSON.stringify({ worlds: {
+      fun: { enabled: raw }, imggen: { enabled: true, libraryRoot: foreignLib },
+    } });
+    const configPaths = [join(botDir, 'config.json'), join(dataDir, 'config.json'), join(root, 'config.json')];
+    for (const path of configPaths) await fsPromises.writeFile(path, content);
 
-  test(`${world}: 损坏 JSON 只重试权威文件一次，不尝试旧副本`, async () => {
-    const f = await fixture();
-    const io = observe(async (path) => path === f.current ? '{写入未完成' : config(world, true));
-    assert.equal(await enabled(f.dataDir, io), false);
-    assert.deepEqual(io.calls, [f.current, f.current]);
-    assert.deepEqual(io.pauses, [200]);
-  });
+    const reads = [];
+    const readFile = fsPromises.readFile;
+    const readFileSync = fs.readFileSync;
+    fsPromises.readFile = async (path, ...args) => {
+      if (basename(String(path)) === 'config.json') reads.push(String(path));
+      return readFile(path, ...args);
+    };
+    fs.readFileSync = (path, ...args) => {
+      if (basename(String(path)) === 'config.json') reads.push(String(path));
+      return readFileSync(path, ...args);
+    };
+    syncBuiltinESMExports();
 
-  test(`${world}: 不可读配置有限重试并降级，不因旧配置启用`, async () => {
-    const f = await fixture();
-    for (const code of ['EACCES', 'EPERM', 'EISDIR', 'ENOTDIR']) {
-      const io = observe(async (path) => { if (path === f.current) throw ioError(code); return config(world, true); });
-      assert.equal(await enabled(f.dataDir, io), false, code);
-      assert.deepEqual(io.calls, [f.current, f.current], code);
-      assert.deepEqual(io.pauses, [200], code);
-    }
-  });
-
-  test(`${world}: 临时坏 JSON 恢复后使用同一配置的新值`, async () => {
-    const f = await fixture();
-    const io = observe(async (path, count) => { assert.equal(path, f.current); return count === 1 ? '{' : config(world, true); });
-    assert.equal(await enabled(f.dataDir, io), true);
-    assert.deepEqual(io.calls, [f.current, f.current]);
-    assert.deepEqual(io.pauses, [200]);
-  });
-
-  test(`${world}: 已见过损坏文件后即使重试 ENOENT 也不转读父目录`, async () => {
-    const f = await fixture();
-    const io = observe(async (path, count) => {
-      if (path !== f.current) return config(world, true);
-      if (count === 1) return '{';
-      throw ioError('ENOENT');
+    let now = at('20:55');
+    const events = [], ticks = [];
+    const world = new FeastWorld({
+      cfg: { ...DEFAULTS, enabled: true, weatherEnabled: false, lifeDayType: 'workday',
+        lifeGenerateAt: '20:56', lifeFreeSlots: '21:00', ...cfg },
+      dataDir, botDir, timezone: 'Asia/Shanghai', now: () => now, random: () => 0.5,
+      timers: { setInterval(fn) { ticks.push(fn); return ticks.length; }, clearInterval() {}, setTimeout() {} },
     });
-    assert.equal(await enabled(f.dataDir, io), false);
-    assert.deepEqual(io.calls, [f.current, f.current]);
-  });
-
-  test(`${world}: 显式 botDir 是唯一来源，不受两份推测路径影响`, async () => {
-    const f = await fixture();
-    for (const value of [true, false]) {
-      await writeFile(f.current, config(world, !value));
-      await writeFile(f.parent, config(world, !value));
-      await writeFile(f.authoritative, config(world, value));
-      assert.equal(await enabled(f.dataDir, { botDir: f.botDir }), value);
+    try {
+      await world.start({ log: { info() {}, warn() {} }, async pushEvent(event) { events.push(event); return event; } });
+      assert.equal(world.cfg.lifePlaceSource, expected ? 'story' : 'off');
+      const tools = Object.fromEntries(world.tools().map(({ name, handler }) => [name, handler]));
+      now = at('21:02');
+      for (const tick of ticks) await tick();
+      await tools.feast_history({});
+      const plan = events.find(({ type }) => type === EVENT_LIFE_PLAN);
+      const reminder = events.find(({ type }) => type === EVENT_LIFE_FREE);
+      assert.ok(plan);
+      assert.ok(reminder);
+      const tool = await tools.feast_life_start({});
+      assert.ok(!tool.failed, tool.text);
+      const panel = await world.webUi('zh').invoke('today', 'freeStart', []);
+      assert.equal(panel.ok, true, panel.message);
+      const panelEvent = events.find(({ meta }) => meta?.reason === 'owner-start');
+      assert.ok(panelEvent);
+      assert.equal(plan.text.includes(storyPlanHint()), expected);
+      for (const { text } of [reminder, tool, panelEvent]) {
+        assert.equal(text.includes(funlink.FUN_LINE), expected, text);
+        assert.equal(text.includes(storyFreeHint()), expected, text);
+      }
+      if (!expected) {
+        for (const { text } of [plan, reminder, tool, panelEvent]) assert.doesNotMatch(text, /\b(?:fun_|story_)\w*|可选故事协作/);
+      }
+      const vars = world.envPromptVars();
+      assert.ok(vars.feast_life_block.includes('本包默认人物'));
+      assert.ok(!vars.feast_life_block.includes('外部配置人物'));
+      assert.doesNotMatch(JSON.stringify(vars), /fun_story_|可选故事协作/);
+    } finally {
+      try { await world.stop(); }
+      finally {
+        fsPromises.readFile = readFile;
+        fs.readFileSync = readFileSync;
+        syncBuiltinESMExports();
+      }
     }
-  });
-
-  test(`${world}: 显式权威文件缺失、坏 JSON 或缺段时也不猜其他路径`, async () => {
-    const f = await fixture();
-    for (const result of ['missing', '{', '{}']) {
-      const io = observe(async (path) => {
-        if (path !== f.authoritative) return config(world, true);
-        if (result === 'missing') throw ioError('ENOENT');
-        return result;
-      });
-      assert.equal(await enabled(f.dataDir, { ...io, botDir: f.botDir }), false);
-      assert.ok(io.calls.every((path) => path === f.authoritative));
-      assert.equal(io.calls.length, result === '{' ? 2 : 1);
-    }
-  });
-
-  test(`${world}: 两份配置均缺失时立即 false，不创建文件或等待后台任务`, async () => {
-    const f = await fixture();
-    const io = observe(async () => { throw ioError('ENOENT'); });
-    assert.equal(await enabled(f.dataDir, io), false);
-    assert.deepEqual(io.calls, [f.current, f.parent]);
-    assert.deepEqual(io.pauses, []);
-    assert.equal(await enabled(f.dataDir), false);
-  });
-
-  test(`${world}: 不缓存旧 enabled，修改后下一次读取立即生效`, async () => {
-    const f = await fixture();
-    await writeFile(f.current, config(world, true));
-    assert.equal(await enabled(f.dataDir), true);
-    await writeFile(f.current, config(world, false));
-    assert.equal(await enabled(f.dataDir), false);
+    assert.deepEqual(reads, [], '包括启动、tick、计划邀请、工具、面板与停止，全程不得读取宿主配置');
+    for (const path of configPaths) assert.equal(await fsPromises.readFile(path, 'utf8'), content);
   });
 }
-
-test('只提取 fun/map 自己的 enabled，不把另一个世界当作能力或版本证明', async () => {
-  const f = await fixture();
-  await writeFile(f.current, JSON.stringify({ worlds: { fun: { enabled: false }, map: { enabled: true, version: 'future' } } }));
-  assert.equal(await readFunEnabled(f.dataDir), false);
-  assert.equal(await readMapEnabled(f.dataDir), true);
-});
-
-test('无效路径和不在范围内的 World 均安全返回 false', async () => {
-  assert.equal(await readFunEnabled(undefined), false);
-  assert.equal(await readMapEnabled(null), false);
-  assert.equal(await readLinkedWorldEnabled('unused', 'other', { readText: () => assert.fail('不应读取其他 World') }), false);
-});
 
 await report();

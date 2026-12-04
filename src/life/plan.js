@@ -27,9 +27,12 @@ import { storyPlanHint } from './storylink.js';
  * `mealByHer` 是配置里「饭点由她自己定」开着（0.10.0）：这时饭点那一句换成邀请，
  * 说清她可以在交回时带上 `mealSlots`，而不是告诉她「照旧是 11:30、18:00」。
  */
+/** 面板/事件里给 Coo 看的 items 示例，别让她猜格式。 */
+export const PLAN_ITEM_EXAMPLE = '{ "start": "09:30", "end": "12:00", "activity": "在家收拾屋子", "location": "家", "detail": "把窗台那几盆花挪出去晒晒" }';
+
 export function planEventText({
   date, type, recent = '', mealSlots = '11:30,18:00', who = {}, wardrobe = '', doings = [],
-  rewrite = false, mealByHer = false, mapOn = false, funOn = false, storyOn = false, noWork = false,
+  rewrite = false, mealByHer = false, funOn = false, storyOn = false, noWork = false, rhythm,
 } = {}) {
   const name = who.name || '她';
   const lines = [
@@ -45,19 +48,18 @@ export function planEventText({
   // 主人备的「能做的事」：紧跟在日型后面，让她写每一段时手边有具体的事可选。
   lines.push(...doingsLines(doings));
   if (storyOn) lines.push(storyPlanHint());
-  if (!storyOn && (mapOn || funOn)) {
+  if (!storyOn && funOn) {
     lines.push('如果想安排外出，且当前会话确实提供相应工具，交回日程前可按需查地点（启用配置不等于工具权限，也不证明新地点或故事接口可用）：');
-    if (mapOn) lines.push('- 附近散步、去常去的地方或回家：用 map_places 找登记地点，需要详情时用 map_look，location 用地图正名。');
-    if (funOn) lines.push('- 想安排一趟娱乐出游：用 fun_places 查场所和可逛项目，按计划时段参考营业时间，location 写实际打算去的场所正名，activity / detail 写想做的事。现在只做计划，到了那天真要出发时再用 fun_go。');
-    if (mapOn && funOn) lines.push('- 如果 map_look 提到从0开始的肥鱼大冒险里相近的场所，先用 fun_places 核对。选定去哪儿，location 就写哪一处的正名。');
+    lines.push('- 想安排娱乐出游：用 fun_places 查场所和可逛项目，按计划时段参考营业时间，location 写实际打算去的场所正名，activity / detail 写想做的事。现在只做计划，到了那天真要出发时再用 fun_go。');
     lines.push('没有相应工具、没有合适地点或想在家休息，就保留弹性安排。这里只写计划，不开始故事、不移动当前位置，也不登记实际经历。');
   }
   if (recent) lines.push(`最近几天：\n${recent}`);
+  if (rhythm) lines.push(`今天留在记录里的余韵：吃过 ${rhythm.mealCount} 顿，记了 ${rhythm.actualCount} 件事。${rhythm.vibe}明天想延续一点，或换个节奏，都由你。`);
   if (wardrobe) lines.push(wardrobe);
   lines.push(mealByHer
     ? `几点吃由你定：交回时带上 mealSlots（HH:MM，1–4 档，例如 ["12:10","19:00"]），那一天就按你定的叫；不写就用默认的 ${mealSlots}。吃饭那几段可以写去哪儿吃、和谁一起。`
     : `饭点照旧是 ${mealSlots}，别把这两段排成别的事；吃饭那几段可以写去哪儿吃、和谁一起。`);
-  lines.push('想好后用 feast_life_plan 交回：date、dayType、title、mood 和从 00:00 连到 24:00 的 items；每段写 start/end/activity/location/detail，可加 outfit/props/scene/category（sleep/work/commute/meal/personal），不确定分类就省略。');
+  lines.push(`想好后用 feast_life_plan 交回：date、dayType、title、mood 和从 00:00 连到 24:00 的 items；每段写 start/end/activity/location/detail，可加 outfit/props/scene/category（sleep/work/commute/meal/personal），不确定分类就省略。例：${PLAN_ITEM_EXAMPLE}`);
   lines.push('这是想法，不是任务或完成证明；交回后不用解释。');
   lines.push('（改主意用 feast_life_adjust；忘了此刻用 feast_life_now。想发图时沿用其中的穿着和地点。）');
   if (mealByHer) lines.push('（上不上班、几点吃这两件事，白天想改就说一句，用 feast_life_day——不用重写一整天。）');
@@ -76,5 +78,3 @@ export function normalizePlan(raw, date, opts = {}) {
   if (named.length < 2) throw new Error('每段都要写清楚在做什么（activity）。');
   return cleanDay({ ...raw, date, source: 'coo', by: 'coo', generatedAt: Date.now() }, date, opts);
 }
-/** 面板/事件里给 Coo 看的 items 示例，别让她猜格式。 */
-export const PLAN_ITEM_EXAMPLE = '{ "start": "09:30", "end": "12:00", "activity": "在家收拾屋子", "location": "家", "detail": "把窗台那几盆花挪出去晒晒" }';

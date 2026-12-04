@@ -8,6 +8,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { contextualDishIndex, foodContext, matchesQuickFilter } from './insights.js';
 
 const DATA_DIR = join(dirname(fileURLToPath(import.meta.url)), 'data');
 
@@ -255,23 +256,28 @@ function menuDishTried(state, id, history) {
  * quick 默认 all；liked 遵循口味画像的最新有效反馈，吃过不代表喜欢；
  * untried 查持久 counts（兼顾仍在的过去记录）；recent 为 [now-7天, now]，最近吃的在前。
  */
-export function filterMenuDishes(lib, state, filter = {}, nowMs = Date.now()) {
+export function filterMenuDishes(lib, state, filter = {}, nowMs = Date.now(), context = null) {
   const pool = filterDishes(lib, filter);
   const explicitQuery = typeof filter.query === 'string' && filter.query.trim();
   const hasCuisine = typeof filter.cuisine === 'string' && filter.cuisine.trim();
-  const ordered = explicitQuery
+  let ordered = explicitQuery
     ? queryOrder(pool, filter.query)
     : !hasCuisine && filter.quick !== 'liked' && Array.isArray(lib.cuisines)
       ? defaultMenuOrder(pool, nowMs) : pool;
   if (filter.quick === 'liked') {
     const liked = new Set(tasteProfile(lib, state).likedIds);
-    return ordered.filter((d) => liked.has(d.id));
+    ordered = ordered.filter((d) => liked.has(d.id));
   }
   if (filter.quick === 'untried' || filter.quick === 'recent') {
     const history = menuEatenHistory(lib, state, nowMs);
-    if (filter.quick === 'untried') return ordered.filter((d) => !menuDishTried(state, d.id, history));
-    return ordered.filter((d) => history.get(d.id)?.recentCount > 0)
-      .sort((a, b) => history.get(b.id).lastAt - history.get(a.id).lastAt);
+    ordered = filter.quick === 'untried' ? ordered.filter((d) => !menuDishTried(state, d.id, history))
+      : ordered.filter((d) => history.get(d.id)?.recentCount > 0)
+        .sort((a, b) => history.get(b.id).lastAt - history.get(a.id).lastAt);
+  }
+  const quickFilter = filter.quickFilter ?? filter.moodFilter;
+  if (quickFilter) {
+    const ctx = context ?? foodContext(state, lib.byId, { nowMs });
+    return ordered.filter((dish) => matchesQuickFilter(dish, quickFilter, ctx));
   }
   return ordered;
 }
@@ -284,12 +290,12 @@ export function filterMenuDishes(lib, state, filter = {}, nowMs = Date.now()) {
  * nowMs/rng 可注入，使调用与测试可复现。
  */
 export function recommendMenuDishes(lib, state, {
-  limit = 3, cap = 3, nowMs = Date.now(), rng = Math.random, excludeIds = [], maxPerCategory = Infinity, ...filter
+  limit = 3, cap = 3, nowMs = Date.now(), rng = Math.random, excludeIds = [], maxPerCategory = Infinity, context = null, ...filter
 } = {}) {
   const ceiling = Math.max(0, Math.min(6, Math.floor(Number(cap) || 3)));
   const count = Math.max(0, Math.min(ceiling, Math.floor(Number(limit) || 0)));
   if (!count) return [];
-  const pool = filterMenuDishes(lib, state, filter, nowMs);
+  const pool = filterMenuDishes(lib, state, filter, nowMs, context);
   const disliked = new Set(tasteProfile(lib, state).dislikedIds);
   const excluded = new Set(excludeIds instanceof Set ? excludeIds : Array.isArray(excludeIds) ? excludeIds : []);
   const categoryCap = Number.isFinite(Number(maxPerCategory))
@@ -312,7 +318,7 @@ export function recommendMenuDishes(lib, state, {
       const available = categoryCap === Infinity ? tier
         : tier.filter((dish) => (categoryCounts.get(dish.category) ?? 0) < categoryCap);
       if (!available.length) break;
-      const index = Math.floor(rng() * available.length);
+      const index = contextualDishIndex(available, context, rng);
       const dish = available[index];
       tier.splice(tier.indexOf(dish), 1);
       out.push(dish);
@@ -324,7 +330,7 @@ export function recommendMenuDishes(lib, state, {
 }
 
 /** 取 n 道不重复的随机菜；avoidId 会被尽量避开（除非库里没别的了）。 */
-export function pickFew(lib, n, { avoidId, rng = Math.random, pool } = {}) {
+export function pickFew(lib, n, { avoidId, rng = Math.random, pool, context = null } = {}) {
   const source = pool ?? lib.dishes;
   const bag = source.filter((d) => d.id !== avoidId);
   const use = bag.length >= Math.min(n, source.length) ? bag : source;
@@ -332,7 +338,7 @@ export function pickFew(lib, n, { avoidId, rng = Math.random, pool } = {}) {
   const out = [];
   const count = Math.max(1, Math.min(n, copy.length));
   for (let i = 0; i < count; i += 1) {
-    const idx = Math.floor(rng() * copy.length);
+    const idx = contextualDishIndex(copy, context, rng);
     out.push(copy.splice(idx, 1)[0]);
   }
   return out;
@@ -349,6 +355,13 @@ export function briefLine(d) {
   const where = d.region ? `（${d.region}）` : '';
   const hook = d.serving || d.texture || '';
   return `${d.name}${where}｜${d.cuisine === d.category ? d.cuisine : `${d.cuisine}·${d.category}`}${tags}${hook ? `\n    ${hook}` : ''}`;
+}
+
+/** 紧凑菜单单行：菜名｜菜系·类别｜主味。 */
+export function terseLine(d) {
+  const kind = d.cuisine === d.category ? d.cuisine : `${d.cuisine}·${d.category}`;
+  const tastes = topTasteTags(d.taste, 3);
+  return `${d.name}｜${kind}${tastes.length ? `｜${tastes.join('·')}` : ''}`;
 }
 
 /** 至少喜欢两道不同的菜，才开始归纳口味偏好。 */

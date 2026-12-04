@@ -27,7 +27,7 @@ function fakeFetch({ code = 0, tempC = 31, isDay = 1, city = '上海' } = {}) {
   };
 }
 
-async function makeWorld({ cfg = {}, weatherFetch = null } = {}) {
+async function makeWorld({ cfg = {}, weatherFetch = null, now = NOON } = {}) {
   const dataDir = await tempDir('weather-');
   const events = [];
   const ticks = [];
@@ -42,7 +42,7 @@ async function makeWorld({ cfg = {}, weatherFetch = null } = {}) {
     cfg: { ...DEFAULTS, enabled: true, ...cfg },
     dataDir,
     timezone: TZ,
-    now: () => NOON,
+    now: () => now,
     random: () => 0.5,
     weatherFetch,
     timers: {
@@ -93,6 +93,7 @@ test('weatherLine / weatherShort：没数据一律空串（宁可不说也不编
 test('weatherDishFilter：热偏清爽、雨偏热乎、温和不过滤', () => {
   const cool = weatherDishFilter('hot');
   const warm = weatherDishFilter('rain');
+  assert.equal(weatherDishFilter('clear'), null);
   assert.equal(weatherDishFilter('mild'), null);
   assert.equal(weatherDishFilter('unknown'), null);
   const dish = (category, keywords = [], name = '') => ({ category, keywords, name });
@@ -104,8 +105,9 @@ test('weatherDishFilter：热偏清爽、雨偏热乎、温和不过滤', () => 
   assert.equal(warm(dish('饮品')), false, '下雨不推冰饮当主推');
   assert.match(weatherPickHint('hot'), /清爽/);
   assert.match(weatherPickHint('rain'), /热乎/);
+  assert.equal(weatherPickHint('clear'), '');
   assert.equal(weatherPickHint('mild'), '');
-  assert.match(weatherFreeHint('clear'), /日头足/);
+  assert.equal(weatherFreeHint('clear'), '外面晴着，想出门透透气也舒服。');
   assert.match(weatherFreeHint('rain'), /伞/);
   assert.equal(weatherFreeHint('mild'), '');
 });
@@ -181,6 +183,28 @@ test('填了城市 + 注入天气：前缀有天气块，饭点事件与候选�
   assert.ok(meal, '到饭点该推一条 feast.meal');
   assert.match(meal.text, /外面这会儿：上海 晴 31°C/, '饭点正文里得有真实天气');
   assert.match(meal.text, /清爽/, '大太阳时饭点候选该偏清爽');
+  await world.stop();
+});
+
+test('15°C 晴天不触发炎热提示或清凉筛菜', async () => {
+  assert.equal(classifyWeather({ code: 0, tempC: 15 }), 'clear');
+  assert.equal(weatherDishFilter('clear'), null);
+  assert.equal(weatherPickHint('clear'), '');
+
+  const MEAL = Date.parse('2026-11-05T11:35:00+08:00');
+  const { world, tools, events, ticks } = await makeWorld({
+    cfg: { weatherEnabled: true, weatherCity: '上海' },
+    weatherFetch: fakeFetch({ code: 0, tempC: 15, isDay: 1 }),
+    now: MEAL,
+  });
+  assert.match(world.envPromptVars().feast_weather_block, /晴.*15°C/);
+
+  for (const fn of ticks) await fn();
+  await tools.feast_history({});
+  const meal = events.find((e) => e.type === 'feast.meal');
+  assert.ok(meal, '到饭点该推一条 feast.meal');
+  assert.match(meal.text, /外面这会儿：上海 晴 15°C/);
+  assert.doesNotMatch(meal.text, /今天外面热/);
   await world.stop();
 });
 

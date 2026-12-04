@@ -24,7 +24,7 @@ const copy = (value) => structuredClone(value);
 async function makeWorld({ clock = { t: NOON }, cfg = {}, dataDir, persist } = {}) {
   dataDir ??= await tempDir('feast-experience-');
   // 完整配置避免启动时的默认值补齐冒充本次预设的 persist 调用。
-  const inputCfg = { ...DEFAULTS, lifePlaceSource: 'legacy', enabled: true, weatherEnabled: false, lifeWardrobeOn: false, ...cfg };
+  const inputCfg = { ...DEFAULTS, lifePlaceSource: 'off', enabled: true, weatherEnabled: false, lifeWardrobeOn: false, ...cfg };
   const events = [];
   const ticks = [];
   const host = {

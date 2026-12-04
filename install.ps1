@@ -151,6 +151,7 @@ $defaults = [ordered]@{
   ownerFeedTTL      = 30
   menuSize          = 5
   comboSize         = 4
+  feastTerseReceipts = $false
   togetherInviteMin = 20
   togetherMaxInvites = 2
   togetherTTLMin    = 60
@@ -197,18 +198,15 @@ if (-not (Test-Path $companionCfg)) {
     $sec = [pscustomobject]@{}
     $cfg.worlds | Add-Member -MemberType NoteProperty -Name feast -Value $sec
   }
-  # Resolve the migration sentinel before filling defaults. Preserve any explicit non-null selection.
+  # Resolve old nullable selections before filling defaults. Preserve explicit choices.
   $sourceProp = $sec.PSObject.Properties['lifePlaceSource']
-  if (($null -eq $sourceProp) -or ($null -eq $sourceProp.Value)) {
+  if (($null -eq $sourceProp) -or ($null -eq $sourceProp.Value) -or ($sourceProp.Value -eq 'legacy')) {
     $oldFun = $sec.PSObject.Properties['lifeFreeFunOn']
-    $oldMap = $sec.PSObject.Properties['lifeFreeMapOn']
     $oldStory = $sec.PSObject.Properties['lifeStoryOn']
     $funOff = ($null -ne $oldFun) -and ($oldFun.Value -eq $false)
-    $mapOff = ($null -ne $oldMap) -and ($oldMap.Value -eq $false)
     $storyOn = ($null -ne $oldStory) -and ($oldStory.Value -eq $true)
-    if ($storyOn -and -not $funOff) { $resolvedSource = 'story' }
-    elseif ($funOff -and $mapOff) { $resolvedSource = 'off' }
-    else { $resolvedSource = 'legacy' }
+    if ($funOff -and -not $storyOn) { $resolvedSource = 'off' }
+    else { $resolvedSource = 'story' }
     $sec | Add-Member -MemberType NoteProperty -Name lifePlaceSource -Value $resolvedSource -Force
   }
   foreach ($k in $defaults.Keys) {

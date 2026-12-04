@@ -14,6 +14,7 @@ import { isAsleepActivity } from './free.js';
 import { findItem } from './schedule.js';
 import { clock, dateLabel, parseClock, zonedNow } from './time.js';
 import { TOOL_LINE, priorityLine, voiceText } from './voice.js';
+import { lifeRhythm } from './rhythm.js';
 
 const safe = (s) => String(s).replace(/\{\{/g, '{').replace(/\}\}/g, '}');
 // 睡觉的判据和「她自己的时间」共用一处，别各写一份 /睡/ —— 那样「回笼觉」会被当成醒着。
@@ -33,22 +34,21 @@ export function envBlock({ today, tomorrow = null, cfg = {}, tz = 'Asia/Shanghai
   const z = zonedNow(tz, nowMs);
   const lines = [
     '## 她的一天',
-    '（这是你自己过日子的背景，别在回复里提到这段说明本身，更别把它当成任务清单。）',
-    `今天是 ${dateLabel(z.date)}（${tz}）。`,
+    `今天 ${dateLabel(z.date)}（${tz}），仅生活背景，回复勿提说明本身或当成任务。`,
   ];
   if (today && Array.isArray(today.items) && today.items.length) {
-    lines.push(`今天：${today.dayType?.name || '普通的一天'}${today.title ? `——${today.title}` : ''}${today.mood ? `（心情：${today.mood}）` : ''}`);
+    lines.push(`今天：${today.dayType?.name || '普通的一天'}${today.title ? `——${today.title}` : ''}${today.mood ? `（${today.mood}）` : ''}`);
     const main = today.items.filter((it) => !isSleep(it)).slice(0, 12).map((it) => it.activity).join(' → ');
-    if (main) lines.push(`今天的打算：${main}。`);
+    if (main) lines.push(`打算：${main}。`);
     // 做决定的时刻就在这一行旁边：说清这是她自己早上写的、可以变，比只在工具提示里写一句管用。
-    lines.push('（这是你早上给自己写的，不是任务，随时可以变——想改成别的就用 feast_life_adjust 盖掉那一段，不想做了就把 activity 留空，改完直接说决定本身。）');
+    lines.push('（这是你写的打算，随时可以变：用 feast_life_adjust 改段，activity 留空取消。）');
     const after = parseClock(cfg.lifeTomorrowAfter ?? '18:00');
     if (after !== null && z.minute >= after && tomorrow && Array.isArray(tomorrow.items) && tomorrow.items.length) {
       const tmain = tomorrow.items.filter((it) => !isSleep(it)).slice(0, 6).map((it) => it.activity).join('、');
-      lines.push(`明天（${dateLabel(tomorrow.date)}，${tomorrow.dayType?.name || ''}）你打算：${tomorrow.title || ''}${tmain ? `。想做的事：${tmain}` : ''}`);
+      lines.push(`明天（${dateLabel(tomorrow.date)}，${tomorrow.dayType?.name || ''}）：${tomorrow.title || ''}${tmain ? `；想做：${tmain}` : ''}`);
     }
   } else {
-    lines.push('你今天过得怎样还没想好，按常理推断此刻在做什么。');
+    lines.push('今天还没想好，按常理推断此刻在做什么。');
   }
   const voice = voiceText(cfg, who);
   if (voice) lines.push(voice);
@@ -60,11 +60,12 @@ export function envBlock({ today, tomorrow = null, cfg = {}, tz = 'Asia/Shanghai
 }
 
 /** feast_life_now 的回执：此刻在做什么、待会儿想做什么、早些时候做过什么。 */
-export function nowText({ today, cfg = {}, tz = 'Asia/Shanghai', nowMs = Date.now(), who = {} } = {}) {
+export function nowText({ today, cfg = {}, tz = 'Asia/Shanghai', nowMs = Date.now(), who = {}, actual, todayMeals, todayReactions, threads, rhythm = lifeRhythm({ today, tz, nowMs, actual, todayMeals, todayReactions, threads }) } = {}) {
   const z = zonedNow(tz, nowMs);
   const lines = ['# 她此刻的生活（背景，别在回复里提到这段说明本身）'];
   const t = timeLabel(cfg.lifePrecision ?? 'halfhour', z.minute);
   lines.push(`现在：${dateLabel(z.date)}${t ? ` ${t}` : ''}（${tz}）`);
+  lines.push(`此刻：${rhythm.phaseLabel}，精力${rhythm.energy}。${rhythm.vibe}`);
   if (!today || !Array.isArray(today.items) || !today.items.length) {
     lines.push('她今天过得怎样还没想好，按常理推断她此刻在做什么。');
   } else {
@@ -95,7 +96,7 @@ export function nowText({ today, cfg = {}, tz = 'Asia/Shanghai', nowMs = Date.no
 }
 
 /** 时段切换时搭车推的一句，不重复整段提示词。 */
-export function momentLine({ today, cfg = {}, tz = 'Asia/Shanghai', nowMs = Date.now() } = {}) {
+export function momentLine({ today, cfg = {}, tz = 'Asia/Shanghai', nowMs = Date.now(), actual, todayMeals, todayReactions, threads, rhythm = lifeRhythm({ today, tz, nowMs, actual, todayMeals, todayReactions, threads }) } = {}) {
   if (!today || !Array.isArray(today.items) || !today.items.length) return '';
   const z = zonedNow(tz, nowMs);
   const i = findItem(today, z.minute);
@@ -106,7 +107,7 @@ export function momentLine({ today, cfg = {}, tz = 'Asia/Shanghai', nowMs = Date
   const next = today.items.slice(i + 1, i + 1 + upcoming).map((it) => it.activity).join('、');
   const head = `【鱼的每一天 · 她的一天】${t ? `${t}，` : ''}你这会儿在${cur.activity}${placeOf(cur)}`;
   const tail = next ? `；待会儿想${next}` : '';
-  return safe(`${head}${tail}。（不用回这条。）`);
+  return safe(`${head}${tail}。此刻精力${rhythm.energy}，${rhythm.vibe}（不用回这条。）`);
 }
 
 /** 时段标识：跨段就变，用来避免同一段里反复推事件。 */
@@ -118,11 +119,15 @@ export function segmentKey({ today, tz = 'Asia/Shanghai', nowMs = Date.now() } =
 }
 
 /** 全天时间线：feast_life_view 的回执文本。 */
-export function dayText(day) {
+export function dayText(day, { terse = false } = {}) {
   if (!day) return '这一天还没有日程。';
   if (!day.items?.length) return `${dateLabel(day.date)}：她还没想好这一天怎么过。`;
-  const lines = [`${dateLabel(day.date)} · ${day.dayType?.name || ''}${day.title ? ` · ${day.title}` : ''}${day.mood ? `（心情：${day.mood}）` : ''}`];
+  const lines = [`${dateLabel(day.date)} · ${day.dayType?.name || ''}${day.title ? ` · ${day.title}` : ''}${day.mood ? `（${terse ? day.mood : `心情：${day.mood}`}）` : ''}`];
   for (const it of day.items) {
+    if (terse) {
+      lines.push(`- ${it.start}–${it.end} ${it.activity}${placeOf(it)}`);
+      continue;
+    }
     const tags = [
       it.situation ? `情境：${it.situation}` : '',
       it.outfit ? `穿着：${it.outfit}` : '',
@@ -131,7 +136,11 @@ export function dayText(day) {
     ].filter(Boolean);
     lines.push(`- ${it.start}–${it.end} ${it.activity}${placeOf(it)}${it.detail ? `：${it.detail}` : ''}${tags.length ? ` [${tags.join('；')}]` : ''}`);
   }
-  if (day.changes?.length) lines.push(`临时改过 ${day.changes.length} 次主意：${day.changes.slice(-3).map((c) => c.note).join('；')}`);
-  lines.push('（这是她自己记着的打算。跟人说起时用自己的话挑着说，别提「日程」「计划」，也别报时间段。）');
+  if (day.changes?.length) {
+    lines.push(`${terse ? '改过' : '临时改过'} ${day.changes.length} 次${terse ? '' : '主意'}：${day.changes.slice(-3).map((c) => c.note).join('；')}`);
+  }
+  if (!terse) {
+    lines.push('（这是她自己记着的打算。跟人说起时用自己的话挑着说，别提「日程」「计划」，也别报时间段。）');
+  }
   return safe(lines.join('\n'));
 }

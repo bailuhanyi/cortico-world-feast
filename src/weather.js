@@ -97,15 +97,15 @@ export function weatherLine(snap, { who = '你' } = {}) {
  * 天气联动方向 → 给 pickFew 的 pool 筛选谓词。纯函数。
  * 用现有的 category / keywords / taste 粗筛，**不改菜品契约**（DISH-SPEC 不许加字段）。
  *
- *  · hot / clear（大太阳、热）→ 偏冰饮、甜品、凉菜、清爽的
+ *  · hot（炎热）→ 偏冰饮、甜品、凉菜、清爽的
  *  · rain / cold（下雨、冷）→ 偏汤羹、火锅、热菜、热汤面
- *  · mild / unknown → 不过滤（返回 null，调用方不传 pool）
+ *  · clear / mild / unknown → 不过滤（返回 null，调用方不传 pool）
  *
  * 返回的是一个**宽松**谓词：宁可少联动，也不要把 800 道筛到只剩两三道。
  * @returns {((d:object)=>boolean)|null}
  */
 export function weatherDishFilter(kind) {
-  if (kind === 'hot' || kind === 'clear') {
+  if (kind === 'hot') {
     return (d) => {
       const cat = d.category;
       const kw = (d.keywords ?? []).join('');
@@ -128,14 +128,15 @@ export function weatherDishFilter(kind) {
 
 /** 天气联动时，饭点候选那行提示语。纯函数。 */
 export function weatherPickHint(kind) {
-  if (kind === 'hot' || kind === 'clear') return '（今天外面热，随手挑的都是清爽口的；想换别的照样能用 feast_menu。）';
+  if (kind === 'hot') return '（今天外面热，随手挑的都是清爽口的；想换别的照样能用 feast_menu。）';
   if (kind === 'rain' || kind === 'cold') return '（今天外面凉/下雨，随手挑的都是热乎的；想换别的照样能用 feast_menu。）';
   return '';
 }
 
 /** 天气联动时，自由时间例子后面搭的一句。纯函数。 */
 export function weatherFreeHint(kind) {
-  if (kind === 'hot' || kind === 'clear') return '外面日头足，想出门就挑凉快的时候、带瓶水。';
+  if (kind === 'hot') return '外面日头足，想出门就挑凉快的时候、带瓶水。';
+  if (kind === 'clear') return '外面晴着，想出门透透气也舒服。';
   if (kind === 'rain' || kind === 'cold') return '外面凉/下雨，出门记得加件衣裳、带把伞。';
   return '';
 }

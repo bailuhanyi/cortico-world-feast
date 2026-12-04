@@ -39,64 +39,14 @@ export function emptyWardrobe() {
 
 /**
  * 库目录：cfg.lifeWardrobeDir 留空 = 用默认路径 <dataDir>/imggen-library。
- *
- * 这是**同步**版本，只处理手动覆盖和默认路径。`loadWardrobe` 用异步的
- * `resolveWardrobeDir`，它还会去读 imggen 的 libraryRoot（见下）。
  */
 export function wardrobeDir(dataDir, cfgDir) {
   const d = typeof cfgDir === 'string' ? cfgDir.trim() : '';
   return d || join(dataDir, 'imggen-library');
 }
 
-/**
- * 只读宿主配置里的 `worlds.imggen.libraryRoot`，不调用其他 World 或读其状态。
- *
- * 有 botDir 时只认 <botDir>/config.json，允许 dataDir 独立配置。旧调用没有 botDir
- * 时先读 <dataDir>/config.json，仅 ENOENT 才兼容父目录的 config.json。
- * 已存在的配置即使缺段、为空、损坏或不可读，也不转读旧副本。
- * 非 ENOENT 失败等 200ms 后只重试同一文件一次；正常缺文件不等待。
- *
- * 这里只提取共享素材路径，沿用原有约定，不以 imggen.enabled 作为素材可读性的门槛。
- * 本包的 lifeWardrobeOn 开关仍由调用方在加载前判断。
- * readText / pause 是隔离 I/O 测试用的注入点。
- */
-export async function readImggenRoot(dataDir, {
-  botDir, readText = readFile, pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-} = {}) {
-  try {
-    const explicit = typeof botDir === 'string' && botDir.trim() !== '';
-    const paths = explicit
-      ? [join(botDir, 'config.json')]
-      : [...new Set([join(dataDir, 'config.json'), join(dataDir, '..', 'config.json')])];
-    for (const path of paths) {
-      for (let attempt = 0; attempt < 2; attempt += 1) {
-        try {
-          const raw = JSON.parse(await readText(path, 'utf8'));
-          const root = raw?.worlds?.imggen?.libraryRoot;
-          return typeof root === 'string' ? root.trim() : '';
-        } catch (error) {
-          if (attempt === 0 && error?.code === 'ENOENT') break;
-          if (attempt === 0) { await pause(200); continue; }
-          return '';
-        }
-      }
-    }
-  } catch { /* 路径无效或 I/O 注入异常也静默降级。 */ }
-  return '';
-}
-
-/**
- * 异步解析库目录，优先级：
- *   1. cfg.lifeWardrobeDir（手动覆盖，最高）
- *   2. Coo config 里 worlds.imggen.libraryRoot（自动跟 imggen）
- *   3. <dataDir>/imggen-library（默认兜底）
- */
-export async function resolveWardrobeDir(dataDir, cfgDir, opts = {}) {
-  const manual = typeof cfgDir === 'string' ? cfgDir.trim() : '';
-  if (manual) return manual;
-  const imggenRoot = await readImggenRoot(dataDir, opts);
-  if (imggenRoot) return imggenRoot;
-  return join(dataDir, 'imggen-library');
+export async function resolveWardrobeDir(dataDir, cfgDir) {
+  return wardrobeDir(dataDir, cfgDir);
 }
 
 /**
@@ -170,13 +120,12 @@ const CACHE = new Map();
  * 加载素材库。永远不抛：出错就返回空库。
  *
  * @param {string} dataDir 数据目录
- * @param {object} opts { cfgDir?: 覆盖库目录, botDir?: 宿主配置目录, force?: 强制重扫 }
+ * @param {object} opts { cfgDir?: 覆盖库目录, force?: 强制重扫 }
  * @returns {Promise<object>} 库；读不到就是空库（empty:true）
  */
 export async function loadWardrobe(dataDir, opts = {}) {
   try {
-    // 优先级：手动覆盖 > 权威配置的 libraryRoot > 默认路径。
-    const dir = await resolveWardrobeDir(dataDir, opts.cfgDir, opts);
+    const dir = await resolveWardrobeDir(dataDir, opts.cfgDir);
     const rootStamp = await directoryStamp(dir);
     if (!rootStamp) {
       // 根目录不存在/不可读/非目录：丢弃旧缓存。

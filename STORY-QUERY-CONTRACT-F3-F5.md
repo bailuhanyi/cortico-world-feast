@@ -1,5 +1,7 @@
 # Story-query / integration contract — F3–F5 local build
 
+> 历史本地构建契约说明（0.3.2-story.2），当前以双方最新正式版本为准。
+
 **Provided from:** `cortico-world-fun@0.3.2-story.2` (earliest version in this ticket that declares these methods).
 
 **Status:** packaged for offline review, not published or installed. The receiving host / “Fish Every Day” extension must not import this package, inspect its storage, or dispatch its methods. The caller is the host-side conversation model, using only tool declarations actually installed in that host. This is a contract for this local build, not a claim about another extension's deployed API or host availability.

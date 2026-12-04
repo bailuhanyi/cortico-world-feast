@@ -65,6 +65,7 @@ function clampInt(v, min, max, fallback) {
 export const EATEN_KEEP = 200;
 /** 保留的反应条数。 */
 export const REACTIONS_KEEP = 300;
+export const WISHLIST_LIMIT = 100;
 
 /**
  * 解析档位：`11:30,18:00` → [{ hm:'11:30', min:690 }]，去重、排序、丢掉非法项。
@@ -99,6 +100,7 @@ export function newState(day) {
     day,
     eaten: [],
     reactions: [],
+    wishlist: [],
     counts: {},
     fired: {},
     pending: null,
@@ -113,6 +115,12 @@ export function normalizeState(raw, day) {
   const s = newState(day);
   if (!raw || typeof raw !== 'object') return s;
   if (typeof raw.day === 'string' && raw.day) s.day = raw.day;
+
+  if (Array.isArray(raw.wishlist)) {
+    s.wishlist = [...new Set(raw.wishlist
+      .filter((id) => typeof id === 'string' && id.trim())
+      .map((id) => id.trim().slice(0, 80)))].slice(0, WISHLIST_LIMIT);
+  }
 
   if (Array.isArray(raw.eaten)) {
     s.eaten = raw.eaten

@@ -5,14 +5,14 @@
  * 所有素材/配置使用由 harness 登记的独立临时目录，结束后仅清理本次创建的目录。
  */
 import assert from 'node:assert/strict';
-import { mkdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { tempDir, test, report } from './harness.mjs';
 import {
   autoOutfit, clearWardrobeCache, emptyWardrobe, enrichItems, findWardrobeItem,
-  loadWardrobe, readImggenRoot, resolveWardrobeDir, wardrobeDir, wardrobeHintLine, wardrobeText,
+  loadWardrobe, resolveWardrobeDir, wardrobeDir, wardrobeHintLine, wardrobeText,
 } from '../src/life/wardrobe.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -31,19 +31,6 @@ async function removeFixture(path) {
   await rm(path, { recursive: true, force: true });
 }
 const config = (root, extra = {}) => entry({ worlds: { imggen: { libraryRoot: root, ...extra } } });
-const ioError = (code) => Object.assign(new Error(code), { code });
-function observe(read) {
-  const calls = [], pauses = [];
-  return {
-    calls, pauses,
-    readText: async (path, encoding) => {
-      calls.push(path);
-      assert.equal(encoding, 'utf8');
-      return read(path, calls.length);
-    },
-    pause: async (ms) => { pauses.push(ms); },
-  };
-}
 async function configFixture() {
   const dir = await tempDir('config-', TMP_ROOT);
   const dataDir = join(dir, 'custom-data'), botDir = join(dir, 'deployment');
@@ -260,186 +247,56 @@ test('wardrobeDir：cfgDir 留空用默认 <dataDir>/imggen-library（同步版�
   assert.equal(wardrobeDir('/data', '  '), join('/data', 'imggen-library'));
 });
 
-test('readImggenRoot：从 <dataDir>/../config.json 读 worlds.imggen.libraryRoot', async () => {
-  clearWardrobeCache();
-  const parent = await tempDir('cfgparent-', TMP_ROOT);
-  const child = join(parent, 'data');
-  await mkdir(child, { recursive: true });
-  await writeFile(join(parent, 'config.json'), JSON.stringify({
-    worlds: { imggen: { libraryRoot: 'H:\\大肥鱼桌宠\\生图文件' } },
-  }), 'utf8');
-  const root = await readImggenRoot(child);
-  assert.equal(root, 'H:\\大肥鱼桌宠\\生图文件');
-  // config 不存在 / 没有 imggen 段 / libraryRoot 空：都返回空串
-  assert.equal(await readImggenRoot(await tempDir('nocfg-', TMP_ROOT)), '');
-  const empty2 = await tempDir('cfgparent2-', TMP_ROOT);
-  const child2 = join(empty2, 'data');
-  await mkdir(child2, { recursive: true });
-  await writeFile(join(empty2, 'config.json'), JSON.stringify({ worlds: { imggen: {} } }), 'utf8');
-  assert.equal(await readImggenRoot(child2), '');
-});
-
-test('resolveWardrobeDir：手动覆盖 > imggen libraryRoot > 默认路径', async () => {
-  clearWardrobeCache();
-  const parent = await tempDir('resparent-', TMP_ROOT);
-  const dataDir = join(parent, 'data');
-  await mkdir(dataDir, { recursive: true });
-  await writeFile(join(parent, 'config.json'), JSON.stringify({
-    worlds: { imggen: { libraryRoot: 'H:\\大肥鱼桌宠\\生图文件' } },
-  }), 'utf8');
-  // 1. 手动覆盖优先
-  assert.equal(await resolveWardrobeDir(dataDir, '/manual'), '/manual');
-  // 2. 无手动 → imggen libraryRoot
-  assert.equal(await resolveWardrobeDir(dataDir, ''), 'H:\\大肥鱼桌宠\\生图文件');
-  assert.equal(await resolveWardrobeDir(dataDir), 'H:\\大肥鱼桌宠\\生图文件');
-  // 3. 无 imggen config → 默认路径
-  const bare = await tempDir('resbare-', TMP_ROOT);
-  assert.equal(await resolveWardrobeDir(bare, ''), join(bare, 'imggen-library'));
-});
-
-test('readImggenRoot：无 botDir 时同级配置优先，只有 ENOENT 才兼容父目录', async () => {
+test('resolveWardrobeDir：仅手填目录优先，否则默认，不受三处外部配置影响', async () => {
   const f = await configFixture();
-  await writeFile(f.current, config('  同级素材库  '));
-  await writeFile(f.parent, config('旧素材库'));
-  const io = observe((path) => readFile(path, 'utf8'));
-  assert.equal(await readImggenRoot(f.dataDir, io), '同级素材库');
-  assert.deepEqual(io.calls, [f.current]);
-  assert.deepEqual(io.pauses, []);
-  await removeFixture(f.current);
-  const fallback = observe((path) => readFile(path, 'utf8'));
-  assert.equal(await readImggenRoot(f.dataDir, fallback), '旧素材库');
-  assert.deepEqual(fallback.calls, [f.current, f.parent]);
-  assert.deepEqual(fallback.pauses, []);
-});
-
-test('readImggenRoot：有效但空/缺段/坏字段的权威配置不回退旧库', async () => {
-  const f = await configFixture();
-  await writeFile(f.parent, config('旧素材库'));
-  for (const raw of ['{}', 'null', '[]', entry({ worlds: { other: {} } }),
-    config(''), config('  '), config(null), config(false), config(12)]) {
-    await writeFile(f.current, raw);
-    const io = observe((path) => readFile(path, 'utf8'));
-    assert.equal(await readImggenRoot(f.dataDir, io), '', raw);
-    assert.equal(await resolveWardrobeDir(f.dataDir, '', io), join(f.dataDir, 'imggen-library'), raw);
-    assert.deepEqual(io.calls, [f.current, f.current], raw); // 两次独立解析，各只读一次
-    assert.deepEqual(io.pauses, [], raw);
+  for (const path of [f.current, f.parent, f.authoritative]) await writeFile(path, config('外部素材库'));
+  const options = { botDir: f.botDir, readText: () => assert.fail('不得读取配置'), pause: () => assert.fail('不得重试配置') };
+  for (const cfgDir of [undefined, null, '', '  ', false, 12]) {
+    assert.equal(await resolveWardrobeDir(f.dataDir, cfgDir, options), join(f.dataDir, 'imggen-library'));
+    assert.equal(wardrobeDir(f.dataDir, cfgDir), join(f.dataDir, 'imggen-library'));
   }
+  assert.equal(await resolveWardrobeDir(f.dataDir, '  /manual  ', options), '/manual');
+  assert.equal(wardrobeDir(f.dataDir, '  /manual  '), '/manual');
 });
 
-test('readImggenRoot：botDir 是唯一来源，自定义 dataDir 的两份旧配置不能覆盖', async () => {
-  const f = await configFixture();
-  await writeFile(f.current, config('同级旧库'));
-  await writeFile(f.parent, config('父级旧库'));
-  await writeFile(f.authoritative, config('权威素材库'));
-  const io = observe((path) => readFile(path, 'utf8'));
-  assert.equal(await readImggenRoot(f.dataDir, { ...io, botDir: f.botDir }), '权威素材库');
-  assert.deepEqual(io.calls, [f.authoritative]);
-  assert.deepEqual(io.pauses, []);
-});
-
-test('readImggenRoot：botDir 缺文件、缺段或坏 JSON 也不猜 dataDir 路径', async () => {
-  const f = await configFixture();
-  for (const raw of ['missing', '{}', '{写到一半']) {
-    const io = observe(async (path) => {
-      if (path !== f.authoritative) return config('旧素材库');
-      if (raw === 'missing') throw ioError('ENOENT');
-      return raw;
-    });
-    assert.equal(await readImggenRoot(f.dataDir, { ...io, botDir: f.botDir }), '');
-    assert.deepEqual(io.calls, raw.startsWith('{写') ? [f.authoritative, f.authoritative] : [f.authoritative]);
-    assert.deepEqual(io.pauses, raw.startsWith('{写') ? [200] : []);
-  }
-});
-
-for (const source of ['legacy', 'botDir']) {
-  test(`readImggenRoot：${source} 坏 JSON 或读失败只同文件重试一次`, async () => {
-    const f = await configFixture();
-    const path = source === 'botDir' ? f.authoritative : f.current;
-    const options = source === 'botDir' ? { botDir: f.botDir } : {};
-    for (const code of ['JSON', 'EACCES', 'EPERM', 'EISDIR', 'ENOTDIR']) {
-      const io = observe(async (candidate) => {
-        if (candidate !== path) return config('旧素材库');
-        if (code === 'JSON') return '{';
-        throw ioError(code);
-      });
-      assert.equal(await readImggenRoot(f.dataDir, { ...options, ...io }), '', code);
-      assert.deepEqual(io.calls, [path, path], code);
-      assert.deepEqual(io.pauses, [200], code);
-    }
-  });
-}
-
-test('readImggenRoot：半写 JSON 恢复后取新值，重试 ENOENT 不转父目录', async () => {
-  const f = await configFixture();
-  for (const recovered of [true, false]) {
-    const io = observe(async (path, count) => {
-      if (path !== f.current) return config('旧素材库');
-      if (count === 1) return '{';
-      if (recovered) return config('恢复后的素材库');
-      throw ioError('ENOENT');
-    });
-    assert.equal(await readImggenRoot(f.dataDir, io), recovered ? '恢复后的素材库' : '');
-    assert.deepEqual(io.calls, [f.current, f.current]);
-    assert.deepEqual(io.pauses, [200]);
-  }
-});
-
-test('readImggenRoot：所有候选 ENOENT 立即降级，不等待、不创建配置', async () => {
-  const f = await configFixture();
-  const io = observe(async () => { throw ioError('ENOENT'); });
-  assert.equal(await readImggenRoot(f.dataDir, io), '');
-  assert.deepEqual(io.calls, [f.current, f.parent]);
-  assert.deepEqual(io.pauses, []);
-  for (const path of [f.current, f.parent, f.authoritative]) await assert.rejects(stat(path), { code: 'ENOENT' });
-  assert.equal(await readImggenRoot(undefined), '');
-  assert.equal(await readImggenRoot(null), '');
-  assert.equal((await loadWardrobe(undefined)).empty, true);
-});
-
-test('loadWardrobe：botDir 传到解析器，显式素材路径优先且不读取配置', async () => {
+test('loadWardrobe：忽略外部 libraryRoot，读取默认库或手填目录', async () => {
   clearWardrobeCache();
   const f = await configFixture();
-  const authoritativeLib = await makeLib({ empty: true });
-  await addEntry(authoritativeLib, 'characters', '权威人物');
-  const manualLib = await makeLib();
-  await writeFile(f.authoritative, config(authoritativeLib));
-  await writeFile(f.current, config(manualLib));
-  await writeFile(f.parent, config(manualLib));
-  assert.equal(await resolveWardrobeDir(f.dataDir, '', { botDir: f.botDir }), authoritativeLib);
-  assert.equal((await loadWardrobe(f.dataDir, { botDir: f.botDir })).characters[0].name, '权威人物');
-  const io = observe(() => { throw new Error('手动素材路径不应读配置'); });
-  const manual = await loadWardrobe(f.dataDir, { ...io, botDir: f.botDir, cfgDir: `  ${manualLib}  ` });
+  const foreignLib = await makeLib();
+  const defaultLib = join(f.dataDir, 'imggen-library');
+  await addEntry(defaultLib, 'characters', '默认人物');
+  for (const path of [f.current, f.parent, f.authoritative]) await writeFile(path, config(foreignLib));
+  const options = { botDir: f.botDir, readText: () => assert.fail('不得读取配置') };
+  assert.equal((await loadWardrobe(f.dataDir)).characters[0].name, '默认人物');
+  assert.equal((await loadWardrobe(f.dataDir, options)).characters[0].name, '默认人物');
+  const manual = await loadWardrobe(f.dataDir, { ...options, cfgDir: `  ${foreignLib}  ` });
   assert.equal(manual.characters[0].name, '青');
-  assert.deepEqual(io.calls, []);
-  assert.deepEqual(io.pauses, []);
 });
 
-test('loadWardrobe：无 opts 的旧调用支持同级和父级布局，配置更新不被素材缓存挡住', async () => {
+test('loadWardrobe：外部配置改动和损坏不切换默认库，手填目录可切换', async () => {
   clearWardrobeCache();
   const f = await configFixture();
-  const a = await makeLib({ empty: true }), b = await makeLib({ empty: true });
-  await addEntry(a, 'characters', 'A'); await addEntry(b, 'characters', 'B');
-  await writeFile(f.parent, config(a));
-  assert.equal((await loadWardrobe(f.dataDir)).characters[0].name, 'A');
-  await writeFile(f.current, config(b));
-  assert.equal((await loadWardrobe(f.dataDir)).characters[0].name, 'B');
-  await writeFile(f.current, config(a));
-  assert.equal((await loadWardrobe(f.dataDir)).characters[0].name, 'A');
-  await writeFile(f.current, config(''));
-  assert.equal((await loadWardrobe(f.dataDir)).empty, true);
+  const first = await makeLib({ empty: true }), second = await makeLib({ empty: true });
+  await addEntry(first, 'characters', 'A');
+  await addEntry(second, 'characters', 'B');
+  const defaultLib = join(f.dataDir, 'imggen-library');
+  await addEntry(defaultLib, 'characters', '默认人物');
+  for (const content of [config(first), config(second), '{损坏', '{}']) {
+    for (const path of [f.current, f.parent, f.authoritative]) await writeFile(path, content);
+    assert.equal((await loadWardrobe(f.dataDir, { botDir: f.botDir, force: true })).characters[0].name, '默认人物');
+  }
+  assert.equal((await loadWardrobe(f.dataDir, { cfgDir: first })).characters[0].name, 'A');
+  assert.equal((await loadWardrobe(f.dataDir, { cfgDir: second })).characters[0].name, 'B');
 });
 
-test('readImggenRoot：imggen 禁用/未写 enabled 仍遵循共享文件库约定，不读父级旧库', async () => {
+test('loadWardrobe：外部库存在也不代替缺失的默认库或无效手填目录', async () => {
   const f = await configFixture();
-  const root = await makeLib();
-  await writeFile(f.parent, config('旧素材库', { enabled: true }));
-  for (const extra of [{ enabled: false }, {}]) {
-    await writeFile(f.current, config(root, extra));
-    const io = observe((path) => readFile(path, 'utf8'));
-    assert.equal(await readImggenRoot(f.dataDir, io), root);
-    assert.deepEqual(io.calls, [f.current]);
-    assert.equal((await loadWardrobe(f.dataDir)).empty, false);
-  }
+  const foreignLib = await makeLib();
+  for (const path of [f.current, f.parent, f.authoritative]) await writeFile(path, config(foreignLib));
+  assert.equal((await loadWardrobe(f.dataDir, { botDir: f.botDir })).empty, true);
+  assert.equal((await loadWardrobe(f.dataDir, { cfgDir: join(f.dataDir, 'missing') })).empty, true);
+  assert.equal((await loadWardrobe(undefined)).empty, true);
+  assert.equal((await loadWardrobe(null)).empty, true);
 });
 
 test('findWardrobeItem：精确名 / 别名 / 唯一包含 / 歧义不取', async () => {

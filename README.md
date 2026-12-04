@@ -2,9 +2,12 @@
 
 先给她一天，再给她一桌饭。
 
-当前版本 `0.18.0`：本轮是 B 档体验重构（五个面板重排、菜单默认排序、提示不再压字）；npm 上 `latest` 是 `0.17.0`（2026-11-29 发布），`0.15.0`、`0.16.0` 从未单独发布，内容已并入 0.17.0。下面更早的发布记录是历史快照，不代表当前工作区状态；完整改动见 [CHANGELOG.md](CHANGELOG.md)，发布步骤见 [PUBLISHING.md](PUBLISHING.md)。
+当前版本 `1.1.0`，已通过 Coo 实机验收，准备发布至 npm。完整改动见 [CHANGELOG.md](CHANGELOG.md)，发布步骤见 [PUBLISHING.md](PUBLISHING.md)。
 
-新增工具 `feast_life_style`：列出/预览/按用户明确要求应用三套提醒预设。面板与工具共用实现。记录与日程始终分开，不自动完成小事或调用模型；预设只改七项已有提醒设置。当前为 19 个工具、7 个事件、44 项配置（默认值含 `enabled` 共 45 键），5 个面板（今天 / 菜单 / 一起吃饭 / 套餐 / 吃过什么），详细操作见使用指南。
+- **1.0.0：日子有了连续感。** 每日规划与自由时间结合连续作息、精力与情绪节律；824 道菜（28 个菜系组）的九维口味叠加四季与天气，提供温和的饮食均衡洞察。地点来源收敛为 `story | off`，现有生活记录继续沿用。
+- **1.1.0：陪伴更具体，回看更直观。** 5 个暖调明暗双主题面板加入 24h 昼夜分段进度条、此刻徽章与呼吸光环、菜单 2px 主味色带、一起吃饭氛围副标题、14 天饮食热力格和双层九维雷达图（累计口味与近 7 天虚线对比）。记忆留声「她念念不忘的几道」保留喜欢过的菜与原话；快捷邀约胶囊、本地心愿单「想端清单」与今天面板只读穿搭/分类标签，让日常操作更顺手。会话有 `fun_home_room` 时提供无依赖的房间姿势同步引导。
+
+工具 `feast_life_style`：列出/预览/按用户明确要求应用「安静 / 日常 / 活跃」三套提醒预设，应用时携带预览的 `revision`。面板与工具共用实现。记录与日程始终分开，不自动完成小事或调用模型；预设只改七项已有提醒设置。当前为 19 个工具、7 个事件、45 项配置（默认值含 `enabled` 共 46 键），5 个面板（今天 / 菜单 / 一起吃饭 / 套餐 / 吃过什么），详细操作见使用指南。
 
 本轮还补齐日期条与按需月历、独立往期阅读、跨面板浏览记忆、仅会话保留的文字草稿，以及就地反馈和稳定局部刷新。浏览偏好按实例隔离；计划、事实、保存结果和读取结果分别说明。UI只读接口不增加模型工具或提醒，详细交互见使用指南。
 
@@ -12,7 +15,7 @@
 
 记录正常更新时保留一份上次有效内容的 `.bak`。损坏记录在首页显示异常，支持重新读取；有有效备份才显示恢复，恢复前另存原文件为 `.corrupt-时间戳-标识`。主记录损坏时仍能打开首页恢复，吃饭相关写入暂停。等待她写明天超过十分钟后，可以手动重发邀请，原日程保留。
 
-> **只想学会怎么用？** 看 [`GUIDE.md`](GUIDE.md)：三分钟上手、五个面板怎么点、一起吃饭怎么玩、44 项配置（分 6 张卡；默认值含 `enabled` 共 45 键）、常见情况。
+> **只想学会怎么用？** 看 [`GUIDE.md`](GUIDE.md)：三分钟上手、五个面板怎么点、一起吃饭怎么玩、45 项配置（分 6 张卡；默认值含 `enabled` 共 46 键）、常见情况。
 > 这一份 README 讲的是"里面有什么、为什么这么做"。
 
 0.7.0 起她有自己的日子：每晚到点请她自己写明天怎么过，第二天按它过；主人能在「今天」面板看此刻她在哪儿、临时改掉某一段。下面「[她的一天](#她的一天)」一节讲这个。0.7.3 起她会看**真实天气**（默认关：填了你自己城市的名字才提，见下面「天气」一节）。
@@ -22,17 +25,16 @@
 | 扩展 | 联动内容 | 开关 |
 | --- | --- | --- |
 | 「鱼的生图包」`cortico-world-imggen` | 写日程时列出衣柜/场景，发图时穿着、地点对得上 | `lifeWardrobeOn` |
-| 「从0开始的肥鱼大冒险」`cortico-world-fun` | `story` 显式选择故事来源；`legacy` 保留旧提示 | `lifePlaceSource` |
-| 「鱼的小世界」`cortico-world-map` | **已废弃**；旧提示仅由 `legacy` 兼容 | `lifePlaceSource` |
+| 「从0开始的肥鱼大冒险」`cortico-world-fun` | `story` 提供地点与故事建议；会话有 `fun_home_room` 时引导同步房间姿势 | `lifePlaceSource` 控制地点建议；姿势引导以当前会话工具为准 |
 | 「鱼的每一天」（别的扩展反过来用它） | 可在 `lifeFreeMenu` 里手写自由时间的例子 | — |
 
-鱼的小世界已废弃、不再更新，它的地点、住所、画风、封面和浏览能力已并入从0开始的肥鱼大冒险。`lifePlaceSource` 提供 `legacy`、`story`、`off` 三种选择：默认运行时迁移为 `legacy`；`story` 是明确 opt-in，不受旧 fun 提示开关否决，也不会在来源不可用时回退；`off` 不添加自动提示，用户手写内容照常保留。安装器会根据旧开关迁移缺失/null 的选择：旧 story 开且 fun 未关→`story`，fun/map 都关→`off`，其余→`legacy`；既有旧键保留供 legacy 细粒度兼容。
+以上扩展均为可选，不装也 100% 独立可用。`lifePlaceSource` 只提供 `story` 与 `off`，完全由此设置控制：`story` 提供肥鱼大冒险地点与故事建议，来源不可用时不回退；`off` 不添加自动地点提示，手写内容照常保留。新配置默认解析为 `off`；需要地点与故事提示时，请在设置里切为 `story`。已有 `story` / `off` 配置保留；仅旧版显式开启 `lifeStoryOn === true` 时迁移为 `story`，其余均迁移为 `off`，不再检测 `worlds.fun.enabled`。
 
-旧用户无需卸载小世界，新用户无需为迁移额外安装旧插件。指定故事有两处入口：用户在从0开始的肥鱼大冒险「出游」面板确认开始，或直接在聊天里用 `fun_story_start` / `fun_story_act`（「文字通道也能玩故事」默认开启，关掉后聊天里只剩候选与详情）；会话里没有这两个工具或它们报未开启时，回到「出游」面板。你明确说选哪个时，她可以按你的原话（含序号）以你的名义提交并记为 owner；含糊的话只给待确认提议；轮到鱼时以 fish 身份提交；结束仍要你确认。计划、到点和普通 `fun_go` 都不等于指定故事开局。用户明确选择记生活后，才用 `feast_life_play(activity,note)` 留下实际摘要；保存成功才算记下。暂停、试玩、未完成不自动完成或记账，复制摘要不等于同步，也没有 `sourceRef` 幂等保证。操作见[使用指南](GUIDE.md#从计划到游玩记录)，准确接口见[D2 开发说明](#d2-故事查询契约开发说明)。
+指定故事有两处入口：用户在从0开始的肥鱼大冒险「出游」面板确认开始，或直接在聊天里用 `fun_story_start` / `fun_story_act`（「文字通道也能玩故事」默认开启，关掉后聊天里只剩候选与详情）；会话里没有这两个工具或它们报未开启时，回到「出游」面板。你明确说选哪个时，她可以按你的原话（含序号）以你的名义提交并记为 owner；含糊的话只给待确认提议；轮到鱼时以 fish 身份提交；结束仍要你确认。计划、到点和普通 `fun_go` 都不等于指定故事开局。用户明确选择记生活后，才用 `feast_life_play(activity,note)` 留下实际摘要；保存成功才算记下。暂停、试玩、未完成不自动完成或记账，复制摘要不等于同步，也没有 `sourceRef` 幂等保证。操作见[使用指南](GUIDE.md#从计划到游玩记录)，准确接口见[D2 开发说明](#d2-故事查询契约开发说明)。
 
 ### D2 migration (English)
 
-`worlds.feast.lifePlaceSource` is the single visible choice: `legacy` keeps the old fun/map hints, `story` opts into Adventures of Fat Fish from Scratch places and stories, and `off` adds no generated place hints. Story mode does not fall back when the selected source is unavailable. Existing configurations are migrated from the three former switches, preserving their legacy fine-grained preferences.
+`worlds.feast.lifePlaceSource` accepts `story | off` and fully controls place/story suggestions: `story` provides suggestions from Adventures of Fat Fish from Scratch; `off` adds no generated place hints and keeps handwritten content. Story mode does not fall back when the source is unavailable. New configuration resolves to `off`; switch to `story` in settings when you want those suggestions. Existing `story` / `off` choices are preserved. Only an explicit legacy `lifeStoryOn === true` migrates to `story`; all other legacy values migrate to `off`. The setting no longer checks `worlds.fun.enabled`. Both integrations are optional; Fish Every Day works independently without them.
 
 A specific story starts either after you confirm it in the Outing panel of Adventures of Fat Fish from Scratch, or directly from the conversation through `fun_story_start` / `fun_story_act` ("play stories from text" is on by default; with it off, chat keeps only the candidate and detail queries). If those tools are absent or report themselves disabled, go back to the Outing panel. When you explicitly say which option to take, the assistant may submit it on your behalf from your own words (including ordinals) and the receipt records `owner`; vague words only produce a proposal to confirm. On the fish's own turn it submits as `fish`, and closing still needs your confirmation. `fun_go` does not launch a specified story, and the management tool `fun_story` is not a query or launch substitute. Match a saved recap to the target trip ID or run ID; the most recent saved recap may be about an earlier trip. A free-time invitation is not consent to record. Record actual play only when you explicitly choose to, using `feast_life_play(activity,note)`. Its receipt is plain `text`; claim success only after saving succeeds. Paused, unfinished and playtest runs are never automatically completed or recorded. Copying a recap is not a sync, and repeated writes have no `sourceRef` idempotency guarantee. See the [developer contract notes](#d2-故事查询契约开发说明) for exact tools and version evidence.
 
@@ -56,7 +58,7 @@ A specific story starts either after you confirm it in the Outing panel of Adven
 
 九维是 **辣 麻 咸 鲜 甜 酸 苦 油 香**，0-100 的整数，按菜的真实口味给：麻婆豆腐的麻在 80 以上，清蒸鱼辣不过 10，糖醋排骨甜在 60-80。这些分值不是装饰——她在面板和工具回执里看到的条、算出来的口味画像，都是从这个数上来的。
 
-**十七个工具**
+**19 个工具**
 
 | 工具 | 做什么 |
 | --- | --- |
@@ -78,8 +80,11 @@ A specific story starts either after you confirm it in the Outing panel of Adven
 | `feast_life_skip` | 今天不想被按时叫：跳过剩下的档（随时还是能自己动） |
 | `feast_life_start` | 不用等叫醒，现在就想干点什么时用 |
 | `feast_life_day` | 定今天上不上班、几点吃；只动这两件事，日程正文不动（0.10.0） |
+| `feast_life_style` | `list` 查看安静/日常/活跃提醒预设，`preview` 预览差量；仅按用户明确要求 `apply`，携带预览的 `revision`，只改七项提醒设置 |
 
 **五个面板**（Coo 世界页签里）
+
+五页统一采用暖调明暗双主题。「今天」用 24h 昼夜条、此刻徽章/呼吸光环和只读穿搭/分类标签呈现状态；「菜单」以 2px 主味色带辅助选菜，可收藏到本地 `wishlist` 并用「想端清单」筛选，收藏本身不端菜、不算吃过；「一起吃饭」提供氛围副标题与快捷邀约胶囊；「套餐」沿用统一卡片样式；「吃过什么」新增记忆留声、14 天饮食热力格和累计/近 7 天双层九维雷达图。热力格与近期对比基于当前可用记录和设备时区，空格不代表当天没吃饭；吃过的口味均值也不等于明确喜欢。
 
 - **菜单**：左边筛、右边看。筛选是**先选类别、再挑菜系**——选了「汤羹」，菜系下拉就只列汤羹里真有的那几个，不会给你一个按下去必然为空的选项；换类别时对不上的菜系会自动清掉。点一道菜能翻到九维口味条、食材、做法、上桌的样子和整段实吃描写；按钮「端给她」就把这道菜放到她面前。端过来的那道会出现在顶上一条等待条里，右边写着**还剩多久**（每 30 秒自己走一格，到点收走）。菜单页只做选菜和端菜；一起吃饭全部在下面那一页。
 - **一起吃饭**：这一顿单独一页。邀请她、喂她一口、接住她分的一口、记下你在吃什么、散桌都在这里。开席后先给 **6 道随机推荐**，可换一批；每道保留「端进这桌」和「喂她一口」。不合意就切到「全部菜单」，按菜名/食材/口味搜索、按类别和菜系筛选并分页。她那份吃完之后**不会立刻收桌**：空桌会留 `togetherEmptyGraceMin`（默认 15 分钟）等你加菜，宽限用完才散；总时长仍受 `togetherTTLMin`（默认 60 分钟）限制。
@@ -114,9 +119,9 @@ A specific story starts either after you confirm it in the Outing panel of Adven
 
 前面那些都是"她吃"。这一块是两个**一起吃一顿**：有开始、有散桌。
 
-菜单面板最顶上那条就是它。三种样子：
+在独立的「一起吃饭」面板里，这一顿有三种样子：
 
-- **没在吃**：只有一个「🍽 一起吃」按钮。按下去就是**你邀请她**，她会收到一条 `feast.together`（`origin: internal`）问你一起吃点。
+- **没在吃**：可直接邀请，也可用快捷邀约胶囊或带菜名的邀请。确认邀请后，她会收到一条 `feast.together`（`origin: internal`）问你一起吃点。
 - **她说想和你一起吃饭（还剩 N 分钟）**：这是**她主动开口**。她那边没有向你发消息的通道，所以她的邀请只是挂在面板上等你回应 + 她自己会跟你说一句；你说「好，一起吃」这顿就开席。这种邀请**一天最多两次**、挂 **20 分钟**没人应就自己收掉——不催、不重发。
 - **正一起吃**：上面写着起头的是谁、多少分钟了，下面能看到你都在吃什么、喂了她几口、她分了你哪一口（带「接过来 / 下次吧」），还有「散桌」。
 
@@ -134,7 +139,7 @@ A specific story starts either after you confirm it in the Outing panel of Adven
 
 **说你吃什么时别编**：从库里点一道，她会看到菜名和菜系；写一句（"在啃面包"）时，**那一句会先当菜名精确查一次库**——正好是库里某道菜的名字（或 id / 别名）就按那道记，不是菜名才当自由文本，并在事件正文里写明"这条没进库，只按他说的这句写"。两步都不许拿库里别的菜替你形容（自由文本**不做模糊匹配**：写"面包"不会命中"番茄蒜香烤面包"）。
 
-**这顿怎么算完**：她的那份吃完、你说散桌、或者挂太久（默认 60 分钟）——三者任一成立就收摊；收摊后面板上还留一句"刚才那顿：…"。会话说到底也是**短命的**，跟"端来的菜"一样住在 `state.json` 里。
+**这顿怎么算完**：她的那份吃完后进入加菜宽限（默认 15 分钟），宽限结束、你说散桌、或达到总时长上限（默认 60 分钟）时收摊；收摊后面板上还留一句"刚才那顿：…"。会话说到底也是**短命的**，跟"端来的菜"一样住在 `state.json` 里。
 
 ---
 
@@ -213,39 +218,15 @@ Cortico 的 `envPromptVars()` **只在前缀重建时重算**，不是每轮请�
 
 ### 会花多少 token / 上下文
 
-实测（按 `publish-check` 同一套估算口径：中日文 0.6、其他 0.3）：
+当前常驻内容包括 19 个工具的定义、`ENV_PROMPT.md` 和低频更新的生活前缀；事件与工具回执则进入对话历史。具体 token 用量取决于模型分词、日程长度、配置与实际调用次数，旧版工具数量和三档提醒的估算不再适用于当前默认配置。
 
-**常驻（每轮都在的系统提示，不随轮数累积）**
-
-| 项 | token |
-| --- | --- |
-| 工具定义 16 个 | 2634 |
-| `ENV_PROMPT.md` | 544 |
-| 系统前缀 `{{feast_life_block}}` | 537（早晨）/ 570（傍晚含明天） |
-
-开了天气（`weatherEnabled`）之后，前缀里还会多一句天气（约 21 token）；关着时是空串，一分不多。
-
-其中 0.7.0 新增约 **+1800**（7 个 `feast_life_*` 工具 +1265、系统前缀 +537~570）。前缀被设计成一天变一两次，所以**大概率命中前缀缓存**，不是每轮全价。
-
-**一次性（事件 / 回执，进对话历史）**
-
-| 项 | 单条 | 频次 | 一天 |
-| --- | --- | --- | --- |
-| 写明天 | 258 | 1 | 258 |
-| 自由时间 | 194 | 3 | 582 |
-| 时段事件 | 44 | 换事才推，约 6 | 264 |
-| `feast_life_now` | 86 | 按需 | — |
-| `feast_life_view` | 122 | 按需 | — |
-
-**一天约 1100 token**（含她各查一次约 1300），一周约 7700–9200。
-
-想更省：`lifeFreeSlots: ''` 砍掉一天 582、`lifeMomentEvents: false` 砍掉 264、`lifeEnabled: false` 让系统前缀归零（工具定义那 1265 还在）。**不建议**去压工具定义的 schema 说明——`feast_life_plan` 的 442 token 是逐字段格式要求，压了她更容易交回错格式。
+默认每晚 22:00 邀请写明天、每天 21:00 提醒一次自由时间；时段事件默认关闭，饭点默认不重复催。想减少上下文，可减少 `lifeFreeSlots` 档位或关闭对应提醒，也可开启 `feastTerseReceipts` 使用紧凑高频回执。`lifeEnabled: false` 会关闭生活前缀和日程提醒，工具仍可用。
 
 ### 她自己的时间
 
 日程说的是「打算」，这一块说的是「真的去做了」。原来那个独立的**自由时间**扩展（`cortico-world-playtime`）已经并进来了。
 
-到点（默认 **10:00 / 14:00 / 21:00**）推一条 `feast.life.free`：说「现在是你自己的时间」（或按日程换一种说法，见下），给一份**例子**，想做什么就做什么，做完随手 `feast_life_play` 记一笔。
+到点（默认 **21:00**；「活跃」预设为 **10:00 / 14:00 / 21:00**）推一条 `feast.life.free`：说「现在是你自己的时间」（或按日程换一种说法，见下），给一份**例子**，想做什么就做什么，做完随手 `feast_life_play` 记一笔。
 
 **档数就是一天最多叫几次。** 0.8.0 删掉了「记到几件就不再叫」那条线（`lifeFreeGoal`）和「没记就催」（`lifeFreeRetryMin` / `lifeFreeMaxRetries`）：那条线数的是**记录**、管的是**呼叫**，真实效果是越投入越早被掐；而催促本来就该由下一档来做——一个时刻表不需要再内建一个闹钟。想叫她少几次就少写几个点，想多一点就多写几个。
 
@@ -281,17 +262,15 @@ Cortico 的 `envPromptVars()` **只在前缀重建时重算**，不是每轮请�
 
 ### 地点来源选择（`lifePlaceSource`）
 
-在「她自己的时间」卡选择一个模式：`legacy` 沿用旧 fun/map 自动提示；`story` 仅在肥鱼大冒险已启用时提供其地点与故事建议，不回退到旧地图；`off` 不自动添加地点提示，手写菜单照常保留。
+在「她自己的时间」卡选择 `story` 或 `off`：`story` 提供肥鱼大冒险的地点与故事建议，来源不可用时不回退；`off` 不自动添加地点提示，手写菜单照常保留。新配置默认解析为 `off`；需要这些提示时请在设置里切为 `story`。仅旧版显式开启 `lifeStoryOn === true` 迁移为 `story`，其余迁移为 `off`；已有 `story` / `off` 配置保留。此设置不再检测 `worlds.fun.enabled`。
 
 ### 鱼的小世界旧路径（由 `lifePlaceSource` 控制）
 
-旧提示仅在 `lifePlaceSource: legacy` 时参与；手写 `map_*` 时会跳过自动地图行。地图世界已废弃，安装可选。
+此节保留供旧锚点链接定位。1.0.0 起不再提供旧地图自动提示或旧来源模式；当前设置见上一节。
 
-```
-- 看看周围、去个常去的地方：map_places 看有哪些地方 → map_look 看这一处长什么样
-```
+### 房间姿势同步引导（1.1.0）
 
-菜单已提到 `map_*` 时跳过追加。两行可并存，从0开始的肥鱼大冒险在前。菜单已提到 `map_*` 时跳过追加。旧 fun/map 提示仅由 `legacy` 来源选择统一控制，是否追加还取决于对应 World 是否启用；工具能否调用以当前会话为准。
+`src/ENV_PROMPT.md`（`rev=1.0.1`）、`feast_life_start` / `feast_life_adjust` 工具说明和 `feast.life.moment` 事件说明共同提供双向引导：主对话开启或切换日常活动时，以及回应日程时段切换事件时，若当前会话存在 `fun_home_room`，可顺手同步对应 `activity` 姿势与简短备注。同一活动延续不重复调用；没有工具就自然跳过。这里没有新增插件依赖或后台自动同步，姿势调用不替代 `feast_life_play` 的实际经历记账。
 
 
 **记账单独存一份** `<数据目录>/feast/life/play-YYYY-MM-DD.json`，不写进日程：`feast_life_plan` 会整个重写一天，记进去她下次交回就覆盖了。计划和事实的生命周期不同，就该分开存。
@@ -347,7 +326,7 @@ Cortico 的 `envPromptVars()` **只在前缀重建时重算**，不是每轮请�
 
 和鱼的生图包（`cortico-world-imggen`）各跑各的，不调对方工具（World 契约不允许），只靠两件事：
 
-1. **共享素材库的文件约定**：双方都读 `<数据目录>/imggen-library/`，feast 扫每个条目的 `entry.json`，拿到人物、衣柜、场景、道具和穿搭习惯。带 mtime 缓存（没变就不重扫）；目录自动跟 imggen 的 `libraryRoot`（读不到再降级默认路径，`lifeWardrobeDir` 可手动覆盖，配置页上有原生选目录按钮）。
+1. **共享素材库的文件约定**：双方都读 `<数据目录>/imggen-library/`，feast 扫每个条目的 `entry.json`，拿到人物、衣柜、场景、道具和穿搭习惯。带 mtime 缓存（没变就不重扫）；`lifeWardrobeDir` 留空时默认使用 `<数据目录>/imggen-library`，如需自定义路径请手动填写，不再自动读取 imggen 的 `libraryRoot`。
 2. **提示词里各写一句指向对方**：feast 在 `{{feast_life_block}}` 加一句「想发图时穿着地点按日程来」，imggen 在他们的 ENV_PROMPT 加反向一句。
 
 **自动补 outfit** 的优先级（模型没填时才补）：
@@ -395,12 +374,12 @@ Cortico 的 `envPromptVars()` **只在前缀重建时重算**，不是每轮请�
 
 - 到点推一条 `feast.meal` 事件（`origin: internal`，是她自己的饭点，不是主人发的消息）
 - 正文写今天吃过什么 + 三道候选，让她自己挑
-- 没吃就催一次（默认 40 分钟后），催完就放掉，不刷屏
+- 默认不重复催饭（`mealMaxRetries=0`）；若开启重试，按 `mealRetryMin`（默认 40 分钟）和次数上限提醒
 - 她说 `feast_skip` 就今天不再叫
 - 应用 15:00 才打开这种：一天一档都没叫过的话，补最近过去的那一顿，不让一整天白过
 - 上一顿挂太久（2 小时）就放掉，但**同一拍还会看下一档**——午饭没吃不该把晚饭一起吞掉
 
-配置项（`worlds.feast.*`，全是热改）：配置卡 44 项，`DEFAULTS` 含宿主管理的 `enabled` 共 45 键。若你在 WebUI 改过 `ENV_PROMPT.md`，升级不会自动合并，详见 [提示词覆盖说明](GUIDE.md#改过提示词的人必看)。
+配置项（`worlds.feast.*`，全是热改）：配置卡 45 项，`DEFAULTS` 含宿主管理的 `enabled` 共 46 键。若你在 WebUI 改过 `ENV_PROMPT.md`，升级不会自动合并，详见 [提示词覆盖说明](GUIDE.md#改过提示词的人必看)。
 
 | 键 | 默认 | 说明 |
 | --- | --- | --- |
@@ -410,7 +389,7 @@ Cortico 的 `envPromptVars()` **只在前缀重建时重算**，不是每轮请�
 | `mealSlotsByHer` | `true` | **饭点由她自己定**（0.10.0）。开着：她写日程时顺手带 `mealSlots`（最多 4 档），白天也能用 `feast_life_day` 改；她没定的日子仍用上面那组兜底。关掉 = 她定过也不采用 |
 | `mealGraceMin` | `20` | 超过多少分钟就不算「到点」了 |
 | `mealRetryMin` | `40` | 没吃的话隔多久催一次 |
-| `mealMaxRetries` | `1` | 最多催几回（0 = 只叫一次） |
+| `mealMaxRetries` | `0` | 最多催几回（默认只叫一次，不重复催饭） |
 | `tickSec` | `30` | 多久看一次表 |
 | `askReaction` | `true` | 回执里是否提醒她记一句反应 |
 | `selfCooked` | `false` | **自己选的菜当作自己做的**。只影响她自选饭菜的说法，主人端菜和喂一口保持主人来源；热改后新回执立即采用当前设置 |
@@ -418,6 +397,7 @@ Cortico 的 `envPromptVars()` **只在前缀重建时重算**，不是每轮请�
 | `avoidRepeat` | `true` | 随机挑菜时避开上一次那道 |
 | `ownerFeedTTL` | `30` | 主人端来的菜（或一桌）几分钟后收走 |
 | `comboSize` | `4` | 没指定套餐时，「来一桌」配几道 |
+| `feastTerseReceipts` | `false` | 紧凑高频工具回执，保留饭菜来源边界；默认关闭 |
 | `togetherInviteMin` | `20` | 她挂着的那条「想和你一起吃」留多久 |
 | `togetherMaxInvites` | `2` | 她自己一天最多主动邀请几次（0 = 不主动邀请） |
 | `togetherTTLMin` | `60` | 一顿「一起吃饭」最多挂多久，到点自动散桌 |
@@ -426,9 +406,9 @@ Cortico 的 `envPromptVars()` **只在前缀重建时重算**，不是每轮请�
 | `lifeEnabled` | `true` | **「她的一天」总开关**。关掉后不生成日程、不往系统提示里放她的日子、不推时段事件；饭点照旧 |
 | `lifeGenerateAt` | `22:00` | 每晚几点请她自己写明天 |
 | `lifePrecision` | `halfhour` | 「此刻」精确到哪一档：`minute` / `halfhour` / `block`。只影响工具和事件，**不进系统前缀** |
-| `lifeUpcoming` | `3` | 「她待会儿想做」最多列几件 |
+| `lifeUpcoming` | `1` | 「她待会儿想做」最多列几件 |
 | `lifeTomorrowAfter` | `18:00` | 过了这个点，系统前缀里附上明天的打算（一天只变一次，不打穿前缀缓存） |
-| `lifeMomentEvents` | `true` | 时段切换时搭车推一句（debounce、睡觉不推） |
+| `lifeMomentEvents` | `false` | 开启后时段切换时搭车推一句（debounce、睡觉不推）；回应时可按会话工具同步房间姿势 |
 | `lifePhotoHint` | `false` | **配图提醒**（0.15.0）：开着时，自由时间叫醒和饭点提醒末尾多一行 📸，按此刻的穿着/场景/道具提示可以生一张图。关着时正文与以前一字不差 |
 | `lifeWorkStyle` | `commute` | 工作日怎么上班：`commute` 传统通勤（默认，与旧版一致）；`wfh` 居家轻办公，工作日不再排通勤。只影响**之后新挑**的日型，已写好的居家日切回也不改判。固定日型优先于这一项 |
 | `lifeDayType` | 空 | 固定日型：留空按工作日/周末加权挑；填 `workday` / `restday` / `outing` / `homebody` / `overtime` / `slacking` / `wfh` 就固定用它（固定日型优先于上班方式） |
@@ -437,14 +417,14 @@ Cortico 的 `envPromptVars()` **只在前缀重建时重算**，不是每轮请�
 | `lifeAdjustPast` | `false` | 允许她改今天已经过完的时段（默认关：那是事实，不是计划。主人从面板改不受限制） |
 | `lifeDoings` | 空 | **她能做的事（按日型填）**：进「请她写明天」的正文，帮助她写出更具体的安排。非空专属清单优先，否则用通用清单；不校验工具能力。格式见上面「能做的事」一节。留空 = 由她自己编 |
 | `lifeFreeEnabled` | `true` | **「她自己的时间」总开关**（0.7.2 补上：以前代码认这个键但配置里没有，只能手改 json） |
-| `lifeFreeSlots` | `10:00,14:00,21:00` | 她自己的时间：几点说那句话。**档数 = 一天最多叫几次**。留空 = 不叫（工具和面板照样能用） |
+| `lifeFreeSlots` | `21:00` | 她自己的时间：几点说那句话，默认每天一档。**档数 = 一天最多叫几次**。留空 = 不叫（工具和面板照样能用） |
 | `lifeFreeGraceMin` | `20` | 档位容错：到点后多少分钟内还算这一档；窗口内积压多档时合并为最近一档提醒 |
 | `lifeFreeBusyCall` | `false` | **忙着的时候也叫**（0.8.0）。开=上班/通勤/开会那几档照样叫，但换成报备措辞；关=不叫、面板留痕。睡觉永远不叫 |
 | `lifeFreeMenu` | 4 条通用说法 | 叫醒时贴给她的菜单。**默认不点名任何别的扩展的工具**；要用具体工具自己填 |
-| `lifeFreeAskReport` | `true` | 做完要不要提醒她跟主人说一句 |
-| `lifePlaceSource` | `legacy` | 地点与故事来源：`legacy` 沿用旧 fun/map 提示；`story` 选择肥鱼大冒险地点与故事，来源不可用时不回退；`off` 不自动添加，保留手写内容。旧配置升级时会迁移已有选择 |
+| `lifeFreeAskReport` | `false` | 做完要不要提醒她跟主人说一句，默认不要求报备 |
+| `lifePlaceSource` | `off` | 有效选项为 `story` / `off`：前者提供肥鱼大冒险地点与故事建议，来源不可用时不回退；后者不自动添加，保留手写内容。需要提示时请在设置里切为 `story`；旧版仅 `lifeStoryOn === true` 迁移为 `story`，其余迁移为 `off`，已有选择保留 |
 | `lifeWardrobeOn` | `true` | **生图联动总开关**：扫素材库、列给她、自动补穿着、提示词互指 |
-| `lifeWardrobeDir` | 空 | 素材库目录。留空自动跟 imggen 的 `libraryRoot`，再降级到 `<数据目录>/imggen-library`。配置页上有原生选目录按钮 |
+| `lifeWardrobeDir` | 空 | 素材库目录。留空默认使用 `<数据目录>/imggen-library`；如需自定义路径请手动填写 |
 | `lifeWardrobeAutoOutfit` | `true` | 自动补 outfit（情境穿搭 > 情境默认 > 延续上一段 > 场景默认 > 默认服饰） |
 | `weatherEnabled` | `false` | **天气开关**。默认关：关着不联网、也不提天气 |
 | `weatherCity` | 空 | **你自己的城市名**，中文即可（「上海」「贵阳」）。留空 = 不提天气。不自动探测 IP、不内置城市表、不用填经纬度 |
@@ -485,7 +465,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -CooRoot "C:\Users\asus\C
 
 ## 从市场装
 
-这个包也发在 npm（`cortico-world-feast`），Coo 的市场会收录它。从市场装的话不用跑上面的脚本：市场会把包装进 `data\extensions\node_modules`，启用后在世界的配置里能看到同样的 44 项配置（分成 6 张卡；默认值含 `enabled` 共 45 键）。
+这个包也发在 npm（`cortico-world-feast`），Coo 的市场会收录它。从市场装的话不用跑上面的脚本：市场会把包装进 `data\extensions\node_modules`，启用后在世界的配置里能看到同样的 45 项配置（分成 6 张卡；默认值含 `enabled` 共 46 键）。
 
 包名和收录的细节、发版步骤见 [PUBLISHING.md](PUBLISHING.md)。
 

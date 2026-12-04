@@ -60,6 +60,8 @@ export const DEFAULTS = Object.freeze({
   menuSize: 5,
   /** feast_combo 没指定套餐时，现配几道。 */
   comboSize: 4,
+  /** 高频工具回执是否使用紧凑格式（省 token；默认关闭）。 */
+  feastTerseReceipts: false,
   /** 她挂的那条"想和你一起吃"留多少分钟；到点自己放掉，不催。 */
   togetherInviteMin: 20,
   /** 她自己一天最多主动邀请几次（0 = 不主动邀请）。主人的邀请不受这个限制。 */
@@ -121,7 +123,7 @@ export const DEFAULTS = Object.freeze({
   ].join('\n'),
   /** 做完要不要提醒她跟主人说一句。 */
   lifeFreeAskReport: false,
-  /** Place/story source selector; null is the migration sentinel for hosts that pre-merge defaults. Runtime resolves and persists legacy by default. */
+  /** null preserves old switches when hosts pre-merge defaults; runtime resolves the source before persisting it. */
   lifePlaceSource: null,
   // ---- 生图工作室联动（0.7.1）----
   /** 联动总开关：扫素材库、列给 Coo、自动补 outfit、注入指向句。关掉=纯文本日程，不碰库。 */
@@ -187,6 +189,8 @@ const ZH = {
     menuSizeDesc: 'feast_menu 不带筛选时给出几道候选。',
     comboSize: '来一桌配几道',
     comboSizeDesc: '没指定套餐时，「来一桌」配几道菜。四道是正餐的量；一个人吃可以调到 2。',
+    feastTerseReceipts: '紧凑工具回执',
+    feastTerseReceiptsDesc: '开启后，feast_eat / feast_menu / feast_combos / feast_life_view 使用单行紧凑回执以节省上下文 token；默认关闭，保持完整描写。',
     togetherInviteMin: '她说一起吃的邀请留多久',
     togetherInviteMinDesc: '她在面板上挂一条「想和你一起吃」，多久没人应就自己收掉。到点不催、不重发。',
     togetherMaxInvites: '她一天主动邀请几次',
@@ -233,12 +237,12 @@ const ZH = {
     lifeFreeMenuDesc: '自由时间邀请时给的例子，选不选都行，不会自动写进日程。默认用通用说法。工具只在当前会话确实提供时使用。',
     lifeFreeAskReport: '做完说一声',
     lifeFreeAskReportDesc: '开启时，叫醒和记账回执都会提醒她「跟主人说一句你刚才玩了什么」。',
-    lifePlaceSource: '地点与故事来源',
-    lifePlaceSourceDesc: '控制写计划与自由时间邀请里的自动地点/故事提示：legacy 沿用旧 fun/map 提示（升级会迁移原选择）；story 选择肥鱼大冒险地点与故事，仅在该世界已启用时生效，不回退旧提示；off 不自动追加，手写内容照常保留。工具权限仍以当前会话为准。',
+    lifePlaceSource: '地点与故事来源（默认关闭）',
+    lifePlaceSourceDesc: '默认关闭（off），不自动追加地点与故事提示。装有「从0开始的肥鱼大冒险」并需要计划与自由时间邀请的地点与故事提示时，请在此手动切为 story。手写内容保留，工具是否可用以当前会话为准。',
     lifeWardrobeOn: '生图联动',
     lifeWardrobeOnDesc: '扫鱼的生图包的素材库（<数据目录>/imggen-library），写日程时列出衣柜/场景/道具和穿搭习惯，模型没填 outfit 时按习惯自动补，并在提示词里加一句指向鱼的生图包。关掉=纯文本日程，不碰库、不联动。库读不到时自动静默降级，不影响她的一天。',
-    lifeWardrobeDir: '素材库目录',
-    lifeWardrobeDirDesc: '鱼的生图包的素材库根目录；留空时自动读 imggen 的 libraryRoot（用户在 imggen 那边改了库目录，这边自动跟上），读不到再降级到 <数据目录>/imggen-library。手动填这里只用于 imggen 没配 libraryRoot 又想指定路径的情况。',
+    lifeWardrobeDir: '素材库目录（可手动指定）',
+    lifeWardrobeDirDesc: '留空默认使用 <dataDir>/imggen-library。如需指向生图工作室的自定义素材库目录，请在此手动填写路径。',
     lifeWardrobeAutoOutfit: '自动补穿着',
     lifeWardrobeAutoOutfitDesc: '模型没写 outfit 时按这个顺序补：情境穿搭（睡前→睡衣这种她自己配的）> 情境默认（内置常识表，库里找得到才用）> 延续上一段（睡觉那段不延续、不硬猜）> 场景默认 > 她的默认服饰。关掉=只列库不补，写成什么就是什么。',
     weatherEnabled: '让她知道外面的天气',
@@ -306,6 +310,8 @@ const EN = {
     menuSizeDesc: 'How many candidates feast_menu offers when no filter is given.',
     comboSize: 'Dishes per table',
     comboSizeDesc: 'How many dishes an unspecified "set the table" gets. Four is a proper meal; 2 suits eating alone.',
+    feastTerseReceipts: 'Terse tool receipts',
+    feastTerseReceiptsDesc: 'When on, feast_eat, feast_menu, feast_combos, and feast_life_view return compact receipts to save tokens while keeping key facts. Off by default.',
     togetherInviteMin: 'Her invite stays for',
     togetherInviteMinDesc: 'How long an invitation of hers hangs on the panel before it drops itself. No nudging, no repeats.',
     togetherMaxInvites: 'Invites per day',
@@ -352,12 +358,12 @@ const EN = {
     lifeFreeMenuDesc: 'Optional examples for free-time invitations. They are never added to the schedule automatically. The default uses generic ideas. Use tools only when available in the current session.',
     lifeFreeAskReport: 'Tell the owner',
     lifeFreeAskReportDesc: 'When on, both the wake-up and the logging receipt remind her to say one sentence about what she just did.',
-    lifePlaceSource: 'Place and story source',
-    lifePlaceSourceDesc: 'Choose generated place/story hints for plans and free-time invitations: legacy keeps the old fun/map hints (existing choices are migrated); story opts into Adventures of Fat Fish from Scratch places and stories, only when that world is enabled, with no legacy fallback; off adds none and preserves handwritten text. Tool access still depends on the current session.',
+    lifePlaceSource: 'Place and story source (off by default)',
+    lifePlaceSourceDesc: 'Off by default: no automatic place or story hints. If Adventures of Fat Fish from Scratch is installed and you want place and story hints for plans and free time, manually select story here. Handwritten text is preserved; tool availability depends on the current session.',
     lifeWardrobeOn: 'Image-gen link',
     lifeWardrobeOnDesc: 'Scans the image-gen studio library (<dataDir>/imggen-library), lists wardrobe/scene/props and outfit habits when she writes her day, auto-fills outfit from habits when the model leaves it blank, and adds one line in the prompt pointing at the studio. Off = plain-text schedule, no library, no link. Degrades silently when the library is missing; her day is never affected.',
-    lifeWardrobeDir: 'Library root',
-    lifeWardrobeDirDesc: 'Root of the image-gen studio library; blank = auto-follow imggen libraryRoot (if the user changed it in imggen, this follows), then fall back to <dataDir>/imggen-library. Set this manually only when imggen has no libraryRoot and you need a specific path.',
+    lifeWardrobeDir: 'Library root (manual override)',
+    lifeWardrobeDirDesc: 'Leave blank to use <dataDir>/imggen-library. To use a custom directory from the image-gen studio, enter that path here manually.',
     lifeWardrobeAutoOutfit: 'Auto-fill outfit',
     lifeWardrobeAutoOutfitDesc: 'When the model omits outfit, fill it in this order: context habit (bedtime→pyjamas, the habits she wrote) > situation default (built-in common sense, only when the wardrobe has that outfit) > carry the previous slot (never carried into sleep, never guessed there) > scene default > her default outfit. Off = list the library but do not fill; whatever she wrote stays.',
     weatherEnabled: 'Let her know the weather',
@@ -493,6 +499,12 @@ function configProperties(language = 'zh') {
           minimum: 1,
           maximum: 12,
           'x-suffix': units.dish,
+          'x-hot': true,
+        },
+        [`${K}.feastTerseReceipts`]: {
+          type: 'boolean',
+          title: t.feastTerseReceipts,
+          description: t.feastTerseReceiptsDesc,
           'x-hot': true,
         },
         [`${K}.togetherInviteMin`]: {
@@ -658,7 +670,7 @@ function configProperties(language = 'zh') {
         },
         [`${K}.lifePlaceSource`]: {
           type: 'string',
-          enum: ['legacy', 'story', 'off'],
+          enum: ['story', 'off'],
           title: t.lifePlaceSource,
           description: t.lifePlaceSourceDesc,
           'x-hot': true,
@@ -721,7 +733,7 @@ export const CONFIG_GROUPS = Object.freeze([
     pick: (k) => k === 'mealReminder' || k === 'mealSlots' || k === 'mealSlotsByHer' || k === 'mealGraceMin'
       || k === 'mealRetryMin' || k === 'mealMaxRetries' || k === 'tickSec'
       || k === 'askReaction' || k === 'selfCooked' || k === 'dislikeChance' || k === 'avoidRepeat'
-      || k === 'ownerFeedTTL' || k === 'menuSize',
+      || k === 'ownerFeedTTL' || k === 'menuSize' || k === 'feastTerseReceipts',
   },
   {
     key: 'together',

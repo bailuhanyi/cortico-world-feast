@@ -1,3 +1,62 @@
+const VISUAL_CSS = `
+.feast-daylight{min-width:0;margin:0 0 14px;overflow-wrap:anywhere}
+.feast-daylight-labels{display:flex;justify-content:space-between;gap:8px;color:var(--fe-dim);font-size:11.5px;font-variant-numeric:tabular-nums}
+.feast-daylight-track{position:relative;height:12px;margin:7px 5px;background:var(--fe-line);border-radius:999px}
+.feast-daylight-segment{position:absolute;top:0;height:100%;border-radius:3px;background:var(--fe-timeline-tone,var(--fe-line))}
+.feast-daylight-segment[data-category="sleep"]{--fe-timeline-tone:color-mix(in srgb,var(--fe-dim) 55%,var(--fe-card))}
+.feast-daylight-segment[data-category="work"]{--fe-timeline-tone:color-mix(in srgb,var(--fe-title) 45%,var(--fe-card))}
+.feast-daylight-segment[data-category="commute"]{--fe-timeline-tone:color-mix(in srgb,var(--fe-accent) 50%,var(--fe-card))}
+.feast-daylight-segment[data-category="meal"]{--fe-timeline-tone:color-mix(in srgb,var(--fe-seal) 60%,var(--fe-card))}
+.feast-daylight-segment[data-category="personal"]{--fe-timeline-tone:color-mix(in srgb,var(--fe-seal) 28%,var(--fe-card))}
+.feast-daylight-now{position:absolute;top:1px;margin-left:-5px;width:10px;height:10px;border-radius:50%;background:var(--fe-ink);border:2px solid var(--fe-card);box-shadow:0 0 0 1px var(--fe-ink);pointer-events:none}
+.feast-current-heading{display:flex;align-items:center;gap:8px}
+.feast-current-badge{width:24px;height:24px;flex:none;fill:none;stroke:var(--fe-title);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.feast-tl-row.is-now .feast-tl-dot::after{content:"";position:absolute;inset:-6px;border:1px solid var(--fe-accent);border-radius:50%;animation:feast-breathe 3.6s ease-in-out infinite;pointer-events:none}
+@keyframes feast-breathe{0%,100%{opacity:.12;transform:scale(.8)}50%{opacity:.4;transform:scale(1.25)}}
+.feast .feast-flavor-band{border-inline-start:2px solid var(--fe-line)}
+.feast .feast-flavor-band[data-flavor="辣"],.feast .feast-flavor-band[data-flavor="麻"]{border-inline-start-color:color-mix(in srgb,var(--fe-seal) 78%,var(--fe-line))}
+.feast .feast-flavor-band[data-flavor="甜"],.feast .feast-flavor-band[data-flavor="酸"]{border-inline-start-color:color-mix(in srgb,var(--fe-seal) 42%,var(--fe-line))}
+.feast .feast-flavor-band[data-flavor="鲜"],.feast .feast-flavor-band[data-flavor="咸"]{border-inline-start-color:color-mix(in srgb,var(--fe-seal) 35%,var(--fe-title))}
+.feast .feast-flavor-band[data-flavor="苦"],.feast .feast-flavor-band[data-flavor="油"],.feast .feast-flavor-band[data-flavor="香"]{border-inline-start-color:color-mix(in srgb,var(--fe-seal) 55%,var(--fe-dim))}
+.feast-invite-reason{margin:3px 0 7px;color:var(--fe-dim);font-size:12.5px;line-height:1.7;overflow-wrap:anywhere}
+.feast-heatmap{display:block;width:100%;max-width:420px;height:auto;margin:8px 0 10px}
+.feast-heat-cell{fill:color-mix(in srgb,var(--fe-accent) 5%,var(--fe-card));stroke:var(--fe-line);stroke-width:1}
+.feast-heat-cell[data-level="1"]{fill:color-mix(in srgb,var(--fe-accent) 28%,var(--fe-card))}
+.feast-heat-cell[data-level="2"]{fill:color-mix(in srgb,var(--fe-accent) 62%,var(--fe-card))}
+.feast-chart-legend{display:flex;flex-wrap:wrap;gap:6px 16px;color:var(--fe-dim);font-size:12px;margin:6px 0 12px;overflow-wrap:anywhere}
+.feast-chart-legend>span{display:inline-flex;align-items:center;gap:6px}
+.feast-heat-key{width:12px;height:12px;border:1px solid var(--fe-line);border-radius:3px;background:color-mix(in srgb,var(--fe-accent) 5%,var(--fe-card))}
+.feast-heat-key[data-level="1"]{background:color-mix(in srgb,var(--fe-accent) 28%,var(--fe-card))}
+.feast-heat-key[data-level="2"]{background:color-mix(in srgb,var(--fe-accent) 62%,var(--fe-card))}
+.feast-radar-recent{fill:none;stroke:var(--fe-seal);stroke-width:2;stroke-dasharray:5 4}
+.feast-radar-key{width:22px;border-top:2px solid var(--fe-accent)}
+.feast-radar-key.is-recent{border-top:2px dashed var(--fe-seal)}
+.feast-memory-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px}
+.feast-liked-memory{min-width:0;padding:10px 12px;border:1px solid var(--fe-line);border-radius:8px;background:var(--fe-card);overflow-wrap:anywhere}
+.feast-memory-note{margin:8px 0 0;padding-inline-start:10px;border-inline-start:2px solid var(--fe-line);white-space:pre-wrap;color:var(--fe-ink)}
+.feast-note-capsules,.feast-current-labels{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;min-width:0}
+.feast .feast-note-capsules button,.feast .feast-wishlist-button{min-width:44px;min-height:44px;border-radius:999px}
+.feast .feast-wishlist-button[aria-pressed="true"]{border-color:var(--fe-accent);background:color-mix(in srgb,var(--fe-accent) 8%,var(--fe-card))}
+.feast-current-label{max-width:100%;padding:2px 8px;border:1px solid var(--fe-line);border-radius:999px;color:var(--fe-dim);font-size:12px;overflow-wrap:anywhere}
+@media(prefers-reduced-motion:reduce){.feast-tl-row.is-now .feast-tl-dot::after{animation:none;opacity:.18}}
+`;
+
+const INSIGHT_CSS = `
+.feast-rhythm,.feast-history-insights{min-width:0;color:var(--foreground);background:color-mix(in srgb,var(--accent) 5%,var(--surface));border:1px solid color-mix(in srgb,var(--border) 85%,var(--accent));border-radius:8px;padding:9px 11px;font-size:13px;line-height:1.65;overflow-wrap:anywhere}
+.feast-rhythm{flex-basis:100%;display:flex;flex-wrap:wrap;gap:4px 12px}
+.feast-rhythm-context{flex:1 1 220px}
+.feast-rhythm-counts{color:color-mix(in srgb,var(--foreground) 75%,var(--surface))}
+.feast-rhythm:empty,.feast-insight-tags:empty{display:none}
+.feast-insight-tags{display:flex;flex-wrap:nowrap;gap:5px;min-width:0;max-width:100%;margin-top:4px}
+.feast-insight-tag{display:inline-block;flex:0 1 auto;min-width:0;max-width:100%;padding:1px 7px;border:1px solid color-mix(in srgb,var(--border) 85%,var(--accent));border-radius:999px;background:color-mix(in srgb,var(--accent) 6%,var(--surface));color:var(--foreground);font-size:12px;line-height:1.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+.feast-history-insights{margin:12px 0}
+.feast-history-insights p{margin:6px 0 0}
+.feast .feast-scene-filters{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0;min-width:0}
+.feast .feast-scene-filters button{min-width:44px;min-height:44px;border-radius:999px;background:var(--surface);border-color:var(--border);color:var(--foreground)}
+.feast .feast-scene-filters button[aria-pressed="true"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--surface))}
+@media(pointer:coarse){.feast-insight-tag{font-size:13px}}
+`;
+
 /**
  * 鱼的每一天面板的浏览器端（Coo WebUI 扩展面板）。
  *
@@ -21,334 +80,22 @@
  *   today   —— 她自己写下的这一天：此刻在哪一段、今天/明天的时间线、往期
  */
 
-const CSS = `
-.feast{--fe-line:color-mix(in srgb,var(--border,#e3e4e3) 88%,#a08050);--fe-ink:var(--foreground,#1b1a1e);--fe-dim:var(--muted-foreground,#5c5c60);--fe-card:color-mix(in srgb,var(--surface,#fbfbfb) 90%,#c9a26a);--fe-accent:var(--accent,#00a870);--fe-seal:#a32d2d;--fe-title:color-mix(in srgb,var(--foreground,#1b1a1e) 92%,#c9a26a);--fe-serif:var(--font-serif,"Noto Serif SC","Songti SC","SimSun",serif);font:14px/1.65 var(--sans,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif);color:var(--fe-ink);padding:4px 2px 24px;overflow-wrap:anywhere}
-.feast *{box-sizing:border-box}
-.feast-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
-.feast input,.feast select,.feast button,.feast textarea{font:inherit;color:inherit;background:var(--fe-card);border:1px solid var(--fe-line);border-radius:var(--radius-sm,6px);padding:6px 10px;min-width:0;max-width:100%}
-.feast :is(button,input,select,summary,textarea,[role="button"],a[href]):focus-visible{outline:2px solid var(--fe-accent);outline-offset:3px}
-.feast input:focus,.feast select:focus,.feast textarea:focus{border-color:var(--fe-accent)}
-.feast textarea{width:100%;min-height:80px;resize:vertical}
-.feast summary{cursor:pointer}
-.feast-search{flex:1 1 150px;min-width:min(100%,150px)}
-.feast button{cursor:pointer;transition:background .12s,border-color .12s;white-space:normal}
-.feast button:hover{border-color:var(--fe-accent)}
-.feast .feast-btn-primary{background:var(--fe-seal);border-color:var(--fe-seal);color:#fcebeb;font-weight:600}
-.feast .feast-btn-primary:hover{border-color:var(--fe-seal);filter:brightness(1.06)}
-.feast .feast-btn-primary[disabled]{opacity:.55;cursor:default;filter:none}
-.feast-strip{border:1px solid var(--fe-line);border-left:3px solid var(--fe-accent);border-radius:var(--radius-sm,6px);padding:8px 11px;margin-bottom:12px;background:var(--fe-card);display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
-.feast-strip b{font-weight:600}
-.feast-strip .feast-dim{color:var(--fe-dim)}
-.feast-strip .feast-left{color:var(--fe-dim);font-size:12px;white-space:nowrap;margin-left:auto;font-variant-numeric:tabular-nums}
-.feast-count{color:var(--fe-dim);font-size:12px;margin:2px 0 10px}
-.feast-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,232px),1fr));gap:12px}
-.feast-card{text-align:left;border:1px solid color-mix(in srgb,var(--fe-line) 65%,transparent);border-radius:var(--radius-md,10px);background:var(--fe-card);padding:12px 14px;min-width:0;cursor:pointer;display:flex;flex-direction:column;gap:5px;transition:border-color .12s}
-.feast-card:hover{border-color:var(--fe-accent)}
-.feast-card-h{display:flex;justify-content:space-between;gap:6px 10px;align-items:baseline;flex-wrap:wrap}
-.feast-card-n{font-family:var(--fe-serif);font-weight:600;font-size:15px;color:var(--fe-title)}
-.feast-card-m{color:var(--fe-dim);font-size:12px}
-.feast-card-s{color:var(--fe-dim);font-size:12.5px;line-height:1.65;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.feast-tags{display:flex;gap:5px;flex-wrap:wrap;margin-top:2px}
-.feast-tag{font-size:11.5px;padding:1px 6px;border-radius:999px;border:1px solid var(--fe-line);color:var(--fe-dim)}
-.feast-once{font-size:11.5px;color:var(--fe-accent);border:1px solid var(--fe-accent);border-radius:999px;padding:1px 6px;white-space:nowrap}
-.feast-detail{display:flex;flex-direction:column;gap:12px;max-width:760px}
-.feast-detail-h{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap;border-bottom:3px double var(--fe-line);padding-bottom:10px}
-.feast-detail-n{font-family:var(--fe-serif);font-size:19px;font-weight:600;line-height:1.3;color:var(--fe-title)}
-.feast-detail-m{color:var(--fe-dim);font-size:12px;margin-top:2px}
-.feast-block{border:1px solid color-mix(in srgb,var(--fe-line) 65%,transparent);border-radius:var(--radius-md,10px);background:var(--fe-card);padding:12px 14px;min-width:0}
-.feast-block-t{margin:0 0 7px;font-weight:600;font-size:13px;letter-spacing:.04em;color:var(--fe-dim);margin-bottom:7px;text-transform:uppercase}
-.feast-prose{line-height:1.85;white-space:pre-wrap}
-.feast-taste{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,168px),1fr));gap:5px 16px}
-.feast-taste-row{display:flex;align-items:center;gap:8px;min-width:0}
-.feast-taste-k{width:1.6em;color:var(--fe-dim);font-size:12px;flex:none}
-.feast-taste-bar{flex:1;height:6px;border-radius:999px;background:color-mix(in srgb,var(--fe-ink) 10%,transparent);overflow:hidden}
-.feast-taste-bar i{display:block;height:100%;border-radius:999px}
-.feast-taste-v{width:2.2em;text-align:right;color:var(--fe-dim);font-size:11.5px;flex:none;font-variant-numeric:tabular-nums}
-.feast-ing{display:flex;gap:6px;flex-wrap:wrap}
-.feast-ing span{font-size:12px;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--fe-ink) 7%,transparent)}
-.feast-line{color:var(--fe-dim)}
-.feast-line b{color:var(--fe-ink);font-weight:600}
-.feast-stats{display:flex;gap:12px;flex-wrap:wrap}
-.feast-stat{flex:1;min-width:min(100%,96px);border:1px solid color-mix(in srgb,var(--fe-line) 65%,transparent);border-radius:var(--radius-md,10px);background:var(--fe-card);padding:12px 14px}
-.feast-stat-v{font-size:20px;font-weight:600;line-height:1.35}
-.feast-stat-k{font-size:12px;color:var(--fe-dim);margin-top:3px}
-.feast-list{display:flex;flex-direction:column;gap:0}
-.feast-item{display:flex;gap:6px 10px;align-items:baseline;flex-wrap:wrap;padding:8px 2px;border-bottom:1px solid var(--fe-line)}
-.feast-item:last-child{border-bottom:0}
-.feast-item-t{color:var(--fe-dim);font-size:12px;flex:none;font-variant-numeric:tabular-nums}
-.feast-item-n{flex:1;min-width:0}
-.feast-flag{font-size:11.5px;padding:1px 6px;border-radius:999px;border:1px solid var(--fe-line);color:var(--fe-dim);flex:none;max-width:100%}
-.feast-flag.is-owner{border-color:var(--fe-accent);color:var(--fe-accent)}
-.feast-empty{color:var(--fe-dim);padding:18px 4px}
-.feast-empty.is-bad{color:var(--danger,#b45950)}
-.feast-toast{position:relative;display:flex;align-items:center;gap:12px;margin:12px 0;border:1px solid var(--fe-dim);border-radius:var(--radius-sm,6px);background:var(--surface);padding:7px 11px;font-size:13px;box-shadow:0 3px 12px color-mix(in srgb,var(--foreground) 12%,transparent)}
-.feast-toast>span{flex:1;min-width:0}
-.feast-toast.is-bad{border-color:var(--danger,#b45950)}
-/* --- 套餐面板 --- */
-.feast-combo-h{font-size:12px;letter-spacing:.04em;color:var(--fe-dim);text-transform:uppercase;margin:20px 0 9px}
-.feast-combo-h:first-of-type{margin-top:4px}
-.feast-set{border:1px solid color-mix(in srgb,var(--fe-line) 65%,transparent);border-radius:var(--radius-md,10px);background:var(--fe-card);padding:12px 14px;display:flex;flex-direction:column;gap:7px;min-width:0}
-.feast-set-h{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
-.feast-set-n{font-family:var(--fe-serif);font-weight:600;font-size:15px;color:var(--fe-title)}
-.feast-set-m{color:var(--fe-dim);font-size:12px}
-.feast-set-d{color:var(--fe-dim);font-size:12.5px;line-height:1.65}
-.feast-set-dishes{display:flex;gap:5px;flex-wrap:wrap}
-.feast-set-dishes span{font-size:11.5px;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--fe-ink) 7%,transparent)}
-.feast-set-acts{display:flex;gap:7px;flex-wrap:wrap;margin-top:2px}
-.feast-set.is-cur{border-color:var(--fe-accent)}
-.feast-pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:6px;max-height:300px;overflow:auto;padding:4px}
-.feast-chip{display:flex;gap:6px;align-items:center;border:1px solid var(--fe-line);border-radius:var(--radius-sm,6px);background:var(--fe-card);padding:6px 9px;min-width:0;cursor:pointer;text-align:left;font-size:13px}
-.feast-combo-selected{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:5px}
-.feast-combo-selected-item{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;min-height:44px;padding:3px 4px 3px 10px;border:1px solid var(--fe-line);border-radius:var(--radius-sm,6px);background:color-mix(in srgb,var(--fe-accent) 7%,var(--fe-card))}
-.feast-combo-selected-item>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.feast-combo-page .feast-chip{min-height:44px}
-.feast-combo-page :is(.feast-chip-m,.feast-set-m,.feast-set-dishes span){font-size:12.5px}
-.feast-combo-selected-item button,.feast-set-acts button{min-width:44px;min-height:44px}
-.feast-combo-selected-item button{flex:none;padding:6px 10px}
-.feast-chip:hover{border-color:var(--fe-accent)}
-.feast-chip.is-on{border-color:var(--fe-accent);background:color-mix(in srgb,var(--fe-accent) 12%,var(--fe-card))}
-.feast-chip-n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.feast-chip-m{color:var(--fe-dim);font-size:11.5px;flex:none}
-.feast-build{display:flex;flex-direction:column;gap:9px;border:1px solid var(--fe-line);border-radius:var(--radius-md,10px);background:var(--fe-card);padding:12px 14px;min-width:0}
-.feast-build-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.feast-build-bar .feast-search{min-width:min(100%,130px)}
-.feast-build>.feast-search{flex:none;min-height:44px}
-.feast-miss{color:var(--danger,#b45950);font-size:12px}
-.feast-strip .feast-left.is-done{color:var(--fe-accent)}
-/* --- 一起吃饭（会话条；挂在菜单面板顶部，不新开面板） --- */
-.feast-together{display:flex;flex-direction:column;gap:7px;border:1px solid var(--fe-accent);border-radius:var(--radius-md,10px);background:var(--fe-card);padding:9px 12px;margin-top:10px}
-.feast-together-h{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
-.feast-together-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:var(--fe-dim);font-size:12px}
-.feast-together-bar{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
-.feast-together-bar .feast-search{flex:1 1 130px;min-width:min(100%,130px)}
-.feast-together-tabs{display:flex;gap:6px;margin:14px 0 10px}
-.feast-together-tabs button[aria-pressed="true"]{border-color:var(--fe-accent);background:color-mix(in srgb,var(--fe-accent) 12%,var(--fe-card));color:var(--fe-ink)}
-.feast-together-picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,232px),1fr));gap:10px}
-.feast-together-dish{display:flex;flex-direction:column;gap:5px;min-width:0}
-.feast-together-dish .feast-card-n{font-family:var(--fe-serif);font-weight:600;font-size:15px;color:var(--fe-title)}
-.feast-together-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
-.feast-together-actions button{flex:1 1 100px}
-.feast-together-menu{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:8px}
-.feast-together-menu-item{display:flex;gap:7px 10px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--fe-line);padding:8px 2px}
-.feast-together-menu-item b{font-weight:600}
-.feast-together-menu-item .feast-card-m{flex:1 1 100px}
-.feast-together-empty{border:1px dashed var(--fe-line);border-radius:var(--radius-md,10px);padding:18px;text-align:center;color:var(--fe-dim)}
-/* --- 今天（她的一天）面板 --- */
-.feast-tl{display:flex;flex-direction:column;gap:0}
-.feast-tl-row{position:relative;display:flex;gap:6px 12px;align-items:baseline;flex-wrap:wrap;padding:11px 10px 11px 28px;min-width:0;border:0;border-radius:var(--radius-sm,6px)}
-.feast-tl-row::before{content:"";position:absolute;left:11px;top:0;bottom:0;width:1px;background:var(--fe-line);pointer-events:none}
-.feast-tl-row:first-child::before{top:21px}
-.feast-tl-row:last-child::before{bottom:calc(100% - 21px)}
-.feast-tl-row:only-child::before{display:none}
-.feast-tl-row.is-now{background:color-mix(in srgb,var(--fe-accent) 7%,transparent)}
-.feast-tl-row.is-now::before{background:color-mix(in srgb,var(--fe-accent) 55%,var(--fe-line))}
-.feast-tl-row.is-past{opacity:1}
-.feast-tl-row.is-past::before{opacity:.45}
-.feast-tl-t{color:var(--fe-dim);font-size:12px;flex:none;width:6.8em;font-variant-numeric:tabular-nums}
-.feast-tl-n{flex:1 1 140px;display:flex;flex-direction:column;gap:3px;min-width:0}
-.feast-tl-a{font-size:14px;font-weight:600;line-height:1.65}
-.feast-tl-d{color:var(--fe-dim);font-size:12.5px;line-height:1.65}
-.feast-tl-row.is-now .feast-tl-a{font-size:15px;color:var(--fe-title)}
-.feast-day{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin:20px 0 9px}
-.feast-day b{font-size:15px;font-weight:600}
-.feast-day:first-child{margin-top:0}
-.feast-day .feast-dim{color:var(--fe-dim);font-size:12px}
-.feast-form{display:flex;gap:8px;flex-wrap:wrap;align-items:center;min-width:0}
-.feast-form .feast-time{flex:0 1 5.6em;width:5.6em;min-width:0;text-align:center;font-variant-numeric:tabular-nums}
-.feast-form .feast-activity{flex:1 1 160px;min-width:min(100%,130px)}
-.feast-act{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-.feast-note{color:var(--fe-dim);font-size:12.5px;line-height:1.65;margin-top:6px}
-.feast-item.is-click{cursor:pointer}
-.feast-item.is-click:hover .feast-item-n{text-decoration:underline}
-/* --- 时间线：可点、饭点标记 --- */
-.feast-tl-row.is-click{cursor:pointer}
-.feast-tl-row.is-click:hover{background:color-mix(in srgb,var(--fe-accent) 5%,transparent)}
-.feast-tl-row.is-click:hover .feast-tl-a{text-decoration:underline}
-.feast-tl-row.is-now.is-click:hover{background:color-mix(in srgb,var(--fe-accent) 9%,transparent)}
-.feast-meal{font-size:11.5px;padding:1px 6px;border-radius:999px;border:1px dashed var(--fe-line);color:var(--fe-dim);flex:none;max-width:100%;white-space:normal;font-variant-numeric:tabular-nums}
-.feast-meal.is-done{border-style:solid;border-color:var(--fe-accent);color:var(--fe-accent)}
-.feast-invite-note{flex:1 1 150px;min-width:min(100%,150px)}
-/* --- 今天：首页状态与分类时间轴 --- */
-.feast-today-home{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:16px 20px;margin-bottom:20px}
-.feast-today-home .feast-stat{min-width:0;border:0;border-top:1px solid var(--fe-line);border-radius:0;background:transparent;padding:12px 0 0}
-.feast-today-status{grid-column:1/-1;display:flex;flex-direction:column;gap:7px}
-.feast-today-status-h{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
-.feast-today-title{font-family:var(--fe-serif);font-size:18px;font-weight:600;line-height:1.45;color:var(--fe-title)}
-.feast-today-mood{color:var(--fe-dim);font-size:12.5px}
-.feast-status-line{display:flex;gap:7px;align-items:baseline;flex-wrap:wrap;font-size:12.5px;color:var(--fe-dim)}
-.feast-work-pill{border:1px solid var(--fe-line);border-radius:999px;padding:1px 7px;color:var(--fe-dim);font-size:11.5px;max-width:100%}
-.feast-work-pill.is-on{border-color:var(--fe-accent);color:var(--fe-accent)}
-.feast-work-retained,.feast-reminders{padding-top:8px;border-top:1px solid color-mix(in srgb,var(--fe-line) 65%,transparent);overflow-wrap:anywhere}
-.feast-reminders{margin-top:9px}
-.feast-reminders b{color:var(--fe-title);font-variant-numeric:tabular-nums}
-.feast-actual-stream{display:flex;flex-direction:column;gap:0}
-.feast-actual-row{display:flex;gap:6px 9px;align-items:baseline;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid color-mix(in srgb,var(--fe-line) 65%,transparent)}
-.feast-actual-row:last-child{border-bottom:0}
-/* 宿主隐藏原生勾选框后，通用 input 背景会盖住勾选态；记录选择交回浏览器绘制。 */
-.feast .feast-actual-row>input[type="checkbox"]{appearance:auto;-webkit-appearance:auto;flex:none;width:18px;height:18px;padding:0;margin:0;accent-color:var(--fe-accent)}
-.feast-category{display:inline-block;font-size:11.5px;font-weight:400;line-height:1.5;padding:1px 6px;border:1px solid var(--fe-line);border-radius:999px;color:var(--fe-dim);white-space:normal;max-width:100%;flex:none}
-.feast-tl-row[data-category="sleep"]{--fe-timeline-tone:#8fa0bd}
-.feast-tl-row[data-category="work"]{--fe-timeline-tone:#c3a274}
-.feast-tl-row[data-category="commute"]{--fe-timeline-tone:#86b7aa}
-.feast-tl-row[data-category="meal"]{--fe-timeline-tone:#d5a082}
-.feast-tl-row[data-category="personal"]{--fe-timeline-tone:#ad9cc5}
-.feast-tl-dot{position:absolute;left:7.5px;top:17px;width:8px;height:8px;border-radius:50%;background:var(--fe-timeline-tone,var(--fe-line));pointer-events:none}
-.feast-tl-row.is-now .feast-tl-dot{background:var(--fe-accent);outline:3px solid color-mix(in srgb,var(--fe-accent) 18%,var(--fe-card));outline-offset:2px}
-.feast-tl-row.is-past .feast-tl-dot{opacity:.5}
-.feast-work-preview{border:1px solid var(--fe-accent);border-radius:var(--radius-md,10px);padding:9px 11px;margin-top:9px;background:color-mix(in srgb,var(--fe-accent) 5%,var(--fe-card))}
-.feast-work-compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:8px}
-.feast-work-side{border:1px solid var(--fe-line);border-radius:var(--radius-sm,6px);padding:7px 9px;min-width:0}
-.feast-work-side ul{margin:5px 0 0;padding-left:19px;color:var(--fe-dim)}
-.feast-work-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:8px}
-.feast-tomorrow-state{margin:6px 0 10px;padding:7px 10px;border-left:2px solid var(--fe-line);background:color-mix(in srgb,var(--fe-ink) 3%,transparent);color:var(--fe-dim)}
-.feast-free-plan{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0;padding:9px 11px;border:1px solid var(--fe-line);border-radius:var(--radius-md,10px);background:var(--fe-card)}
-.feast-free-plan .feast-note{margin:0;flex:1 1 180px;min-width:min(100%,180px)}
-.feast-timeline-toggle{display:flex;justify-content:space-between;align-items:center;width:100%;margin:10px 0 4px;text-align:left}
-.feast-tl-row[role="button"]:focus-visible,.feast-timeline-toggle:focus-visible{outline:2px solid var(--fe-accent);outline-offset:2px}
-.feast-timeline-details[hidden]{display:none}
-.feast-today-top{grid-column:1/-1;display:flex;gap:7px 10px;align-items:baseline;flex-wrap:wrap;padding:4px 0 15px;border-bottom:1px solid var(--fe-line)}
-.feast-today-top>b{font-size:13px;font-weight:500;color:var(--fe-dim)}
-.feast-today-actual{grid-column:1/-1}
-.feast-today-top .feast-today-title{flex:1 1 100%;font-size:22px;line-height:1.4}
-.feast-current-plan,.feast-today-home .feast-current-plan{grid-column:1/-1;min-width:0;border:0;border-left:3px solid var(--fe-accent);border-radius:var(--radius-sm,6px);padding:14px 16px;background:var(--fe-card)}
-.feast-current-plan .feast-stat-v{font-size:15px;line-height:1.65;color:var(--fe-title)}
-.feast-current-plan .feast-note{margin:4px 0 8px}
-.feast-today-controls{margin-top:24px;padding-top:12px;border-top:1px solid var(--fe-line);min-width:0}
-.feast-today-controls>summary{width:fit-content;max-width:100%;padding:5px 0;font-size:13px;color:var(--fe-dim)}
-.feast-today-controls[open]>summary{margin-bottom:12px;color:var(--fe-ink)}
-/* --- 生活记录、套餐预览与就地回执 --- */
-.feast-journal{display:flex;flex-direction:column;gap:12px;min-width:0;margin-top:16px}
-.feast-memory-card{min-width:0;padding:12px 0;border-bottom:1px solid color-mix(in srgb,var(--fe-line) 65%,transparent);font-size:14px;line-height:1.75}
-.feast-memory-card:last-child{border-bottom:0}
-.feast-memory-card .feast-note{margin-top:4px}
-.feast-memory-card :is(h3,h4){margin:0 0 6px;font-family:var(--fe-serif);font-size:15px;font-weight:600;color:var(--fe-title)}
-.feast-memory-card p{margin:5px 0}
-.feast-preset-preview{min-width:0;margin-top:10px;padding:11px 13px;border:1px solid color-mix(in srgb,var(--fe-line) 65%,transparent);border-radius:var(--radius-sm,6px);background:var(--fe-card);font-size:13px;line-height:1.7}
-.feast-preset-preview .feast-set-n{display:block;margin-bottom:5px}
-.feast-menu-shortcuts{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0 4px;min-width:0}
-.feast-menu-shortcuts button{flex:0 1 auto;font-size:13px}
-.feast-menu-shortcuts button[aria-pressed="true"]{border-color:var(--fe-accent);background:color-mix(in srgb,var(--fe-accent) 10%,var(--fe-card));font-weight:600}
-.feast [data-menu-feedback] button,.feast [data-combo-status] button{min-width:44px;min-height:44px}
-.feast-menu-page .feast-menu-back{display:inline-flex;align-self:flex-start;align-items:center;width:fit-content;max-width:100%;min-height:44px;margin:0 0 12px}
-.feast-menu-page :is(h2,h3),.feast-combo-page :is(h2,h3){font-weight:600;margin:0 0 7px}
-.feast-combo-page .feast-combo-h{margin:20px 0 9px}
-.feast-menu-list{display:flex;flex-direction:column;gap:3px;border-top:1px solid var(--fe-line)}
-.feast-menu-page :is(button,[role="button"]){min-width:44px;min-height:44px}
-.feast-menu-controls :is(input,select,button),.feast-build-bar :is(input,select){min-height:44px}
-.feast-build>button:not(.feast-chip){min-height:44px}
-.feast-menu-list .feast-menu-row{display:grid;grid-template-columns:18px minmax(0,1fr) auto;align-items:center;gap:8px;width:100%;min-height:44px;padding:8px 10px;border:0;border-bottom:1px solid var(--fe-line);border-radius:0;background:transparent;text-align:left}
-.feast-menu-list .feast-menu-row:hover{background:color-mix(in srgb,var(--fe-accent) 5%,transparent)}
-.feast-menu-mark{position:relative;width:14px;height:14px;border:1px solid color-mix(in srgb,var(--fe-seal) 70%,var(--fe-line));border-radius:50%;opacity:.8}
-.feast-menu-mark::before,.feast-menu-mark::after{content:"";position:absolute;background:var(--fe-seal);opacity:.62}
-.feast-menu-mark::before{left:5px;top:2px;width:2px;height:8px;border-radius:2px;transform:rotate(35deg)}
-.feast-menu-mark::after{left:2px;top:5px;width:8px;height:2px;border-radius:2px;transform:rotate(-20deg)}
-.feast-menu-main{display:flex;flex-direction:column;gap:1px;min-width:0}
-.feast-menu-row .feast-card-n{font-size:14px;line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.feast-menu-meta{color:var(--fe-dim);font-size:12.5px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.feast-menu-eaten{color:var(--fe-dim);font-size:12px;white-space:nowrap}
-.feast-menu-discover{margin:14px 0 10px;padding:10px 11px;border:1px solid color-mix(in srgb,var(--fe-line) 75%,var(--fe-accent));border-left:3px solid var(--fe-accent);border-radius:var(--radius-md,10px);background:color-mix(in srgb,var(--fe-accent) 3%,var(--fe-card))}
-.feast-menu-discover-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.feast-menu-discover-head .feast-block-t{margin:0;flex:1 1 120px}
-.feast-menu-discover-head .feast-note{margin:0;flex:2 1 180px}
-.feast-menu-discover .feast-chip{min-height:44px}
-.feast-menu-recommendations{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:6px;margin-top:8px}
-.feast-menu-recommendations .feast-chip{width:100%;min-height:44px}
-.feast-menu-shortcuts button,.feast-menu-discover button{min-height:44px}
-.feast :is(input,select,textarea){max-width:100%}
-.feast-memory-card textarea{display:block;width:100%;min-width:0;min-height:8em;resize:vertical;line-height:1.65}
-.feast-feedback{margin-top:10px;padding:8px 11px;border-left:2px solid var(--fe-dim);border-radius:var(--radius-sm,6px);background:var(--fe-card);font-size:13px;line-height:1.65;overflow-wrap:anywhere}
-.feast-feedback.is-bad{border-left-color:var(--danger,#b45950)}
-.feast-feedback button{margin-inline-start:10px}
-.feast :is(h1,h2,h3).feast-today-title{margin:0}
-.feast h2.feast-combo-h,.feast h2.feast-day{font-weight:600}
-.feast-daily-title{margin:0 0 12px;font-family:var(--fe-serif);font-size:20px;color:var(--fe-title)}
-.feast-today-content{container-type:inline-size}
-.feast-today-home{grid-template-columns:minmax(0,1fr)}
-.feast-tomorrow-preview{min-width:0}
-.feast-today-home .feast-current-plan{grid-column:auto}
-.feast-today-home .feast-tomorrow-preview{border-top:2px solid var(--fe-line)}
-.feast-tomorrow-preview .feast-combo-h{margin:0 0 8px}
-.feast-tomorrow-preview .feast-tomorrow-state{margin:6px 0;padding:6px 9px}
-.feast-invitation{padding:9px 11px;border:1px solid var(--fe-line);border-radius:6px;margin:10px 0;font-size:14px}
-.feast-thread-day{margin:12px 0 4px;font-size:13px;color:var(--fe-dim)}
-@container(min-width:900px){.feast-today-home{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}.feast-today-home .feast-current-plan{grid-column:1}.feast-today-home .feast-tomorrow-preview{grid-column:2;grid-row:2 / span 2}.feast-today-home [data-ux-island="next"]{grid-column:1}}
-@media(pointer:coarse){.feast-today-content :is(button,input,select,summary,[role="button"]),.feast-date-navigation button,.feast-together-page :is(button,input,select),.feast-view-status button{min-height:44px}.feast-date-navigation button{min-width:44px}.feast-today-content :is(.feast-form,.feast-act),.feast-together-bar,.feast-together-actions{gap:8px}.feast :is(.feast-today-content,.feast-together-page) :is(.feast-flag,.feast-work-pill,.feast-meal,.feast-category,.feast-item-t,.feast-tl-t,.feast-note,.feast-card-m,.feast-tag){font-size:13px}}
-.feast-feedback:empty,.feast-preset-preview:empty{display:none}
-@media(pointer:coarse){
-.feast-combo-page :is(.feast-pick,.feast-set-acts,.feast-combo-selected),.feast-menu-page .feast-menu-recommendations{gap:8px}
-.feast-menu-list{gap:8px}
-}
-@media(max-width:480px){
-.feast-grid{gap:10px}.feast-card,.feast-block,.feast-set,.feast-build{padding:11px 12px}
-.feast-today-home{grid-template-columns:minmax(0,1fr);gap:14px}.feast-today-top .feast-today-title{font-size:20px}
-.feast-today-home .feast-current-plan{padding:12px 13px}
-.feast-tl-row{gap:3px 8px;flex-wrap:wrap;padding:10px 6px 12px 26px}
-.feast-tl-t{width:auto;flex-basis:100%;font-size:12px}.feast-tl-n{flex-basis:100%}.feast-tl-d{font-size:12.5px}
-.feast-actual-row{gap:5px 8px}.feast-actual-row .feast-item-n{flex-basis:100%}
-.feast-form :is(.feast-activity,select),.feast-free-plan .feast-note{flex:1 1 100%;min-width:0}
-.feast-bar .feast-search,.feast-build-bar .feast-search,.feast-together-bar .feast-search{min-width:0;flex-basis:100%}
-.feast-together-bar>input,.feast-free-plan .feast-note{min-width:0}.feast-strip .feast-left{white-space:normal;margin-left:0}
-.feast-item-n{flex-basis:140px}.feast-menu-shortcuts button{flex:1 1 120px}
-.feast-menu-list .feast-menu-row{grid-template-columns:16px minmax(0,1fr);gap:5px 8px;padding:8px 7px}
-.feast-menu-row .feast-menu-eaten{grid-column:2}
-.feast-menu-discover{padding:9px}
-.feast-combo-selected{grid-template-columns:minmax(0,1fr)}
-.feast-build-bar>select{flex:1 1 140px}
-}
-.feast-date-navigation{position:sticky;top:0;z-index:2;max-width:100%;padding:7px 0;background:var(--fe-card);border-bottom:1px solid var(--fe-line);margin-bottom:12px}
-.feast-datebar{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
-.feast-datebar .feast-date-current{font-weight:600;min-width:11em}
-.feast-calendar{max-width:340px;margin-top:8px;padding:10px;border:1px solid var(--fe-line);border-radius:var(--radius-md,10px);background:var(--fe-card)}
-.feast-calendar-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
-.feast-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
-.feast-calendar-grid>span{text-align:center;color:var(--fe-dim);font-size:12px}
-.feast-calendar-grid button{min-width:0;min-height:42px;padding:3px;display:flex;flex-direction:column;align-items:center;gap:1px}
-.feast-calendar-grid button[aria-pressed="true"]{border-color:var(--fe-accent);background:color-mix(in srgb,var(--fe-accent) 10%,var(--fe-card))}
-.feast-calendar-grid button:disabled{opacity:.4;cursor:default}
-.feast-calendar-marks{font-size:11.5px;line-height:1;color:var(--fe-accent);min-height:1em}
-.feast-view-status:empty{display:none}.feast-view-status{margin-bottom:8px}
-.feast-history{container-type:inline-size;display:grid;gap:14px;min-width:0}.feast-history-tools{display:flex;justify-content:flex-end;margin-bottom:10px}.feast-history-status{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 12px}.feast-history-status:empty{display:none}.feast-history-stats{margin:0}.feast-history-stats .feast-stat{display:flex;flex-direction:column;border:0;background:transparent;padding:4px 0;min-width:min(100%,96px)}.feast-history-stats dt{margin:3px 0 0}.feast-history-stats dd{order:-1;margin:0}.feast-history-subtitle,.feast-history-date{margin:0 0 8px;font-size:13px;font-weight:600;line-height:1.6;color:var(--fe-title)}.feast-history-chart .feast-taste-k{width:4.8em}.feast-history-note{margin:0 0 9px}.feast-history-chart+.feast-history-note{margin-top:10px}.feast-history-profile-details{margin-top:10px;padding-top:8px;border-top:1px solid var(--fe-line)}.feast-history-profile-details>summary{width:fit-content;max-width:100%;padding:3px 0;color:var(--fe-dim)}.feast-history-profile-lines{margin:8px 0 0;padding-left:20px;white-space:pre-wrap}.feast-history-profile-lines li+li{margin-top:5px}.feast-history-list{list-style:none;padding:0;margin:0}.feast-history-date-group+.feast-history-date-group{margin-top:14px}.feast-history-date{padding-bottom:4px;border-bottom:1px solid var(--fe-line)}.feast-history-entry .feast-item-t{min-width:3.2em}.feast-history-toggle{margin-top:12px}.feast-history-steps{margin:0;padding-left:20px}.feast-history-steps li+li{margin-top:5px}
-@container(max-width:480px){.feast-today-content :is(.feast-flag,.feast-work-pill,.feast-meal,.feast-category,.feast-item-t,.feast-tl-t,.feast-note){font-size:13px}.feast-history :is(.feast-item-t,.feast-flag,.feast-taste-k,.feast-taste-v,.feast-count){font-size:13px}}
-@media(pointer:coarse){.feast-history :is(button,summary),.feast-history-tools button,.feast-history-status button{min-height:44px}.feast-history :is(.feast-item-t,.feast-flag,.feast-taste-k,.feast-taste-v,.feast-count){font-size:13px}}
-@media(prefers-reduced-motion:reduce){.feast,.feast *,.feast *::before,.feast *::after{animation:none!important;transition:none!important;transform:none!important;scroll-behavior:auto!important}}
-.feast-today-top,.feast-together{border:1px solid var(--fe-line);border-left:4px solid var(--fe-accent);border-radius:var(--radius-md,10px);padding:14px;background:color-mix(in srgb,var(--accent) 5%,var(--fe-card))}
-.feast-today-identity{grid-column:1/-1;border:1px solid var(--fe-line);border-left:4px solid var(--fe-accent);border-radius:10px;padding:12px;background:var(--fe-card)}
-.feast-today-top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border:0;padding:8px 0;background:transparent}
-.feast-today-identity .feast-date-navigation{position:static;margin:0;background:transparent}
-.feast-today-home .feast-timeline-card{grid-column:1;min-width:0;border:1px solid var(--fe-line);border-radius:10px;background:var(--fe-card);padding:14px}
-.feast-timeline-card .feast-current-plan{border:0;padding:0 0 12px;border-bottom:1px solid var(--fe-line)}
-.feast-timeline-card .feast-stat-v{font-size:18px}
-.feast-today-home .feast-today-actual{background:color-mix(in srgb,var(--accent) 6%,var(--surface));padding:12px;border-radius:10px}
-.feast-actual-row::before{content:"";width:7px;height:7px;background:var(--fe-accent);border-radius:2px;flex:none}
-.feast-tl-dot{background:var(--fe-card);border:1.5px dashed var(--fe-accent)}
-.feast-tl-row.is-now .feast-tl-dot{background:var(--fe-card)}
-.feast-management,.feast-today-controls{background:transparent;border:1px solid var(--fe-line);border-radius:8px;padding:10px;margin-top:12px}
-.feast-menu-entry{display:flex;gap:6px;align-items:center;min-width:0;border-bottom:1px solid var(--fe-line)}
-.feast-menu-entry .feast-menu-row{flex:1;min-width:0;border-bottom:0}
-.feast-menu-entry>button{flex:none}
-.feast-menu-flavors{margin-top:3px}
-.feast-together-page{container-type:inline-size}
-.feast-together-picks{grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))}
-@container(min-width:800px){.feast-together-picks{grid-template-columns:repeat(3,minmax(0,1fr))}}
-.feast-combo-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
-.feast-combo-tabs [aria-selected="true"]{border-color:var(--fe-accent);background:color-mix(in srgb,var(--accent) 12%,var(--surface))}
-.feast-combo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px}
-.feast-combo-page{container-type:inline-size}
-@container(min-width:700px){.feast-combo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.feast-history-chart{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.feast-history-chart .feast-taste-row{flex-wrap:wrap;gap:4px}
-.feast-history-chart .feast-taste-k{width:auto;flex:1}
-.feast-history-chart .feast-taste-bar{flex-basis:100%;order:3}
-.feast-radar{display:block;width:100%;max-width:340px;height:auto;margin:0 auto 14px}
-.feast-radar-grid{fill:none;stroke:var(--fe-line);stroke-width:1}
-.feast-radar-area{fill:color-mix(in srgb,var(--fe-accent) 24%,transparent);stroke:var(--fe-accent);stroke-width:2}
-.feast-radar-label{fill:var(--fe-dim);font-size:12px;text-anchor:middle;dominant-baseline:middle}
-@media(pointer:coarse){.feast :is(button,input,select,summary,textarea,[role="button"],a[href]){min-width:44px;min-height:44px}.feast .feast-actual-row>input[type="checkbox"]{width:44px;height:44px}}
-@media(max-width:420px){.feast-menu-entry{flex-wrap:wrap;padding-bottom:6px}.feast-menu-entry .feast-menu-row{flex-basis:100%}.feast-menu-entry>button{margin-left:auto}.feast-datebar .feast-date-current{min-width:0}.feast-calendar{padding:0;border:0;max-width:100%}.feast-today-identity .feast-calendar{margin-inline:-12px;width:calc(100% + 24px);max-width:none}.feast-calendar-grid{gap:0}}
-`;
+const CSS = ".feast{--fe-line:color-mix(in srgb,var(--border,#e3e4e3) 88%,#a08050);--fe-ink:var(--foreground,#1b1a1e);--fe-dim:var(--muted-foreground,#5c5c60);--fe-card:color-mix(in srgb,var(--surface,#fbfbfb) 90%,#c9a26a);--fe-accent:var(--accent,#00a870);--fe-seal:#a32d2d;--fe-title:color-mix(in srgb,var(--foreground,#1b1a1e) 92%,#c9a26a);--fe-serif:var(--font-serif,\"Noto Serif SC\",\"Songti SC\",\"SimSun\",serif);font:14px/1.65 var(--sans,-apple-system,\"Segoe UI\",\"PingFang SC\",\"Microsoft YaHei\",sans-serif);color:var(--fe-ink);padding:4px 2px 24px;overflow-wrap:anywhere}\n.feast *{box-sizing:border-box}\n.feast-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}\n.feast input,.feast select,.feast button,.feast textarea{font:inherit;color:inherit;background:var(--fe-card);border:1px solid var(--fe-line);border-radius:var(--radius-sm,6px);padding:6px 10px;min-width:0;max-width:100%}\n.feast :is(button,input,select,summary,textarea,[role=\"button\"],a[href]):focus-visible{outline:2px solid var(--fe-accent);outline-offset:3px}\n.feast input:focus,.feast select:focus,.feast textarea:focus{border-color:var(--fe-accent)}\n.feast textarea{width:100%;min-height:80px;resize:vertical}\n.feast summary{cursor:pointer}\n.feast-search{flex:1 1 150px;min-width:min(100%,150px)}\n.feast button{cursor:pointer;transition:background .12s,border-color .12s;white-space:normal}\n.feast button:hover{border-color:var(--fe-accent)}\n.feast .feast-btn-primary{background:var(--fe-seal);border-color:var(--fe-seal);color:#fcebeb;font-weight:600}\n.feast .feast-btn-primary:hover{border-color:var(--fe-seal);filter:brightness(1.06)}\n.feast .feast-btn-primary[disabled]{opacity:.55;cursor:default;filter:none}\n.feast-strip{border:1px solid var(--fe-line);border-left:3px solid var(--fe-accent);border-radius:var(--radius-sm,6px);padding:8px 11px;margin-bottom:12px;background:var(--fe-card);display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}\n.feast-strip b{font-weight:600}\n.feast-strip .feast-dim{color:var(--fe-dim)}\n.feast-strip .feast-left{color:var(--fe-dim);font-size:12px;white-space:nowrap;margin-left:auto;font-variant-numeric:tabular-nums}\n.feast-count{color:var(--fe-dim);font-size:12px;margin:2px 0 10px}\n.feast-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,232px),1fr));gap:12px}\n.feast-card{text-align:left;border:1px solid color-mix(in srgb,var(--fe-line) 65%,transparent);border-radius:var(--radius-md,10px);background:var(--fe-card);padding:12px 14px;min-width:0;cursor:pointer;display:flex;flex-direction:column;gap:5px;transition:border-color .12s}\n.feast-card:hover{border-color:var(--fe-accent)}\n.feast-card-h{display:flex;justify-content:space-between;gap:6px 10px;align-items:baseline;flex-wrap:wrap}\n.feast-card-n{font-family:var(--fe-serif);font-weight:600;font-size:15px;color:var(--fe-title)}\n.feast-card-m{color:var(--fe-dim);font-size:12px}\n.feast-card-s{color:var(--fe-dim);font-size:12.5px;line-height:1.65;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}\n.feast-tags{display:flex;gap:5px;flex-wrap:wrap;margin-top:2px}\n.feast-tag{font-size:11.5px;padding:1px 6px;border-radius:999px;border:1px solid var(--fe-line);color:var(--fe-dim)}\n.feast-once{font-size:11.5px;color:var(--fe-accent);border:1px solid var(--fe-accent);border-radius:999px;padding:1px 6px;white-space:nowrap}\n.feast-detail{display:flex;flex-direction:column;gap:12px;max-width:760px}\n.feast-detail-h{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap;border-bottom:3px double var(--fe-line);padding-bottom:10px}\n.feast-detail-n{font-family:var(--fe-serif);font-size:19px;font-weight:600;line-height:1.3;color:var(--fe-title)}\n.feast-detail-m{color:var(--fe-dim);font-size:12px;margin-top:2px}\n.feast-block{border:1px solid color-mix(in srgb,var(--fe-line) 65%,transparent);border-radius:var(--radius-md,10px);background:var(--fe-card);padding:12px 14px;min-width:0}\n.feast-block-t{margin:0 0 7px;font-weight:600;font-size:13px;letter-spacing:.04em;color:var(--fe-dim);margin-bottom:7px;text-transform:uppercase}\n.feast-prose{line-height:1.85;white-space:pre-wrap}\n.feast-taste{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,168px),1fr));gap:5px 16px}\n.feast-taste-row{display:flex;align-items:center;gap:8px;min-width:0}\n.feast-taste-k{width:1.6em;color:var(--fe-dim);font-size:12px;flex:none}\n.feast-taste-bar{flex:1;height:6px;border-radius:999px;background:color-mix(in srgb,var(--fe-ink) 10%,transparent);overflow:hidden}\n.feast-taste-bar i{display:block;height:100%;border-radius:999px}\n.feast-taste-v{width:2.2em;text-align:right;color:var(--fe-dim);font-size:11.5px;flex:none;font-variant-numeric:tabular-nums}\n.feast-ing{display:flex;gap:6px;flex-wrap:wrap}\n.feast-ing span{font-size:12px;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--fe-ink) 7%,transparent)}\n.feast-line{color:var(--fe-dim)}\n.feast-line b{color:var(--fe-ink);font-weight:600}\n.feast-stats{display:flex;gap:12px;flex-wrap:wrap}\n.feast-stat{flex:1;min-width:min(100%,96px);border:1px solid color-mix(in srgb,var(--fe-line) 65%,transparent);border-radius:var(--radius-md,10px);background:var(--fe-card);padding:12px 14px}\n.feast-stat-v{font-size:20px;font-weight:600;line-height:1.35}\n.feast-stat-k{font-size:12px;color:var(--fe-dim);margin-top:3px}\n.feast-list{display:flex;flex-direction:column;gap:0}\n.feast-item{display:flex;gap:6px 10px;align-items:baseline;flex-wrap:wrap;padding:8px 2px;border-bottom:1px solid var(--fe-line)}\n.feast-item:last-child{border-bottom:0}\n.feast-item-t{color:var(--fe-dim);font-size:12px;flex:none;font-variant-numeric:tabular-nums}\n.feast-item-n{flex:1;min-width:0}\n.feast-flag{font-size:11.5px;padding:1px 6px;border-radius:999px;border:1px solid var(--fe-line);color:var(--fe-dim);flex:none;max-width:100%}\n.feast-flag.is-owner{border-color:var(--fe-accent);color:var(--fe-accent)}\n.feast-empty{color:var(--fe-dim);padding:18px 4px}\n.feast-empty.is-bad{color:var(--danger,#b45950)}\n.feast-toast{position:relative;display:flex;align-items:center;gap:12px;margin:12px 0;border:1px solid var(--fe-dim);border-radius:var(--radius-sm,6px);background:var(--surface);padding:7px 11px;font-size:13px;box-shadow:0 3px 12px color-mix(in srgb,var(--foreground) 12%,transparent)}\n.feast-toast>span{flex:1;min-width:0}\n.feast-toast.is-bad{border-color:var(--danger,#b45950)}\n/* --- 套餐面板 --- */\n.feast-combo-h{font-size:12px;letter-spacing:.04em;color:var(--fe-dim);text-transform:uppercase;margin:20px 0 9px}\n.feast-combo-h:first-of-type{margin-top:4px}\n.feast-set{border:1px solid color-mix(in srgb,var(--fe-line) 65%,transparent);border-radius:var(--radius-md,10px);background:var(--fe-card);padding:12px 14px;display:flex;flex-direction:column;gap:7px;min-width:0}\n.feast-set-h{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}\n.feast-set-n{font-family:var(--fe-serif);font-weight:600;font-size:15px;color:var(--fe-title)}\n.feast-set-m{color:var(--fe-dim);font-size:12px}\n.feast-set-d{color:var(--fe-dim);font-size:12.5px;line-height:1.65}\n.feast-set-dishes{display:flex;gap:5px;flex-wrap:wrap}\n.feast-set-dishes span{font-size:11.5px;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--fe-ink) 7%,transparent)}\n.feast-set-acts{display:flex;gap:7px;flex-wrap:wrap;margin-top:2px}\n.feast-set.is-cur{border-color:var(--fe-accent)}\n.feast-pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:6px;max-height:300px;overflow:auto;padding:4px}\n.feast-chip{display:flex;gap:6px;align-items:center;border:1px solid var(--fe-line);border-radius:var(--radius-sm,6px);background:var(--fe-card);padding:6px 9px;min-width:0;cursor:pointer;text-align:left;font-size:13px}\n.feast-combo-selected{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:5px}\n.feast-combo-selected-item{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;min-height:44px;padding:3px 4px 3px 10px;border:1px solid var(--fe-line);border-radius:var(--radius-sm,6px);background:color-mix(in srgb,var(--fe-accent) 7%,var(--fe-card))}\n.feast-combo-selected-item>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n.feast-combo-page .feast-chip{min-height:44px}\n.feast-combo-page :is(.feast-chip-m,.feast-set-m,.feast-set-dishes span){font-size:12.5px}\n.feast-combo-selected-item button,.feast-set-acts button{min-width:44px;min-height:44px}\n.feast-combo-selected-item button{flex:none;padding:6px 10px}\n.feast-chip:hover{border-color:var(--fe-accent)}\n.feast-chip.is-on{border-color:var(--fe-accent);background:color-mix(in srgb,var(--fe-accent) 12%,var(--fe-card))}\n.feast-chip-n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n.feast-chip-m{color:var(--fe-dim);font-size:11.5px;flex:none}\n.feast-build{display:flex;flex-direction:column;gap:9px;border:1px solid var(--fe-line);border-radius:var(--radius-md,10px);background:var(--fe-card);padding:12px 14px;min-width:0}\n.feast-build-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}\n.feast-build-bar .feast-search{min-width:min(100%,130px)}\n.feast-build>.feast-search{flex:none;min-height:44px}\n.feast-miss{color:var(--danger,#b45950);font-size:12px}\n.feast-strip .feast-left.is-done{color:var(--fe-accent)}\n/* --- 一起吃饭（会话条；挂在菜单面板顶部，不新开面板） --- */\n.feast-together{display:flex;flex-direction:column;gap:7px;border:1px solid var(--fe-accent);border-radius:var(--radius-md,10px);background:var(--fe-card);padding:9px 12px;margin-top:10px}\n.feast-together-h{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}\n.feast-together-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:var(--fe-dim);font-size:12px}\n.feast-together-bar{display:flex;gap:7px;align-items:center;flex-wrap:wrap}\n.feast-together-bar .feast-search{flex:1 1 130px;min-width:min(100%,130px)}\n.feast-together-tabs{display:flex;gap:6px;margin:14px 0 10px}\n.feast-together-tabs button[aria-pressed=\"true\"]{border-color:var(--fe-accent);background:color-mix(in srgb,var(--fe-accent) 12%,var(--fe-card));color:var(--fe-ink)}\n.feast-together-picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,232px),1fr));gap:10px}\n.feast-together-dish{display:flex;flex-direction:column;gap:5px;min-width:0}\n.feast-together-dish .feast-card-n{font-family:var(--fe-serif);font-weight:600;font-size:15px;color:var(--fe-title)}\n.feast-together-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}\n.feast-together-actions button{flex:1 1 100px}\n.feast-together-menu{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:8px}\n.feast-together-menu-item{display:flex;gap:7px 10px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--fe-line);padding:8px 2px}\n.feast-together-menu-item b{font-weight:600}\n.feast-together-menu-item .feast-card-m{flex:1 1 100px}\n.feast-together-empty{border:1px dashed var(--fe-line);border-radius:var(--radius-md,10px);padding:18px;text-align:center;color:var(--fe-dim)}\n/* --- 今天（她的一天）面板 --- */\n.feast-tl{display:flex;flex-direction:column;gap:0}\n.feast-tl-row{position:relative;display:flex;gap:6px 12px;align-items:baseline;flex-wrap:wrap;padding:11px 10px 11px 28px;min-width:0;border:0;border-radius:var(--radius-sm,6px)}\n.feast-tl-row::before{content:\"\";position:absolute;left:11px;top:0;bottom:0;width:1px;background:var(--fe-line);pointer-events:none}\n.feast-tl-row:first-child::before{top:21px}\n.feast-tl-row:last-child::before{bottom:calc(100% - 21px)}\n.feast-tl-row:only-child::before{display:none}\n.feast-tl-row.is-now{background:color-mix(in srgb,var(--fe-accent) 7%,transparent)}\n.feast-tl-row.is-now::before{background:color-mix(in srgb,var(--fe-accent) 55%,var(--fe-line))}\n.feast-tl-row.is-past{opacity:1}\n.feast-tl-row.is-past::before{opacity:.45}\n.feast-tl-t{color:var(--fe-dim);font-size:12px;flex:none;width:6.8em;font-variant-numeric:tabular-nums}\n.feast-tl-n{flex:1 1 140px;display:flex;flex-direction:column;gap:3px;min-width:0}\n.feast-tl-a{font-size:14px;font-weight:600;line-height:1.65}\n.feast-tl-d{color:var(--fe-dim);font-size:12.5px;line-height:1.65}\n.feast-tl-row.is-now .feast-tl-a{font-size:15px;color:var(--fe-title)}\n.feast-day{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin:20px 0 9px}\n.feast-day b{font-size:15px;font-weight:600}\n.feast-day:first-child{margin-top:0}\n.feast-day .feast-dim{color:var(--fe-dim);font-size:12px}\n.feast-form{display:flex;gap:8px;flex-wrap:wrap;align-items:center;min-width:0}\n.feast-form .feast-time{flex:0 1 5.6em;width:5.6em;min-width:0;text-align:center;font-variant-numeric:tabular-nums}\n.feast-form .feast-activity{flex:1 1 160px;min-width:min(100%,130px)}\n.feast-act{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}\n.feast-note{color:var(--fe-dim);font-size:12.5px;line-height:1.65;margin-top:6px}\n.feast-item.is-click{cursor:pointer}\n.feast-item.is-click:hover .feast-item-n{text-decoration:underline}\n/* --- 时间线：可点、饭点标记 --- */\n.feast-tl-row.is-click{cursor:pointer}\n.feast-tl-row.is-click:hover{background:color-mix(in srgb,var(--fe-accent) 5%,transparent)}\n.feast-tl-row.is-click:hover .feast-tl-a{text-decoration:underline}\n.feast-tl-row.is-now.is-click:hover{background:color-mix(in srgb,var(--fe-accent) 9%,transparent)}\n.feast-meal{font-size:11.5px;padding:1px 6px;border-radius:999px;border:1px dashed var(--fe-line);color:var(--fe-dim);flex:none;max-width:100%;white-space:normal;font-variant-numeric:tabular-nums}\n.feast-meal.is-done{border-style:solid;border-color:var(--fe-accent);color:var(--fe-accent)}\n.feast-invite-note{flex:1 1 150px;min-width:min(100%,150px)}\n/* --- 今天：首页状态与分类时间轴 --- */\n.feast-today-home{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:16px 20px;margin-bottom:20px}\n.feast-today-home .feast-stat{min-width:0;border:0;border-top:1px solid var(--fe-line);border-radius:0;background:transparent;padding:12px 0 0}\n.feast-today-status{grid-column:1/-1;display:flex;flex-direction:column;gap:7px}\n.feast-today-status-h{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}\n.feast-today-title{font-family:var(--fe-serif);font-size:18px;font-weight:600;line-height:1.45;color:var(--fe-title)}\n.feast-today-mood{color:var(--fe-dim);font-size:12.5px}\n.feast-status-line{display:flex;gap:7px;align-items:baseline;flex-wrap:wrap;font-size:12.5px;color:var(--fe-dim)}\n.feast-work-pill{border:1px solid var(--fe-line);border-radius:999px;padding:1px 7px;color:var(--fe-dim);font-size:11.5px;max-width:100%}\n.feast-work-pill.is-on{border-color:var(--fe-accent);color:var(--fe-accent)}\n.feast-work-retained,.feast-reminders{padding-top:8px;border-top:1px solid color-mix(in srgb,var(--fe-line) 65%,transparent);overflow-wrap:anywhere}\n.feast-reminders{margin-top:9px}\n.feast-reminders b{color:var(--fe-title);font-variant-numeric:tabular-nums}\n.feast-actual-stream{display:flex;flex-direction:column;gap:0}\n.feast-actual-row{display:flex;gap:6px 9px;align-items:baseline;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid color-mix(in srgb,var(--fe-line) 65%,transparent)}\n.feast-actual-row:last-child{border-bottom:0}\n/* 宿主隐藏原生勾选框后，通用 input 背景会盖住勾选态；记录选择交回浏览器绘制。 */\n.feast .feast-actual-row>input[type=\"checkbox\"]{appearance:auto;-webkit-appearance:auto;flex:none;width:18px;height:18px;padding:0;margin:0;accent-color:var(--fe-accent)}\n.feast-category{display:inline-block;font-size:11.5px;font-weight:400;line-height:1.5;padding:1px 6px;border:1px solid var(--fe-line);border-radius:999px;color:var(--fe-dim);white-space:normal;max-width:100%;flex:none}\n.feast-tl-row[data-category=\"sleep\"]{--fe-timeline-tone:#8fa0bd}\n.feast-tl-row[data-category=\"work\"]{--fe-timeline-tone:#c3a274}\n.feast-tl-row[data-category=\"commute\"]{--fe-timeline-tone:#86b7aa}\n.feast-tl-row[data-category=\"meal\"]{--fe-timeline-tone:#d5a082}\n.feast-tl-row[data-category=\"personal\"]{--fe-timeline-tone:#ad9cc5}\n.feast-tl-dot{position:absolute;left:7.5px;top:17px;width:8px;height:8px;border-radius:50%;background:var(--fe-timeline-tone,var(--fe-line));pointer-events:none}\n.feast-tl-row.is-now .feast-tl-dot{background:var(--fe-accent);outline:3px solid color-mix(in srgb,var(--fe-accent) 18%,var(--fe-card));outline-offset:2px}\n.feast-tl-row.is-past .feast-tl-dot{opacity:.5}\n.feast-work-preview{border:1px solid var(--fe-accent);border-radius:var(--radius-md,10px);padding:9px 11px;margin-top:9px;background:color-mix(in srgb,var(--fe-accent) 5%,var(--fe-card))}\n.feast-work-compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:8px}\n.feast-work-side{border:1px solid var(--fe-line);border-radius:var(--radius-sm,6px);padding:7px 9px;min-width:0}\n.feast-work-side ul{margin:5px 0 0;padding-left:19px;color:var(--fe-dim)}\n.feast-work-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:8px}\n.feast-tomorrow-state{margin:6px 0 10px;padding:7px 10px;border-left:2px solid var(--fe-line);background:color-mix(in srgb,var(--fe-ink) 3%,transparent);color:var(--fe-dim)}\n.feast-free-plan{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0;padding:9px 11px;border:1px solid var(--fe-line);border-radius:var(--radius-md,10px);background:var(--fe-card)}\n.feast-free-plan .feast-note{margin:0;flex:1 1 180px;min-width:min(100%,180px)}\n.feast-timeline-toggle{display:flex;justify-content:space-between;align-items:center;width:100%;margin:10px 0 4px;text-align:left}\n.feast-tl-row[role=\"button\"]:focus-visible,.feast-timeline-toggle:focus-visible{outline:2px solid var(--fe-accent);outline-offset:2px}\n.feast-timeline-details[hidden]{display:none}\n.feast-today-top{grid-column:1/-1;display:flex;gap:7px 10px;align-items:baseline;flex-wrap:wrap;padding:4px 0 15px;border-bottom:1px solid var(--fe-line)}\n.feast-today-top>b{font-size:13px;font-weight:500;color:var(--fe-dim)}\n.feast-today-actual{grid-column:1/-1}\n.feast-today-top .feast-today-title{flex:1 1 100%;font-size:22px;line-height:1.4}\n.feast-current-plan,.feast-today-home .feast-current-plan{grid-column:1/-1;min-width:0;border:0;border-left:3px solid var(--fe-accent);border-radius:var(--radius-sm,6px);padding:14px 16px;background:var(--fe-card)}\n.feast-current-plan .feast-stat-v{font-size:15px;line-height:1.65;color:var(--fe-title)}\n.feast-current-plan .feast-note{margin:4px 0 8px}\n.feast-today-controls{margin-top:24px;padding-top:12px;border-top:1px solid var(--fe-line);min-width:0}\n.feast-today-controls>summary{width:fit-content;max-width:100%;padding:5px 0;font-size:13px;color:var(--fe-dim)}\n.feast-today-controls[open]>summary{margin-bottom:12px;color:var(--fe-ink)}\n/* --- 生活记录、套餐预览与就地回执 --- */\n.feast-journal{display:flex;flex-direction:column;gap:12px;min-width:0;margin-top:16px}\n.feast-memory-card{min-width:0;padding:12px 0;border-bottom:1px solid color-mix(in srgb,var(--fe-line) 65%,transparent);font-size:14px;line-height:1.75}\n.feast-memory-card:last-child{border-bottom:0}\n.feast-memory-card .feast-note{margin-top:4px}\n.feast-memory-card :is(h3,h4){margin:0 0 6px;font-family:var(--fe-serif);font-size:15px;font-weight:600;color:var(--fe-title)}\n.feast-memory-card p{margin:5px 0}\n.feast-preset-preview{min-width:0;margin-top:10px;padding:11px 13px;border:1px solid color-mix(in srgb,var(--fe-line) 65%,transparent);border-radius:var(--radius-sm,6px);background:var(--fe-card);font-size:13px;line-height:1.7}\n.feast-preset-preview .feast-set-n{display:block;margin-bottom:5px}\n.feast-menu-shortcuts{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0 4px;min-width:0}\n.feast-menu-shortcuts button{flex:0 1 auto;font-size:13px}\n.feast-menu-shortcuts button[aria-pressed=\"true\"]{border-color:var(--fe-accent);background:color-mix(in srgb,var(--fe-accent) 10%,var(--fe-card));font-weight:600}\n.feast [data-menu-feedback] button,.feast [data-combo-status] button{min-width:44px;min-height:44px}\n.feast-menu-page .feast-menu-back{display:inline-flex;align-self:flex-start;align-items:center;width:fit-content;max-width:100%;min-height:44px;margin:0 0 12px}\n.feast-menu-page :is(h2,h3),.feast-combo-page :is(h2,h3){font-weight:600;margin:0 0 7px}\n.feast-combo-page .feast-combo-h{margin:20px 0 9px}\n.feast-menu-list{display:flex;flex-direction:column;gap:3px;border-top:1px solid var(--fe-line)}\n.feast-menu-page :is(button,[role=\"button\"]){min-width:44px;min-height:44px}\n.feast-menu-controls :is(input,select,button),.feast-build-bar :is(input,select){min-height:44px}\n.feast-build>button:not(.feast-chip){min-height:44px}\n.feast-menu-list .feast-menu-row{display:grid;grid-template-columns:18px minmax(0,1fr) auto;align-items:center;gap:8px;width:100%;min-height:44px;padding:8px 10px;border:0;border-bottom:1px solid var(--fe-line);border-radius:0;background:transparent;text-align:left}\n.feast-menu-list .feast-menu-row:hover{background:color-mix(in srgb,var(--fe-accent) 5%,transparent)}\n.feast-menu-mark{position:relative;width:14px;height:14px;border:1px solid color-mix(in srgb,var(--fe-seal) 70%,var(--fe-line));border-radius:50%;opacity:.8}\n.feast-menu-mark::before,.feast-menu-mark::after{content:\"\";position:absolute;background:var(--fe-seal);opacity:.62}\n.feast-menu-mark::before{left:5px;top:2px;width:2px;height:8px;border-radius:2px;transform:rotate(35deg)}\n.feast-menu-mark::after{left:2px;top:5px;width:8px;height:2px;border-radius:2px;transform:rotate(-20deg)}\n.feast-menu-main{display:flex;flex-direction:column;gap:1px;min-width:0}\n.feast-menu-row .feast-card-n{font-size:14px;line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n.feast-menu-meta{color:var(--fe-dim);font-size:12.5px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n.feast-menu-eaten{color:var(--fe-dim);font-size:12px;white-space:nowrap}\n.feast-menu-discover{margin:14px 0 10px;padding:10px 11px;border:1px solid color-mix(in srgb,var(--fe-line) 75%,var(--fe-accent));border-left:3px solid var(--fe-accent);border-radius:var(--radius-md,10px);background:color-mix(in srgb,var(--fe-accent) 3%,var(--fe-card))}\n.feast-menu-discover-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}\n.feast-menu-discover-head .feast-block-t{margin:0;flex:1 1 120px}\n.feast-menu-discover-head .feast-note{margin:0;flex:2 1 180px}\n.feast-menu-discover .feast-chip{min-height:44px}\n.feast-menu-recommendations{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:6px;margin-top:8px}\n.feast-menu-recommendations .feast-chip{width:100%;min-height:44px}\n.feast-menu-shortcuts button,.feast-menu-discover button{min-height:44px}\n.feast :is(input,select,textarea){max-width:100%}\n.feast-memory-card textarea{display:block;width:100%;min-width:0;min-height:8em;resize:vertical;line-height:1.65}\n.feast-feedback{margin-top:10px;padding:8px 11px;border-left:2px solid var(--fe-dim);border-radius:var(--radius-sm,6px);background:var(--fe-card);font-size:13px;line-height:1.65;overflow-wrap:anywhere}\n.feast-feedback.is-bad{border-left-color:var(--danger,#b45950)}\n.feast-feedback button{margin-inline-start:10px}\n.feast :is(h1,h2,h3).feast-today-title{margin:0}\n.feast h2.feast-combo-h,.feast h2.feast-day{font-weight:600}\n.feast-daily-title{margin:0 0 12px;font-family:var(--fe-serif);font-size:20px;color:var(--fe-title)}\n.feast-today-content{container-type:inline-size}\n.feast-today-home{grid-template-columns:minmax(0,1fr)}\n.feast-tomorrow-preview{min-width:0}\n.feast-today-home .feast-current-plan{grid-column:auto}\n.feast-today-home .feast-tomorrow-preview{border-top:2px solid var(--fe-line)}\n.feast-tomorrow-preview .feast-combo-h{margin:0 0 8px}\n.feast-tomorrow-preview .feast-tomorrow-state{margin:6px 0;padding:6px 9px}\n.feast-invitation{padding:9px 11px;border:1px solid var(--fe-line);border-radius:6px;margin:10px 0;font-size:14px}\n.feast-thread-day{margin:12px 0 4px;font-size:13px;color:var(--fe-dim)}\n@container(min-width:900px){.feast-today-home{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}.feast-today-home .feast-current-plan{grid-column:1}.feast-today-home .feast-tomorrow-preview{grid-column:2;grid-row:2 / span 2}.feast-today-home [data-ux-island=\"next\"]{grid-column:1}}\n@media(pointer:coarse){.feast-today-content :is(button,input,select,summary,[role=\"button\"]),.feast-date-navigation button,.feast-together-page :is(button,input,select),.feast-view-status button{min-height:44px}.feast-date-navigation button{min-width:44px}.feast-today-content :is(.feast-form,.feast-act),.feast-together-bar,.feast-together-actions{gap:8px}.feast :is(.feast-today-content,.feast-together-page) :is(.feast-flag,.feast-work-pill,.feast-meal,.feast-category,.feast-item-t,.feast-tl-t,.feast-note,.feast-card-m,.feast-tag){font-size:13px}}\n.feast-feedback:empty,.feast-preset-preview:empty{display:none}\n@media(pointer:coarse){\n.feast-combo-page :is(.feast-pick,.feast-set-acts,.feast-combo-selected),.feast-menu-page .feast-menu-recommendations{gap:8px}\n.feast-menu-list{gap:8px}\n}\n@media(max-width:480px){\n.feast-grid{gap:10px}.feast-card,.feast-block,.feast-set,.feast-build{padding:11px 12px}\n.feast-today-home{grid-template-columns:minmax(0,1fr);gap:14px}.feast-today-top .feast-today-title{font-size:20px}\n.feast-today-home .feast-current-plan{padding:12px 13px}\n.feast-tl-row{gap:3px 8px;flex-wrap:wrap;padding:10px 6px 12px 26px}\n.feast-tl-t{width:auto;flex-basis:100%;font-size:12px}.feast-tl-n{flex-basis:100%}.feast-tl-d{font-size:12.5px}\n.feast-actual-row{gap:5px 8px}.feast-actual-row .feast-item-n{flex-basis:100%}\n.feast-form :is(.feast-activity,select),.feast-free-plan .feast-note{flex:1 1 100%;min-width:0}\n.feast-bar .feast-search,.feast-build-bar .feast-search,.feast-together-bar .feast-search{min-width:0;flex-basis:100%}\n.feast-together-bar>input,.feast-free-plan .feast-note{min-width:0}.feast-strip .feast-left{white-space:normal;margin-left:0}\n.feast-item-n{flex-basis:140px}.feast-menu-shortcuts button{flex:1 1 120px}\n.feast-menu-list .feast-menu-row{grid-template-columns:16px minmax(0,1fr);gap:5px 8px;padding:8px 7px}\n.feast-menu-row .feast-menu-eaten{grid-column:2}\n.feast-menu-discover{padding:9px}\n.feast-combo-selected{grid-template-columns:minmax(0,1fr)}\n.feast-build-bar>select{flex:1 1 140px}\n}\n.feast-date-navigation{position:sticky;top:0;z-index:2;max-width:100%;padding:7px 0;background:var(--fe-card);border-bottom:1px solid var(--fe-line);margin-bottom:12px}\n.feast-datebar{display:flex;flex-wrap:wrap;align-items:center;gap:7px}\n.feast-datebar .feast-date-current{font-weight:600;min-width:11em}\n.feast-calendar{max-width:340px;margin-top:8px;padding:10px;border:1px solid var(--fe-line);border-radius:var(--radius-md,10px);background:var(--fe-card)}\n.feast-calendar-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}\n.feast-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}\n.feast-calendar-grid>span{text-align:center;color:var(--fe-dim);font-size:12px}\n.feast-calendar-grid button{min-width:0;min-height:42px;padding:3px;display:flex;flex-direction:column;align-items:center;gap:1px}\n.feast-calendar-grid button[aria-pressed=\"true\"]{border-color:var(--fe-accent);background:color-mix(in srgb,var(--fe-accent) 10%,var(--fe-card))}\n.feast-calendar-grid button:disabled{opacity:.4;cursor:default}\n.feast-calendar-marks{font-size:11.5px;line-height:1;color:var(--fe-accent);min-height:1em}\n.feast-view-status:empty{display:none}.feast-view-status{margin-bottom:8px}\n.feast-history{container-type:inline-size;display:grid;gap:14px;min-width:0}.feast-history-tools{display:flex;justify-content:flex-end;margin-bottom:10px}.feast-history-status{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 12px}.feast-history-status:empty{display:none}.feast-history-stats{margin:0}.feast-history-stats .feast-stat{display:flex;flex-direction:column;border:0;background:transparent;padding:4px 0;min-width:min(100%,96px)}.feast-history-stats dt{margin:3px 0 0}.feast-history-stats dd{order:-1;margin:0}.feast-history-subtitle,.feast-history-date{margin:0 0 8px;font-size:13px;font-weight:600;line-height:1.6;color:var(--fe-title)}.feast-history-chart .feast-taste-k{width:4.8em}.feast-history-note{margin:0 0 9px}.feast-history-chart+.feast-history-note{margin-top:10px}.feast-history-profile-details{margin-top:10px;padding-top:8px;border-top:1px solid var(--fe-line)}.feast-history-profile-details>summary{width:fit-content;max-width:100%;padding:3px 0;color:var(--fe-dim)}.feast-history-profile-lines{margin:8px 0 0;padding-left:20px;white-space:pre-wrap}.feast-history-profile-lines li+li{margin-top:5px}.feast-history-list{list-style:none;padding:0;margin:0}.feast-history-date-group+.feast-history-date-group{margin-top:14px}.feast-history-date{padding-bottom:4px;border-bottom:1px solid var(--fe-line)}.feast-history-entry .feast-item-t{min-width:3.2em}.feast-history-toggle{margin-top:12px}.feast-history-steps{margin:0;padding-left:20px}.feast-history-steps li+li{margin-top:5px}\n@container(max-width:480px){.feast-today-content :is(.feast-flag,.feast-work-pill,.feast-meal,.feast-category,.feast-item-t,.feast-tl-t,.feast-note){font-size:13px}.feast-history :is(.feast-item-t,.feast-flag,.feast-taste-k,.feast-taste-v,.feast-count){font-size:13px}}\n@media(pointer:coarse){.feast-history :is(button,summary),.feast-history-tools button,.feast-history-status button{min-height:44px}.feast-history :is(.feast-item-t,.feast-flag,.feast-taste-k,.feast-taste-v,.feast-count){font-size:13px}}\n@media(prefers-reduced-motion:reduce){.feast,.feast *,.feast *::before,.feast *::after{animation:none!important;transition:none!important;transform:none!important;scroll-behavior:auto!important}}\n.feast-today-top,.feast-together{border:1px solid var(--fe-line);border-left:4px solid var(--fe-accent);border-radius:var(--radius-md,10px);padding:14px;background:color-mix(in srgb,var(--accent) 5%,var(--fe-card))}\n.feast-today-identity{grid-column:1/-1;border:1px solid var(--fe-line);border-left:4px solid var(--fe-accent);border-radius:10px;padding:12px;background:var(--fe-card)}\n.feast-today-top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border:0;padding:8px 0;background:transparent}\n.feast-today-identity .feast-date-navigation{position:static;margin:0;background:transparent}\n.feast-today-home .feast-timeline-card{grid-column:1;min-width:0;border:1px solid var(--fe-line);border-radius:10px;background:var(--fe-card);padding:14px}\n.feast-timeline-card .feast-current-plan{border:0;padding:0 0 12px;border-bottom:1px solid var(--fe-line)}\n.feast-timeline-card .feast-stat-v{font-size:18px}\n.feast-today-home .feast-today-actual{background:color-mix(in srgb,var(--accent) 6%,var(--surface));padding:12px;border-radius:10px}\n.feast-actual-row::before{content:\"\";width:7px;height:7px;background:var(--fe-accent);border-radius:2px;flex:none}\n.feast-tl-dot{background:var(--fe-card);border:1.5px dashed var(--fe-accent)}\n.feast-tl-row.is-now .feast-tl-dot{background:var(--fe-card)}\n.feast-management,.feast-today-controls{background:transparent;border:1px solid var(--fe-line);border-radius:8px;padding:10px;margin-top:12px}\n.feast-menu-entry{display:flex;gap:6px;align-items:center;min-width:0;border-bottom:1px solid var(--fe-line)}\n.feast-menu-entry .feast-menu-row{flex:1;min-width:0;border-bottom:0}\n.feast-menu-entry>button{flex:none}\n.feast-menu-flavors{margin-top:3px}\n.feast-together-page{container-type:inline-size}\n.feast-together-picks{grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))}\n@container(min-width:800px){.feast-together-picks{grid-template-columns:repeat(3,minmax(0,1fr))}}\n.feast-combo-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}\n.feast-combo-tabs [aria-selected=\"true\"]{border-color:var(--fe-accent);background:color-mix(in srgb,var(--accent) 12%,var(--surface))}\n.feast-combo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px}\n.feast-combo-page{container-type:inline-size}\n@container(min-width:700px){.feast-combo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}\n.feast-history-chart{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}\n.feast-history-chart .feast-taste-row{flex-wrap:wrap;gap:4px}\n.feast-history-chart .feast-taste-k{width:auto;flex:1}\n.feast-history-chart .feast-taste-bar{flex-basis:100%;order:3}\n.feast-radar{display:block;width:100%;max-width:340px;height:auto;margin:0 auto 14px}\n.feast-radar-grid{fill:none;stroke:var(--fe-line);stroke-width:1}\n.feast-radar-area{fill:color-mix(in srgb,var(--fe-accent) 24%,transparent);stroke:var(--fe-accent);stroke-width:2}\n.feast-radar-label{fill:var(--fe-dim);font-size:12px;text-anchor:middle;dominant-baseline:middle}\n@media(pointer:coarse){.feast :is(button,input,select,summary,textarea,[role=\"button\"],a[href]){min-width:44px;min-height:44px}.feast .feast-actual-row>input[type=\"checkbox\"]{width:44px;height:44px}}\n@media(max-width:420px){.feast-menu-entry{flex-wrap:wrap;padding-bottom:6px}.feast-menu-entry .feast-menu-row{flex-basis:100%}.feast-menu-entry>button{margin-left:auto}.feast-datebar .feast-date-current{min-width:0}.feast-calendar{padding:0;border:0;max-width:100%}.feast-today-identity .feast-calendar{margin-inline:-12px;width:calc(100% + 24px);max-width:none}.feast-calendar-grid{gap:0}}\n";
 
 const TABLE = {
   zh: {
+    daylightRibbon: '24 小时日程 · 00:00–24:00',
+    currentBadge: { moon: '月色 · 慢慢休息', sun: '晨光 · 新的一天', cup: '茶歇 · 从容片刻' },
+    historyHeatmap: '近 14 天饮食',
+    historyHeatmapHint: '按当前可用的最近记录与设备时区统计，每条用餐记录计一次；空格不代表当天没有吃饭。',
+    historyMealCount: (date, count) => `${date} · ${count} 顿`,
+    historyHeatLevels: ['0 顿', '1–2 顿', '3+ 顿'],
+    historyTasteAll: '累计口味',
+    historyTasteRecent: '近 7 天口味',
+    historyTasteCompare: '累计口味与近 7 天口味对比',
+    togetherFlavorReason: { '辣': '一点热辣，想和你一起热闹起来。', '麻': '舌尖微微发麻，想与你分享这份有趣。', '咸': '熟悉的咸香，适合陪你慢慢吃。', '鲜': '这一口鲜美，想留一半给你。', '甜': '留一点甜，陪你把今天过得柔软些。', '酸': '一点清爽酸意，想和你换换口味。', '苦': '慢慢品这份回甘，也慢慢聊一会儿。', '油': '丰润的一口，想和你分着尝。', '香': '循着这一缕香气，想与你坐一会儿。' },
+    togetherCuisineReason: (cuisine) => `想和你慢慢尝尝${cuisine}的滋味。`,
+    togetherSimpleReason: '留一个位置，想和你慢慢吃。',
     closeFeedback: '关闭反馈',
     rerollMenu: '换一批',
     togetherPreview: '她最近的口味 · 今日三道',
@@ -680,6 +427,18 @@ const TABLE = {
     freeStartDone: '行，这会儿就由她自己安排。',
   },
   en: {
+    daylightRibbon: '24-hour schedule · 00:00–24:00',
+    currentBadge: { moon: 'Moonlight · Time to rest', sun: 'Morning light · A new day', cup: 'Tea break · A quiet moment' },
+    historyHeatmap: 'Meals over the last 14 days',
+    historyHeatmapHint: 'Based on available recent records in your device time zone, counting each meal record once; an empty square does not mean no meals were eaten.',
+    historyMealCount: (date, count) => `${date} · ${count} ${count === 1 ? 'meal' : 'meals'}`,
+    historyHeatLevels: ['0 meals', '1–2 meals', '3+ meals'],
+    historyTasteAll: 'Overall taste',
+    historyTasteRecent: 'Last 7 days',
+    historyTasteCompare: 'Overall taste compared with the last 7 days',
+    togetherFlavorReason: { '辣': 'A little heat to share a lively moment with you.', '麻': 'A playful tingle worth sharing with you.', '咸': 'Familiar savory comfort for a slow meal together.', '鲜': 'A delicious savory bite, with half saved for you.', '甜': 'A little sweetness to soften the day together.', '酸': 'A bright, tangy bite to try together.', '苦': 'Let’s linger over the mellow finish and a little conversation.', '油': 'A rich bite to split and savor together.', '香': 'Follow the aroma and sit with me a while.' },
+    togetherCuisineReason: (cuisine) => `Let’s take our time exploring ${cuisine} together.`,
+    togetherSimpleReason: 'A place saved for you, and time to eat slowly.',
     closeFeedback: 'Dismiss feedback',
     rerollMenu: 'Show another three',
     togetherPreview: 'Her recent tastes · Three for today',
@@ -1069,12 +828,64 @@ function tasteTags(dish, t) {
   return tags;
 }
 
-function tasteRadar(taste, t) {
-  const svgNode = (tag, attributes) => {
-    const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
-    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
-    return node;
-  };
+function dominantTaste(dish) {
+  let dominant = '';
+  let highest = 0;
+  for (const key of TASTE_ORDER) {
+    const value = dish?.taste?.[key];
+    if (Number.isFinite(value) && value > highest) { dominant = key; highest = value; }
+  }
+  if (dominant) return dominant;
+  if (TASTE_ORDER.includes(dish?.flavor)) return dish.flavor;
+  return Array.isArray(dish?.tasteTags) ? dish.tasteTags.find((tag) => TASTE_ORDER.includes(tag)) ?? '' : '';
+}
+
+function flavorBand(node, dish) {
+  node.classList.add('feast-flavor-band');
+  node.setAttribute('data-flavor', dominantTaste(dish));
+  return node;
+}
+
+function svgNode(tag, attributes = {}) {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+  return node;
+}
+
+function historyVisuals(records, t, now = Date.now()) {
+  const dayKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  const days = Array.from({ length: 14 }, (_, index) => {
+    const date = new Date(now);
+    date.setHours(0, 0, 0, 0);
+    date.setDate(date.getDate() - 13 + index);
+    return { date: dayKey(date), count: 0 };
+  });
+  const counts = new Map(days.map((day) => [day.date, day]));
+  const tastes = [];
+  for (const entry of Array.isArray(records) ? records : []) {
+    if (typeof entry?.at !== 'number' && (typeof entry?.at !== 'string' || !entry.at.trim())) continue;
+    const date = new Date(entry.at);
+    if (!Number.isFinite(date.getTime()) || date.getTime() > now) continue;
+    const key = dayKey(date);
+    if (counts.has(key)) counts.get(key).count += 1;
+    if (key >= days[7].date && key <= days[13].date && TASTE_ORDER.every((axis) => Number.isFinite(entry.taste?.[axis]))) tastes.push(entry.taste);
+  }
+  const heatmap = svgNode('svg', { class: 'feast-heatmap', viewBox: '0 0 420 32', role: 'img', 'aria-label': t.historyHeatmap });
+  const summary = svgNode('title');
+  summary.textContent = days.map((day) => t.historyMealCount(day.date, day.count)).join(' · ');
+  heatmap.appendChild(summary);
+  days.forEach((day, index) => {
+    const square = svgNode('rect', { x: index * 30 + 2, y: 3, width: 24, height: 24, rx: 5, class: 'feast-heat-cell', 'data-level': day.count >= 3 ? 2 : day.count ? 1 : 0, 'data-date': day.date, 'data-count': day.count });
+    const title = svgNode('title');
+    title.textContent = t.historyMealCount(day.date, day.count);
+    square.appendChild(title);
+    heatmap.appendChild(square);
+  });
+  const recentTaste = tastes.length >= 2 ? Object.fromEntries(TASTE_ORDER.map((axis) => [axis, tastes.reduce((sum, taste) => sum + Math.max(0, Math.min(100, taste[axis])), 0) / tastes.length])) : null;
+  return { heatmap, recentTaste };
+}
+
+function tasteRadar(taste, t, recentTaste = null) {
   const point = (index, radius) => {
     const angle = index * 2 * Math.PI / 9 - Math.PI / 2;
     return [160 + Math.cos(angle) * radius, 160 + Math.sin(angle) * radius];
@@ -1094,6 +905,15 @@ function tasteRadar(taste, t) {
     svg.appendChild(label);
   });
   svg.appendChild(svgNode('polygon', { class: 'feast-radar-area', points: TASTE_ORDER.map((key, index) => point(index, Math.max(0, Math.min(100, Number(taste[key]) || 0)) * 1.2).join(',')).join(' ') }));
+  if (recentTaste && TASTE_ORDER.every((key) => Number.isFinite(recentTaste[key]))) {
+    svg.setAttribute('aria-label', t.historyTasteCompare);
+    const recent = svgNode('polygon', { class: 'feast-radar-recent', points: TASTE_ORDER.map((key, index) => point(index, Math.max(0, Math.min(100, recentTaste[key])) * 1.2).join(',')).join(' ') });
+    const recentTitle = svgNode('title');
+    recentTitle.textContent = `${t.historyTasteRecent}: ` + TASTE_ORDER.map((key) => `${t.historyTasteLabels[key]}: ${Math.round(recentTaste[key])}`).join(' · ');
+    recent.appendChild(recentTitle);
+    svg.appendChild(recent);
+    title.textContent = `${t.historyTasteAll}: ${title.textContent} · ${recentTitle.textContent}`;
+  }
   return svg;
 }
 
@@ -1199,13 +1019,110 @@ function toast(root, ctx, text, bad = false) {
 // 菜单面板
 // ---------------------------------------------------------------------------
 
+{ CSS };
+
+const INSIGHT_EN = {
+  '应季': 'Seasonal', '解腻': 'Refreshing', '暖胃': 'Warming', '她偏爱': 'Her favourites',
+  '清晨': 'Early morning', '上午': 'Morning', '午间': 'Midday', '下午': 'Afternoon', '傍晚': 'Evening', '夜间': 'Night', '深夜': 'Late night',
+  '平稳': 'Steady', '饱满': 'Energised', '有点累': 'A little tired', '犯困': 'Sleepy',
+  '夜已经很深了，手边的事还带着一点余兴，也慢慢有了困意。': 'It is late; a little interest in the day lingers as sleepiness settles in.',
+  '这会儿带着困意，周围也像安静了下来。': 'Feeling sleepy now, with everything a little quieter around her.',
+  '这一阵节奏有些紧，心里想给自己留一点喘息的空隙。': 'Things have been busy lately; a little breathing room would feel nice.',
+  '刚才那一口没太合心意，想换一点轻松的心情。': 'That last bite was not quite her favourite; a change might feel nice.',
+  '刚才吃到合心意的味道，心情也跟着暖了一点。': 'A flavour she enjoyed has brought a little warmth to her mood.',
+  '刚做过喜欢的事，那一点开心还留在心里。': 'A little happiness lingers after doing something she enjoys.',
+  '有件惦记的小事落了定，心里松快了一点。': 'Something on her mind is settled, leaving her a little more at ease.',
+  '刚吃过东西，心里安稳了一点，想慢慢接着过。': 'Having eaten, she feels settled and ready to take things slowly.',
+  '在家的节奏松紧相间，手边的事可以一点点接着做。': 'The day at home has its pauses and busy moments, with room to take things bit by bit.',
+  '今天跟着手边的安排走，心里也留着一点自己的念头。': 'Following today’s plans, with a little room for her own thoughts.',
+  '今天的节奏舒展着，想给随手的小兴致留一点空白。': 'Today feels unhurried, with room for small passing interests.',
+  '心里还放着几件小事，什么时候想起，再慢慢接上也好。': 'A few little things are on her mind, ready to return to whenever she feels like it.',
+  '刚开吃': 'Just getting started', '均衡': 'A gentle mix', '偏甜腻': 'Sweet flavours lately', '偏重口': 'Rich flavours lately', '缺汤水': 'Room for a little soup',
+  '今天还没记下吃过什么，想吃的时候慢慢挑。': 'No meals recorded today yet. There is time to choose when she feels like eating.',
+  '今天才刚开吃，接下来按心情搭配就好。': 'Today’s meals are just beginning; there is room to follow her mood.',
+  '今天的口味搭配还算平和，按心情慢慢吃就好。': 'Today’s flavours have been a gentle mix, with room to eat at her own pace.',
+  '今天甜口多了些，下顿配点清淡的或温热茶水也不错。': 'There have been a few sweet flavours today; something light or warm tea could be nice next.',
+  '最近几口滋味比较浓，下顿搭点清淡的或热汤会更舒服。': 'Recent bites have been rich; something light or a warm soup could feel nice next.',
+  '今天记下的几道还没见汤水，想换口味时可以添一碗汤。': 'No soup among today’s recorded dishes yet; a bowl could be a pleasant change.',
+  '今天几种菜和汤水搭配得刚好，慢慢吃很舒服。': 'Today’s dishes and soups have made a pleasant mix to enjoy slowly.',
+  '最近几口都是凉的，下一道也可以搭点温热的。': 'Recent bites have been cool; something warm could be nice alongside them.',
+  '春': 'Spring', '夏': 'Summer', '秋': 'Autumn', '冬': 'Winter',
+  '春天里，清爽的小菜和温热的汤都很合拍。': 'Fresh little dishes and warm soups both suit spring nicely.',
+  '夏天里，可以搭一道凉爽的小菜或清淡汤水。': 'A cool side dish or light soup can feel nice in summer.',
+  '秋天里，一碗温热的汤也很适合慢慢喝。': 'Autumn is a lovely time to linger over a bowl of warm soup.',
+  '冬天里，热菜和汤羹端在手边很熨帖。': 'Warm dishes and soups feel comforting close at hand in winter.',
+  '外面闷热又有雨，清爽的小菜配些汤水也很舒服。': 'It is muggy and rainy outside; fresh sides with a little soup could feel nice.',
+  '外面有些热，来点清爽的或凉饮也很舒服。': 'It is warm outside; something fresh or a cool drink could feel nice.',
+  '外面有些冷，热菜或热汤端在手边会很暖和。': 'It is chilly outside; a warm dish or hot soup could feel comforting.',
+  '外面阴雨，来碗热乎的汤也很熨帖。': 'With grey, rainy weather outside, a bowl of warm soup could feel comforting.',
+};
+
+function isInsightChinese(language) {
+  return language === 'zh' || language === 'zh-Hant';
+}
+
+function insightText(value, language) {
+  if (typeof value !== 'string') return '';
+  return isInsightChinese(language) ? value : INSIGHT_EN[value] ?? value;
+}
+
+function sceneFilters(language) {
+  return isInsightChinese(language)
+    ? [['', '全部'], ['seasonal', '应季'], ['light', '清淡解腻'], ['warm', '暖胃'], ['favorite', '她偏爱']]
+    : [['', 'All'], ['seasonal', 'Seasonal'], ['light', 'Light & fresh'], ['warm', 'Warming'], ['favorite', 'Her favourites']];
+}
+
+function insightTags(dish, language) {
+  const tags = el('span', 'feast-insight-tags');
+  const values = Array.isArray(dish?.insightTags) ? dish.insightTags : [];
+  for (const value of [...new Set(values.filter((tag) => typeof tag === 'string' && tag.trim()))].slice(0, 2)) {
+    const text = insightText(value, language);
+    const tag = el('span', 'feast-insight-tag', text);
+    tag.title = text;
+    tags.appendChild(tag);
+  }
+  return tags;
+}
+
+function rhythmStrip(rhythm, language) {
+  const strip = el('div', 'feast-rhythm');
+  const chinese = isInsightChinese(language);
+  const phase = insightText(rhythm?.phaseLabel, language);
+  const energy = insightText(rhythm?.energy, language);
+  const vibe = insightText(rhythm?.vibe, language);
+  const context = [phase, energy && `${chinese ? '精力' : 'Energy'} ${energy}`, vibe].filter(Boolean);
+  if (context.length) strip.appendChild(el('span', 'feast-rhythm-context', context.join(' · ')));
+  const counts = [];
+  if (Number.isFinite(rhythm?.mealCount)) counts.push(chinese ? `已记 ${rhythm.mealCount} 餐` : `Meals recorded: ${rhythm.mealCount}`);
+  if (Number.isFinite(rhythm?.actualCount)) counts.push(chinese ? `${rhythm.actualCount} 件日常` : `Activities recorded: ${rhythm.actualCount}`);
+  if (counts.length) strip.appendChild(el('span', 'feast-rhythm-counts', counts.join(' · ')));
+  return strip;
+}
+
+function historyInsights(data, language) {
+  const chinese = isInsightChinese(language);
+  const card = el('section', 'feast-history-insights');
+  card.appendChild(el('h3', 'feast-history-subtitle', chinese ? '近期饮食节奏 & 季节感' : 'Recent food rhythm & the season'));
+  const status = insightText(data.balance?.status, language);
+  if (status) card.appendChild(el('span', 'feast-insight-tag', status));
+  card.appendChild(el('p', 'feast-balance-summary', insightText(data.balance?.summary, language)
+    || (chinese ? '按心情慢慢吃，饮食节奏会随记录慢慢浮现。' : 'Enjoy meals at your own pace; a rhythm will emerge as meals are recorded.')));
+  const season = [insightText(data.season?.name, language), insightText(data.season?.hint, language)].filter(Boolean);
+  card.appendChild(el('p', 'feast-season-summary', season.join(' · ')
+    || (chinese ? '季节的滋味，留给下一餐慢慢发现。' : 'There is time to discover the season’s flavours with another meal.')));
+  return card;
+}
+
 const menuPanel = {
   async mount(ctx) {
     const t = tableFor(ctx.language);
+    const wishes = t === TABLE.zh
+      ? { filter: '想端清单', title: '下次想端给她', want: '⭐ 想端', wanted: '⭐ 已在清单', added: '已经记下，下次想端给她。', removed: '已从想端清单移出，随时可以再添。', empty: '看到想端给她的菜，轻点「⭐ 想端」就能留在这里。' }
+      : { filter: 'Wishlist', title: 'To serve her next time', want: '⭐ Save for later', wanted: '⭐ On the list', added: 'Saved for a meal with her another time.', removed: 'Removed from the list. You can add it again anytime.', empty: 'See a dish you would like to serve her? Tap “⭐ Save for later” to keep it here.' };
     const root = ctx.root;
     root.classList.add('feast');
     const style = el('style');
-    style.textContent = CSS;
+    style.textContent = INSIGHT_CSS + CSS + VISUAL_CSS;
     root.appendChild(style);
 
     const memory = await viewMemory(ctx, 'menu');
@@ -1216,7 +1133,8 @@ const menuPanel = {
     for (const key of ['query', 'cuisine', 'category', 'quick']) {
       if (typeof browse.filter?.[key] === 'string') filter[key] = browse.filter[key];
     }
-    const state = { filter, cuisines: [], categories: [], categoryCuisines: {}, detail: typeof browse.detailId === 'string' ? browse.detailId : null, pending: null, together: null, last: null, recommendations: null };
+    if (sceneFilters(ctx.language).some(([value]) => value === browse.filter?.quickFilter)) filter.quickFilter = browse.filter.quickFilter;
+    const state = { filter, cuisines: [], categories: [], categoryCuisines: {}, wishlist: [], detail: typeof browse.detailId === 'string' ? browse.detailId : null, pending: null, together: null, last: null, recommendations: null };
     let shownCount = Math.max(MENU_PAGE, Math.floor(Number(browse.shownCount) || MENU_PAGE));
     let listScroll = browse.listScroll && typeof browse.listScroll === 'object' ? { ...browse.listScroll } : {};
     let anchorDishId = typeof browse.anchorDishId === 'string' ? browse.anchorDishId : null;
@@ -1228,6 +1146,9 @@ const menuPanel = {
     let searchTimer = null;
     let composing = false;
     let pendingBox = null;
+    let wishlistWriting = false;
+    let wishlistReadPending = false;
+    let wishlistVersion = 0;
     const alive = () => !disposed && !ctx.signal?.aborted;
     const feedback = el('div', 'feast-note');
     feedback.setAttribute('data-menu-feedback', 'true');
@@ -1359,6 +1280,75 @@ const menuPanel = {
       return true;
     }
 
+    function syncWishlistButtons() {
+      if (!alive()) return;
+      for (const button of view.querySelectorAll('[data-menu-wishlist]')) {
+        const wanted = state.wishlist.includes(button.getAttribute('data-menu-wishlist'));
+        button.textContent = wanted ? wishes.wanted : wishes.want;
+        button.setAttribute('aria-pressed', String(wanted));
+        button.setAttribute('aria-label', `${button.textContent}: ${button.getAttribute('data-wishlist-name')}`);
+        button.disabled = wishlistWriting || wishlistReadPending;
+      }
+    }
+
+    function wishlistButton(dish) {
+      const wanted = state.wishlist.includes(dish.id);
+      const button = el('button', 'feast-wishlist-button', wanted ? wishes.wanted : wishes.want);
+      button.type = 'button';
+      button.setAttribute('data-menu-wishlist', dish.id);
+      button.setAttribute('data-wishlist-name', dish.name);
+      button.setAttribute('data-menu-control', `wishlist-${dish.id}`);
+      button.setAttribute('aria-pressed', String(wanted));
+      button.setAttribute('aria-label', `${button.textContent}: ${dish.name}`);
+      button.disabled = wishlistWriting || wishlistReadPending;
+      button.onclick = () => void setWishlist(dish);
+      return button;
+    }
+
+    async function refreshWishlist() {
+      const refreshed = await load({ report: false });
+      if (alive() && (!refreshed || wishlistReadPending)) {
+        report(t.uiSavedRefreshFailed, true, refreshWishlist);
+        return false;
+      }
+      return refreshed;
+    }
+
+    async function setWishlist(dish) {
+      if (!alive() || wishlistWriting || wishlistReadPending) return;
+      const wanted = !state.wishlist.includes(dish.id);
+      wishlistWriting = true;
+      ++wishlistVersion;
+      ++listSeq;
+      busy(false);
+      syncWishlistButtons();
+      let reread = false;
+      let uncertain = false;
+      try {
+        const result = await ctx.invoke('wishlist', [{ dishId: dish.id, wanted }]);
+        if (!alive()) return;
+        if (result?.ok !== true) {
+          report(result?.message ?? t.sayNo, true);
+          return;
+        }
+        if (Array.isArray(result.wishlist)) state.wishlist = [...result.wishlist];
+        reread = true;
+      } catch {
+        uncertain = true;
+        reread = true;
+      } finally {
+        wishlistWriting = false;
+        if (reread) wishlistReadPending = true;
+        syncWishlistButtons();
+      }
+      if (!alive() || !reread) return;
+      state.recommendations = null;
+      const refreshed = await refreshWishlist();
+      if (!alive()) return;
+      if (!refreshed) report(uncertain ? t.uiActionUncertain : t.uiSavedRefreshFailed, true, refreshWishlist);
+      else report(uncertain ? t.uiReadUpdated : wanted ? wishes.added : wishes.removed);
+    }
+
     function changeFilter() {
       clearTimeout(searchTimer);
       searchTimer = null;
@@ -1383,11 +1373,16 @@ const menuPanel = {
         const data = await ctx.invoke('list', [filterSnapshot]);
         if (!alive() || seq !== listSeq || filterKey !== JSON.stringify(state.filter)) return false;
         if (data?.ok === false || !Array.isArray(data?.items)) throw new Error(data?.message ?? t.sayNo);
+        if (wishlistReadPending && !Array.isArray(data.wishlist)) throw new Error(t.uiRefreshFailed);
         if (state.last && !state.detail && !opts.reset) captureList();
         state.cuisines = data.cuisines ?? [];
         state.categories = data.categories ?? [];
         state.categoryCuisines = data.categoryCuisines ?? {};
         state.pending = data.pending ?? null;
+        if (Array.isArray(data.wishlist)) {
+          state.wishlist = [...data.wishlist];
+          wishlistReadPending = false;
+        }
         state.last = data;
         if (state.recommendations === null) {
           const recommendationToken = ++recommendSeq;
@@ -1402,6 +1397,7 @@ const menuPanel = {
         }
         if (!alive() || seq !== listSeq || filterKey !== JSON.stringify(state.filter)) return false;
         if (!state.detail && !composing) render(data, { focusCard: opts.focusCard });
+        syncWishlistButtons();
         persist();
         return true;
       } catch (err) {
@@ -1512,7 +1508,7 @@ const menuPanel = {
 
       const shortcuts = el('div', 'feast-menu-shortcuts');
       shortcuts.setAttribute('aria-label', t.menuFilterGroup);
-      for (const [quick, label] of [['all', t.quickAll], ['liked', t.quickLiked], ['untried', t.quickUntried], ['recent', t.quickRecent]]) {
+      for (const [quick, label] of [['all', t.quickAll], ['liked', t.quickLiked], ['untried', t.quickUntried], ['recent', t.quickRecent], ['wishlist', wishes.filter]]) {
         const button = el('button', (state.filter.quick || 'all') === quick ? 'is-on' : null, label);
         button.setAttribute('aria-pressed', String((state.filter.quick || 'all') === quick));
         button.setAttribute('data-menu-control', `quick-${quick}`);
@@ -1520,6 +1516,19 @@ const menuPanel = {
         shortcuts.appendChild(button);
       }
       wrap.appendChild(shortcuts);
+      if (state.filter.quick === 'wishlist') wrap.appendChild(el('h2', 'feast-block-t', wishes.title));
+
+      const scenes = el('div', 'feast-scene-filters');
+      scenes.setAttribute('role', 'group');
+      scenes.setAttribute('aria-label', t === TABLE.zh ? '用餐场景' : 'Meal mood');
+      for (const [value, label] of sceneFilters(ctx.language)) {
+        const button = el('button', null, label);
+        button.setAttribute('aria-pressed', String((state.filter.quickFilter ?? '') === value));
+        button.setAttribute('data-menu-control', `scene-${value || 'all'}`);
+        button.onclick = () => { state.filter.quickFilter = value; changeFilter(); };
+        scenes.appendChild(button);
+      }
+      wrap.appendChild(scenes);
 
       const discovery = el('section', 'feast-menu-discover');
       discovery.setAttribute('aria-label', t.discover);
@@ -1556,10 +1565,10 @@ const menuPanel = {
           discovery.appendChild(summary);
         }
         for (const dish of state.recommendations) {
-          const recommendation = el('div', 'feast-block');
+          const recommendation = flavorBand(el('div', 'feast-block'), dish);
           const choice = el('button', 'feast-chip', dish.name + ' · ' + dish.cuisine);
           choice.onclick = () => void openDetail(dish.id);
-          recommendation.append(choice, tasteTags(dish, t), quickServe(dish));
+          recommendation.append(choice, tasteTags(dish, t), insightTags(dish, ctx.language), wishlistButton(dish), quickServe(dish));
           picks.appendChild(recommendation);
         }
         discovery.appendChild(picks);
@@ -1604,7 +1613,7 @@ const menuPanel = {
         : t.all(data.total)));
 
       if (!total) {
-        wrap.appendChild(el('div', 'feast-empty', t.empty));
+        wrap.appendChild(el('div', 'feast-empty', state.filter.quick === 'wishlist' ? wishes.empty : t.empty));
         loadFocus();
         restoreList(opts.focusCard);
         return;
@@ -1613,7 +1622,7 @@ const menuPanel = {
       const list = el('div', 'feast-grid feast-menu-list');
       for (const d of data.items.slice(0, shown)) {
         const entry = el('div', 'feast-menu-entry');
-        const card = el('button', 'feast-card feast-menu-row');
+        const card = flavorBand(el('button', 'feast-card feast-menu-row'), d);
         card.setAttribute('data-dish-id', d.id);
         card.id = `feast-menu-dish-${d.id}`;
         card.setAttribute('aria-label', [d.name, d.cuisine, d.category, d.region, state.filter.quick === 'untried' && !d.eaten ? '' : t.eatenTimes(d.eaten)].filter(Boolean).join(' · '));
@@ -1624,10 +1633,11 @@ const menuPanel = {
         main.appendChild(el('span', 'feast-card-n', d.name));
         main.appendChild(el('span', 'feast-menu-meta', `${d.cuisine} · ${d.category} · ${d.region}`));
         main.appendChild(tasteTags(d, t));
+        main.appendChild(insightTags(d, ctx.language));
         card.appendChild(main);
         if (!(state.filter.quick === 'untried' && !d.eaten)) card.appendChild(el('span', 'feast-menu-eaten', t.eatenTimes(d.eaten)));
         card.onclick = () => openDetail(d.id);
-        entry.append(card, quickServe(d));
+        entry.append(card, wishlistButton(d), quickServe(d));
         list.appendChild(entry);
       }
       wrap.appendChild(list);
@@ -1687,6 +1697,7 @@ const menuPanel = {
         if (card?.getBoundingClientRect) listScroll.anchorOffset = card.getBoundingClientRect().top - (owner.getBoundingClientRect?.().top ?? 0);
       }
       const seq = ++detailSeq;
+      const wishlistToken = wishlistVersion;
       ++recommendSeq;
       clearTimeout(searchTimer);
       searchTimer = null;
@@ -1719,6 +1730,9 @@ const menuPanel = {
         if (alive() && seq === detailSeq) busy(false);
       }
       state.pending = data.pending ?? null;
+      if (wishlistToken === wishlistVersion && !wishlistWriting && !wishlistReadPending && Array.isArray(data.wishlist)) {
+        state.wishlist = [...data.wishlist];
+      }
       const d = data.dish;
 
       const box = el('div', 'feast-detail');
@@ -1757,7 +1771,7 @@ const menuPanel = {
         const refreshed = await load({ report: false });
         if (alive() && !refreshed) report(t.uiSavedRefreshFailed, true, () => load());
       };
-      head.appendChild(serve);
+      head.append(wishlistButton(d), serve);
       box.appendChild(head);
 
       if (d.serving) box.appendChild(block(t.servingLabel, d.serving));
@@ -1823,9 +1837,929 @@ const menuPanel = {
 // 历史面板
 // ---------------------------------------------------------------------------
 
+
+const togetherPanel = {
+  async mount(ctx) {
+    const t = tableFor(ctx.language);
+    const quickNotes = t === TABLE.zh ? ['趁热吃', '刚做好的', '尝一口这个'] : ['Warm & fresh', 'Just made', 'Try a bite'];
+    const root = ctx.root;
+    if (ctx.signal?.aborted) return { dispose() {} };
+    let disposed = false;
+    const alive = () => !disposed && !ctx.signal?.aborted;
+    root.classList.add('feast');
+    const style = el('style');
+    style.textContent = INSIGHT_CSS + CSS + VISUAL_CSS;
+    root.appendChild(style);
+    const memory = await viewMemory(ctx, 'together');
+    if (!alive()) return { dispose() {} };
+    const status = el('div', 'feast-feedback feast-view-status');
+    status.setAttribute('role', 'status');
+    const wrap = el('div', 'feast-together-page');
+    root.append(status, wrap);
+    let data = null;
+    let activeTab = 'recommend';
+    let filter = { ...(memory.drafts.togetherFilter ?? {}) };
+    let allItems = [];
+    let recommendations = null;
+    let allLoaded = false;
+    let request = 0;
+    let msg = '';
+    let msgBad = false;
+    const drafts = memory.drafts;
+    const PAGE = 24;
+    let writing = false, readPending = false, loading = false, retryRead = null, savedNotice = '';
+    const lock = () => { for (const button of wrap.querySelectorAll('button')) button.disabled = true; };
+    function captureFocus() { const a=document.activeElement;return root.contains(a)?(a.getAttribute('aria-label')||a.textContent):null; }
+    function restoreFocus(name) { if(!name)return; const target=[...wrap.querySelectorAll('button,input,select')].find(n=>(n.getAttribute('aria-label')||n.textContent)===name);(target||wrap.querySelector('h2'))?.focus?.({preventScroll:true}); }
+
+    function showStatus(message = '', bad = false) {
+      if (!alive()) return;
+      status.className = 'feast-feedback feast-view-status' + (bad ? ' is-bad' : '');
+      status.setAttribute('role', bad ? 'alert' : 'status');status.setAttribute('aria-live', bad ? 'assertive' : 'polite');status.replaceChildren();
+      if (message) status.appendChild(el('span', null, message));
+      if(retryRead){const retry=el('button',null,t.uiRetry);retry.onclick=async()=>{if(loading||retry.disabled)return;retry.disabled=true;try{await retryRead();}finally{if(alive())retry.disabled=false;}};status.appendChild(retry);}
+    }
+    function say(message, bad = false) { msg = message || ''; msgBad = bad === true; showStatus(msg, msgBad); }
+
+    function noteCapsules(input, draftKey) {
+      const group = el('div', 'feast-note-capsules');
+      group.setAttribute('role', 'group');
+      group.setAttribute('aria-label', t === TABLE.zh ? '快捷留言' : 'Quick notes');
+      for (const text of quickNotes) {
+        const button = el('button', null, text);
+        button.type = 'button';
+        button.setAttribute('aria-label', t === TABLE.zh ? `填入留言：${text}` : `Use note: ${text}`);
+        button.onclick = () => {
+          if (!alive() || writing || readPending || loading) return;
+          input.value = text;
+          drafts[draftKey] = text;
+          input.focus();
+        };
+        group.appendChild(button);
+      }
+      return group;
+    }
+
+    async function load(keepMessage = false, opts = {}) {
+      if (!alive()) return false;
+      if (activeTab === 'recommend' && recommendations && !opts.force) { render(); return; }
+      if (activeTab === 'all' && allLoaded && !opts.force && !opts.append) { render(); return; }
+      const focusName = captureFocus();
+      loading = true;
+      const tab = activeTab;
+      const current = ++request;
+      // Keep the old page until its replacement has loaded successfully.
+      if (!data) wrap.replaceChildren(el('div', 'feast-empty', t.loading));
+      const args = tab === 'recommend'
+        ? [{ count: 6, exclude: opts.exclude ?? [] }]
+        : [{ ...filter, limit: PAGE, offset: opts.append ? allItems.length : 0 }];
+      try {
+        const next = await ctx.invoke(tab === 'recommend' ? 'suggest' : 'list', args);
+        if (!alive() || current !== request || tab !== activeTab) return;
+        if (next?.ok === false) throw new Error(next.message || t.uiRefreshFailed);
+        data = next;
+        if (tab === 'recommend') recommendations = Array.isArray(next.items) ? next.items : [];
+        else {
+          const page = Array.isArray(next.items) ? next.items : [];
+          allItems = opts.append ? [...allItems, ...page] : page;
+          allLoaded = true;
+        }
+        if (retryRead) { msg = readPending ? savedNotice || t.uiReadUpdated : t.sayOk; msgBad = false; }
+        readPending = false; retryRead = null;
+        if (!keepMessage) { msg = ''; msgBad = false; }
+        render();restoreFocus(focusName);return true;
+      } catch {
+        if (!alive() || current !== request || tab !== activeTab) return;
+        if (!data) wrap.replaceChildren();
+        if(opts.saved)readPending=true;
+        retryRead=()=>load(true,{...opts,force:true,saved:false});
+        say(!data?t.uiInitialFailed:readPending?t.uiSavedRefreshFailed:t.uiRefreshFailed,true);
+        if(readPending)lock();return false;
+      } finally { if(alive()&&current===request)loading=false; }
+    }
+    async function act(method, args = []) {
+      if (!alive() || writing || readPending || loading) return;
+      const focusName=captureFocus();writing=true;retryRead=null;savedNotice='';lock();
+      try {
+        const r = await ctx.invoke(method, args);
+        if (!alive()) return;
+        if(r?.ok===false){say(r.message||t.uiActionFailed,true);return;}
+        if(method==='invite')drafts.inviteDraft='';
+        if(method==='take')drafts.noteDraft='';
+        savedNotice=method==='invite'?t.uiInviteSent:t.uiActionDone;say(savedNotice);
+        // A successful write is never repeated by the read retry.
+        const exclude = recommendations?.map((item) => item.id) ?? [];
+        recommendations=null;allLoaded=false;
+        await load(true,{force:true,exclude,reset:activeTab==='all',saved:true});
+      } catch (err) {
+        if (alive()) { readPending=true;retryRead=()=>load(true,{force:true});say(t.uiActionUncertain,true); }
+      } finally {
+        writing=false;
+        if(alive()){render();if(readPending)lock();restoreFocus(focusName);}
+      }
+    }
+
+    function render() {
+      if (!alive() || !data) return;
+      const tg = data.together ?? { active: false, invite: null, lastEnd: null };
+      wrap.replaceChildren();
+      if(ctx.language==='en')wrap.appendChild(el('p','feast-note',t.uiContentLanguage));
+      const strip = el('div', 'feast-together');
+      const head = el('div', 'feast-together-h');
+      if (tg.active) {
+        const heading=el('h2', 'feast-daily-title', `🍽 ${t.togetherNow(tg.elapsedMin)}`);heading.tabIndex=-1;head.appendChild(heading);
+        const end = el('button', null, t.togetherEnd);
+        end.onclick = () => void act('end');
+        head.appendChild(end);
+      } else { const heading=el('h2','feast-daily-title',tg.invite?t.togetherHerAsk(tg.invite.leftMin):`🍽 ${t.togetherPageIdle}`);heading.tabIndex=-1;head.appendChild(heading); }
+      if (tg.active) head.appendChild(el('span', 'feast-dim', tg.starter === 'her' ? t.togetherStartedByHer : t.togetherStartedByOwner));
+      strip.appendChild(head);
+
+      if (tg.active) {
+        if (tg.empty) {
+          const wait = el('div', 'feast-together-row');
+          wait.appendChild(el('span', null, t.togetherPageEmpty(tg.emptyLeftMin)));
+          strip.appendChild(wait);
+        }
+        const row = el('div', 'feast-together-row');
+        if (data.pending) row.appendChild(el('span', null, t.togetherOnTable(data.pending.remaining)));
+        if (data.pending?.left?.length) row.appendChild(el('span', 'feast-dim', data.pending.left.join('、')));
+        if (tg.biteCount) row.appendChild(el('span', null, t.togetherBites(tg.biteCount)));
+        strip.appendChild(row);
+        const bar = el('div', 'feast-together-bar');
+        if (tg.backPending) {
+          const ask = el('span', null, t.togetherBack(tg.backPending.name));
+          const yes = el('button', 'feast-btn-primary', t.togetherBackOk);
+          yes.onclick = () => void act('reply', [{ ok: true }]);
+          const no = el('button', null, t.togetherBackNo);
+          no.onclick = () => void act('reply', [{ ok: false }]);
+          bar.append(ask, yes, no);
+        }
+        const takePh = el('input', 'feast-search');
+        takePh.placeholder = t.togetherTakePh;
+        takePh.value = drafts.noteDraft ?? '';
+        takePh.oninput = () => { drafts.noteDraft = String(takePh.value ?? ''); };
+        takePh.setAttribute('aria-label', t.togetherOwnerAte);
+        const take = el('button', null, t.togetherTake);
+        take.onclick = () => {
+          const v = takePh.value.trim();
+          if (v) void act('take', [{ note: v }]);
+        };
+        bar.append(takePh, take);
+        strip.appendChild(bar);
+        strip.appendChild(noteCapsules(takePh, 'noteDraft'));
+      } else if (tg.invite) {
+        strip.appendChild(el('p','feast-note',t.togetherDeclineHint));
+        const bar = el('div', 'feast-together-bar');
+        const yes = el('button', 'feast-btn-primary', t.togetherAccept);
+        yes.onclick = () => void act('accept');
+        const no = el('button', null, t.togetherDecline);
+        no.onclick = () => void act('decline');
+        bar.append(yes, no);
+        strip.appendChild(bar);
+      } else {
+        const bar = el('div', 'feast-together-bar');
+        const note = el('input', 'feast-search feast-invite-note');
+        note.placeholder = t.togetherInvitePh;note.setAttribute('aria-label',t.togetherInvitePh);
+        note.value = drafts.inviteDraft ?? '';
+        note.oninput = () => { drafts.inviteDraft = String(note.value ?? ''); };
+        const inv = el('button', 'feast-btn-primary', t.togetherInvite);
+        inv.onclick = () => {
+          const said = String(note.value ?? '').trim();
+          void act('invite', [said ? { note: said } : undefined]);
+        };
+        bar.append(note, inv);
+        strip.appendChild(bar);
+        strip.appendChild(noteCapsules(note, 'inviteDraft'));
+      }
+      strip.appendChild(el('p','feast-note',t.togetherIntro));
+      wrap.appendChild(strip);
+      if (!tg.active) {
+        if (tg.lastEnd) wrap.appendChild(el('div', 'feast-count', t.togetherLastEnd(togetherWhy(tg.lastEnd.why))));
+        const preview = block(t.togetherPreview);
+        const picks = el('div', 'feast-together-picks feast-together-preview');
+        for (const dish of (recommendations ?? []).slice(0, 3)) {
+          const card = flavorBand(el('div', 'feast-block feast-together-dish'), dish);
+          card.appendChild(el('div', 'feast-card-n', dish.name));
+          card.appendChild(el('div', 'feast-card-m', `${dish.cuisine} · ${dish.category}`));
+          card.appendChild(tasteTags(dish, t));
+          card.appendChild(insightTags(dish, ctx.language));
+          const reason = t.togetherFlavorReason[dominantTaste(dish)]
+            || (typeof dish.cuisine === 'string' && dish.cuisine.trim() ? t.togetherCuisineReason(dish.cuisine) : t.togetherSimpleReason);
+          card.appendChild(el('p', 'feast-invite-reason', reason));
+          const invite = el('button', 'feast-btn-primary', t.togetherInvite);
+          invite.setAttribute('aria-label', `${t.togetherInvite}: ${dish.name}`);
+          invite.disabled = Boolean(tg.invite);
+          invite.onclick = () => void act('invite', [{ note: [drafts.inviteDraft, t.inviteDish(dish.name)].filter(Boolean).join(' · ') }]);
+          card.appendChild(invite);
+          picks.appendChild(card);
+        }
+        preview.appendChild(picks);
+        wrap.appendChild(preview);
+        showStatus(msg, msgBad);if(writing||readPending)lock();
+        return;
+      }
+
+      const tabs = el('div', 'feast-together-tabs');
+      const recTab = el('button', null, t.togetherRecommendTab);
+      recTab.setAttribute('aria-pressed', String(activeTab === 'recommend'));
+      recTab.onclick = () => switchTab('recommend');
+      const allTab = el('button', null, t.togetherAllTab(data.total ?? 0));
+      allTab.setAttribute('aria-pressed', String(activeTab === 'all'));
+      allTab.onclick = () => switchTab('all');
+      tabs.append(recTab, allTab);
+      wrap.appendChild(tabs);
+
+      if (activeTab === 'recommend') renderRecommendations(tg);
+      else renderMenu(data);
+      wrap.appendChild(el('div', 'feast-count', t.togetherHint));
+      showStatus(msg, msgBad);if(writing||readPending)lock();
+    }
+
+    function switchTab(tab) {
+      if (tab === activeTab) return;
+      activeTab = tab;
+      ++request;
+      if (tab === 'recommend' && recommendations) render();
+      else if (tab === 'all' && allLoaded) render();
+      else void load();
+    }
+
+    function renderRecommendations(tg) {
+      const head = el('div', 'feast-together-h');
+      head.appendChild(el('h2', 'feast-block-t', tg.empty ? t.togetherAddTitle : t.togetherRecommendTitle));
+      head.appendChild(el('span', 'feast-dim', t.togetherRecommendHint));
+      const refresh = el('button', null, `↻ ${t.togetherReroll}`);
+      refresh.onclick = () => {
+        const exclude = recommendations?.map((item) => item.id) ?? [];
+        recommendations = null;
+        void load(false, { force: true, exclude });
+      };
+      head.appendChild(refresh);
+      wrap.appendChild(head);
+      const picks = el('div', 'feast-together-picks');
+      const items = Array.isArray(recommendations) ? recommendations : [];
+      if (!items.length) picks.appendChild(el('div', 'feast-together-empty', t.togetherRecommendEmpty));
+      for (const d of items) {
+        const card = el('div', 'feast-block feast-together-dish');
+        card.appendChild(el('div', 'feast-card-n', d.name));
+        card.appendChild(el('div', 'feast-card-m', `${d.cuisine} · ${d.category}`));
+        const tags = tasteTags(d, t);
+        if (d.eaten > 0) tags.appendChild(el('span', 'feast-tag', t.togetherEaten(d.eaten)));
+        if (tags.children.length) card.appendChild(tags);
+        card.appendChild(insightTags(d, ctx.language));
+        const actions = el('div', 'feast-together-actions');
+        const feed = el('button', 'feast-btn-primary', t.togetherFeedThis);feed.setAttribute('aria-label',`${t.togetherFeedThis}: ${d.name}`);
+        feed.onclick = () => void act('feed', [d.id]);
+        const bite = el('button', null, t.togetherBiteThis);bite.setAttribute('aria-label',`${t.togetherBiteThis}: ${d.name}`);
+        bite.onclick = () => void act('bite', [d.id]);
+        actions.append(feed, bite);
+        card.appendChild(actions);
+        picks.appendChild(card);
+      }
+      wrap.appendChild(picks);
+      const all = el('button', null, `${t.togetherAllTab(data.total ?? 0)} →`);
+      all.onclick = () => switchTab('all');
+      wrap.appendChild(all);
+    }
+
+    function renderMenu(snapshot) {
+      const bar = el('div', 'feast-bar');
+      const search = el('input', 'feast-search');
+      search.type = 'search';
+      search.placeholder = t.togetherSearchPh;search.setAttribute('aria-label',t.togetherSearchPh);
+      search.value = filter.query ?? '';
+      const searchBtn = el('button', 'feast-btn-primary', t.uiSearch);
+      const apply = () => {
+        filter.query = String(search.value ?? '').trim();
+        drafts.togetherFilter = { ...filter };
+        void load(false, { force: true, reset: true });
+      };
+      search.onkeydown = (e) => { if (e.key === 'Enter') apply(); };
+      searchBtn.onclick = apply;
+      bar.append(search);
+      const cat = el('select');cat.setAttribute('aria-label',t.allCats);
+      cat.appendChild(option(t.allCats, ''));
+      for (const value of snapshot.categories ?? []) cat.appendChild(option(value, value));
+      cat.value = filter.category ?? '';
+      cat.onchange = () => {
+        filter.category = cat.value;
+        drafts.togetherFilter = { ...filter };
+        void load(false, { force: true, reset: true });
+      };
+      bar.appendChild(cat);
+      const cuisine = el('select');cuisine.setAttribute('aria-label',t.allCuisines);
+      cuisine.appendChild(option(t.allCuisines, ''));
+      for (const value of snapshot.cuisines ?? []) cuisine.appendChild(option(value, value));
+      cuisine.value = filter.cuisine ?? '';
+      cuisine.onchange = () => {
+        filter.cuisine = cuisine.value;
+        drafts.togetherFilter = { ...filter };
+        void load(false, { force: true, reset: true });
+      };
+      bar.append(cuisine, searchBtn);
+      wrap.appendChild(bar);
+      wrap.appendChild(el('div', 'feast-count', t.togetherAllCount(snapshot.matched ?? 0)));
+      if (!allItems.length) wrap.appendChild(el('div', 'feast-empty', t.togetherNoResult));
+      const grid = el('div', 'feast-together-menu');
+      for (const d of allItems) {
+        const row = el('div', 'feast-together-menu-item');
+        row.appendChild(el('b', null, d.name));
+        row.appendChild(el('span', 'feast-card-m', `${d.cuisine} · ${d.category}`));
+        const feed = el('button', 'feast-btn-primary', t.togetherFeedThis);feed.setAttribute('aria-label',`${t.togetherFeedThis}: ${d.name}`);
+        feed.onclick = () => void act('feed', [d.id]);
+        const bite = el('button', null, t.togetherBiteThis);bite.setAttribute('aria-label',`${t.togetherBiteThis}: ${d.name}`);
+        bite.onclick = () => void act('bite', [d.id]);
+        row.append(feed, bite);
+        grid.appendChild(row);
+      }
+      if (allItems.length) wrap.appendChild(grid);
+      if (allItems.length < (snapshot.matched ?? 0)) {
+        const more = el('button', null, t.togetherMore(Math.min(PAGE, snapshot.matched - allItems.length)));
+        more.onclick = () => void load(true, { force: true, append: true });
+        wrap.append(more, el('span', 'feast-count', t.togetherShown(allItems.length, snapshot.matched)));
+      }
+    }
+
+    function togetherWhy(why) {
+      return why === 'finished' ? t.togetherEndWhyFinished
+        : why === 'ttl' ? t.togetherEndWhyTtl
+          : why === 'her' ? t.togetherEndWhyHer : t.togetherEndWhyOwner;
+    }
+
+    await load();
+    const ticker=ctx.interval?.(()=>{if(alive()&&!writing&&!loading&&!readPending)void load(true,{force:true});},60_000);
+    return { dispose() { disposed = true;request++;ticker?.dispose?.();root.replaceChildren(); } };
+  },
+};
+
+
+const comboPanel = {
+  async mount(ctx) {
+    const t = tableFor(ctx.language);
+    const root = ctx.root;
+    if (ctx.signal?.aborted) return { dispose() {} };
+    const firstLoad = el('div', 'feast-empty', t.loading);
+    root.appendChild(firstLoad);
+    const memory = await viewMemory(ctx, 'combo');
+    const browse = memory.browse ?? {};
+    const draft = memory.drafts.combo ?? {};
+    const PAGE = 8;
+    const picked = new Map((Array.isArray(draft.picked) ? draft.picked : []).filter((id) => typeof id === 'string').map((id) => [id, true]));
+    let editing = typeof draft.editing === 'string' ? draft.editing : null;
+    let activeSubtab = editing || picked.size || draft.name ? 'build' : 'presets';
+    const build = {
+      filter: {
+        category: typeof browse.filter?.category === 'string' ? browse.filter.category : undefined,
+        cuisine: typeof browse.filter?.cuisine === 'string' ? browse.filter.cuisine : undefined,
+      },
+      q: typeof browse.q === 'string' ? browse.q : '',
+    };
+    // Start legacy browse state compactly; remember explicit expansion in this layout.
+    let shown = browse.candidatePageSize === PAGE ? Math.max(PAGE, Math.floor(Number(browse.shown) || PAGE)) : PAGE;
+    let outerScroll = Math.max(0, Number(browse.scrollTop) || 0);
+    let pickScroll = Math.max(0, Number(browse.pickScrollTop) || 0);
+    let data = null;
+    const seeds = new Map();
+    let pendingBox = null;
+    let confirmId = null;
+    let disposed = false;
+    let request = 0;
+    let loading = false;
+    let writing = false;
+    let refreshAfterWrite = false;
+    let rendered = false;
+    let ticker = null;
+    let actionFocus = null;
+    const alive = () => !disposed && !ctx.signal?.aborted;
+    const busy = () => loading || writing;
+    if (!alive()) return { dispose() {} };
+    root.classList.add('feast');
+    const style = el('style');
+    style.textContent = CSS;
+    root.appendChild(style);
+    const status = el('div', 'feast-line');
+    status.setAttribute('role', 'status');
+    status.setAttribute('data-combo-status', 'true');
+    const wrap = el('div', 'feast-combo-page');
+    root.appendChild(status);
+    root.appendChild(wrap);
+    firstLoad.remove();
+
+    const nameInput = el('input');
+    nameInput.className = 'feast-search';
+    nameInput.placeholder = t.comboNamePh;
+    nameInput.setAttribute('aria-label', t.comboNamePh);
+    nameInput.value = typeof draft.name === 'string' ? draft.name : '';
+    nameInput.oninput = () => syncDraft();
+    const searchInput = el('input');
+    searchInput.type = 'search';
+    searchInput.setAttribute('type', 'search');
+    searchInput.className = 'feast-search';
+    searchInput.placeholder = t.comboSearchPh;
+    searchInput.setAttribute('aria-label', t.comboSearchPh);
+    searchInput.value = build.q;
+    function searchChanged(e) {
+      if (!alive() || writing || e?.isComposing) return;
+      build.q = String(searchInput.value ?? '').trim();
+      shown = PAGE;
+      pickScroll = 0;
+      render({ resetPick: true });
+    }
+    searchInput.oninput = searchChanged;
+    searchInput.addEventListener('compositionend', searchChanged);
+
+    function syncDraft() {
+      const next = { name: String(nameInput.value ?? ''), picked: [...picked.keys()], editing };
+      const previous = memory.drafts.combo;
+      if (previous?.name === next.name && previous.editing === next.editing
+        && Array.isArray(previous.picked) && previous.picked.length === next.picked.length
+        && previous.picked.every((id, index) => id === next.picked[index])) return previous;
+      memory.drafts.combo = next;
+      return next;
+    }
+    function clearDraft(submitted = memory.drafts.combo) {
+      // A result from an old mount must not erase a newer mount's edits.
+      if (memory.drafts.combo !== submitted) return;
+      delete memory.drafts.combo;
+      if (!alive()) return;
+      editing = null;
+      picked.clear();
+      nameInput.value = '';
+      activeSubtab = 'custom';
+    }
+    function rememberBrowse(capture = true) {
+      if (capture && rendered) {
+        outerScroll = viewScrollTop(root, wrap);
+        const pick = wrap.querySelector('.feast-pick');
+        if (pick) pickScroll = pick.scrollTop;
+      }
+      memory.saveBrowse({ filter: { ...build.filter }, q: build.q, scrollTop: outerScroll, pickScrollTop: pickScroll, shown, candidatePageSize: PAGE });
+    }
+    function onScroll() { if (alive() && rendered) rememberBrowse(); }
+    const scrollNodes = [wrap];
+    for (let node = root; node && node !== document.body && node !== document.documentElement; node = node.parentElement ?? node.host) {
+      if (typeof node.addEventListener === 'function') scrollNodes.push(node);
+    }
+    for (const node of scrollNodes) node.addEventListener('scroll', onScroll, { passive: true });
+    function showStatus(message = '', bad = false) {
+      if (!alive()) return;
+      status.className = `feast-line${bad ? ' is-bad' : ''}`;
+      status.replaceChildren();
+      if (message) status.appendChild(el('span', null, message));
+      if (bad) {
+        const retry = el('button', null, t.uiRetry);
+        retry.onclick = () => { if (!busy()) void refresh(); };
+        status.appendChild(retry);
+      }
+    }
+    function syncBusy() {
+      if (!alive()) return;
+      for (const button of wrap.querySelectorAll('button')) button.disabled = busy();
+      for (const input of wrap.querySelectorAll('input, select')) input.disabled = writing;
+    }
+    function remainMin(p) {
+      const ttl = Number(p?.ttlMin) || 30;
+      const at = Number(p?.at) || 0;
+      const leftMs = at + ttl * 60_000 - Date.now();
+      return leftMs <= 0 ? 0 : Math.ceil(leftMs / 60_000);
+    }
+    function newSeed(id) { return `${id}|${Date.now().toString(36)}`; }
+
+    function rememberActionFocus() {
+      const active = root.activeElement ?? document.activeElement;
+      actionFocus = active?.getAttribute?.('data-combo-action') ?? actionFocus;
+    }
+    function restoreActionFocus() {
+      if (!actionFocus || !alive()) return;
+      const active = root.activeElement ?? document.activeElement;
+      if (active && root.contains(active) && !active.getAttribute?.('data-combo-action')) { actionFocus = null; return; }
+      const node = Array.from(wrap.querySelectorAll('[data-combo-action]')).find((button) => button.getAttribute('data-combo-action') === actionFocus && !button.closest('[role="tabpanel"]')?.hidden) ?? wrap.querySelector('[aria-selected="true"]');
+      if (!node) return;
+      if (node.disabled) return;
+      node.focus({ preventScroll: true });
+      actionFocus = null;
+    }
+    async function refresh({ afterWrite = false, previewId = null } = {}) {
+      if (!alive()) return false;
+      const current = ++request;
+      rememberActionFocus();
+      loading = true;
+      refreshAfterWrite = refreshAfterWrite || afterWrite;
+      if (!data) wrap.replaceChildren(el('div', 'feast-empty', t.loading));
+      showStatus(data ? t.uiUpdating : '');
+      syncBusy();
+      try {
+        // Commit data and seeds together, so a failed preview cannot change the served table.
+        const bare = await ctx.invoke('list', [{ resolve: false }]);
+        if (!alive() || current !== request) return false;
+        const cards = [...(bare.presets ?? []), ...(bare.custom ?? [])];
+        const nextSeeds = new Map();
+        for (const c of cards) nextSeeds.set(c.id, c.id === previewId ? newSeed(c.id) : (seeds.get(c.id) ?? newSeed(c.id)));
+        const next = await ctx.invoke('list', [{ seeds: Object.fromEntries(nextSeeds) }]);
+        if (!alive() || current !== request) return false;
+        data = next;
+        seeds.clear();
+        for (const [id, seed] of nextSeeds) seeds.set(id, seed);
+        const liveDishes = new Set((data.items ?? []).map((d) => d.id));
+        for (const id of picked.keys()) if (!liveDishes.has(id)) picked.delete(id);
+        if (editing && !(data.custom ?? []).some((c) => c.id === editing)) editing = null;
+        if (build.filter.category && !(data.categories ?? []).includes(build.filter.category)) build.filter.category = undefined;
+        const cuisines = build.filter.category ? (data.categoryCuisines?.[build.filter.category] ?? []) : (data.cuisines ?? []);
+        if (build.filter.cuisine && !cuisines.includes(build.filter.cuisine)) build.filter.cuisine = undefined;
+        if (picked.size || editing || nameInput.value) syncDraft();
+        else delete memory.drafts.combo;
+        loading = false;
+        refreshAfterWrite = false;
+        confirmId = null;
+        showStatus();
+        render();
+        return true;
+      } catch {
+        if (!alive() || current !== request) return false;
+        loading = false;
+        if (!data) wrap.replaceChildren();
+        showStatus(refreshAfterWrite ? t.uiSavedRefreshFailed : t.uiRefreshFailed, true);
+        syncBusy();
+        restoreActionFocus();
+        return false;
+      }
+    }
+    async function writeAction(method, args, { message, clearBuilder = false } = {}) {
+      if (!alive() || busy()) return;
+      const submitted = memory.drafts.combo;
+      rememberActionFocus();
+      writing = true;
+      confirmId = null;
+      showStatus(method === 'save' ? t.comboSaving : t.uiUpdating);
+      syncBusy();
+      let result;
+      try {
+        result = await ctx.invoke(method, args);
+      } catch (err) {
+        if (alive()) toast(root, ctx, t.failed(err?.message ?? err), true);
+        writing = false;
+        if (alive()) { showStatus(); render(); }
+        return;
+      }
+      if (!result?.ok) {
+        if (alive()) toast(root, ctx, result?.message ?? t.sayNo, true);
+        writing = false;
+        if (alive()) { showStatus(); render(); }
+        return;
+      }
+      if (clearBuilder) clearDraft(submitted);
+      if (!alive()) { writing = false; return; }
+      const receipt = method === 'save' ? (args[0]?.id ? t.comboUpdated : t.comboSaved)(result.combo?.name ?? args[0]?.name ?? '')
+        : method === 'remove' ? t.comboDeleted : (result.message ?? t.sayOk);
+      toast(root, ctx, message ? message(result) : receipt);
+      // The write has completed. Retry below is read-only even when this refresh fails.
+      render();
+      await refresh({ afterWrite: true });
+      writing = false;
+      syncBusy();
+      restoreActionFocus();
+    }
+
+    function pendingStrip(p) {
+      const strip = el('div', 'feast-strip');
+      const isTable = p.isTable || (p.total ?? 1) > 1;
+      const title = isTable ? `${t.comboTable}${p.tableName ? ` · ${p.tableName}` : ''}` : p.name;
+      strip.appendChild(el('b', null, `🍽 ${title}`));
+      if (isTable) {
+        const n = Number(p.remaining ?? p.left?.length ?? 0);
+        const total = Number(p.total ?? n);
+        strip.appendChild(el('span', 'feast-dim', t.comboLeft(n, total)));
+        if (p.left?.length) strip.appendChild(el('span', 'feast-dim', p.left.join('、')));
+      } else {
+        strip.appendChild(el('span', 'feast-dim', `${t.pending} · ${t.pendingHint}`));
+      }
+      const left = el('span', 'feast-left', t.pendingLeft(remainMin(p)));
+      strip.appendChild(left);
+      pendingBox = { el: left, p };
+      return strip;
+    }
+    function setCard(c, isCustom) {
+      const card = el('div', 'feast-set');
+      if (data?.pending?.comboId && data.pending.comboId === c.id) card.className += ' is-cur';
+      const h = el('div', 'feast-set-h');
+      h.appendChild(el('span', 'feast-set-n', c.name));
+      h.appendChild(el('span', 'feast-set-m', [t.comboSize(c.size), c.line].filter(Boolean).join(' · ')));
+      card.appendChild(h);
+      if (c.desc) card.appendChild(el('div', 'feast-set-d', c.desc));
+      if (c.dishes?.length) {
+        const row = el('div', 'feast-set-dishes');
+        for (const d of c.dishes) row.appendChild(el('span', null, d.name));
+        card.appendChild(row);
+      } else if (c.missing?.length) {
+        card.appendChild(el('div', 'feast-miss', t.comboMissing(c.missing.join('；'))));
+      }
+      const acts = el('div', 'feast-set-acts');
+      const preview = el('button', null, t.comboPick);
+      preview.setAttribute('aria-label', `${t.comboPick}: ${c.name}`);
+      preview.setAttribute('data-combo-action', `preview:${c.id}`);
+      preview.onclick = () => { if (alive() && !busy()) void refresh({ previewId: c.id }); };
+      acts.appendChild(preview);
+      const serve = el('button', 'feast-btn-primary', t.comboServe);
+      serve.setAttribute('aria-label', `${t.comboServe}: ${c.name}`);
+      serve.setAttribute('data-combo-action', `serve:${c.id}`);
+      serve.onclick = () => void writeAction('serve', [{ id: c.id, seed: seeds.get(c.id) }], {
+        message: (r) => t.served(`${c.name}（${r.dishes?.length ?? c.size}）`),
+      });
+      acts.appendChild(serve);
+      if (isCustom) {
+        const edit = el('button', null, t.comboEdit);
+        edit.setAttribute('aria-label', `${t.comboEdit}: ${c.name}`);
+        edit.setAttribute('data-combo-action', `edit:${c.id}`);
+        edit.onclick = () => {
+          if (!alive() || busy()) return;
+          editing = c.id;
+          activeSubtab = 'build';
+          picked.clear();
+          const live = new Set((data.items ?? []).map((d) => d.id));
+          for (const id of c.picked ?? (c.dishes ?? []).map((d) => d.id)) if (live.has(id)) picked.set(id, true);
+          nameInput.value = c.name;
+          syncDraft();
+          render();
+        };
+        acts.appendChild(edit);
+        const del = el('button', null, confirmId === c.id ? t.comboConfirmRemove : t.comboRemove);
+        del.setAttribute('aria-label', `${confirmId === c.id ? t.comboConfirmRemove : t.comboRemove}: ${c.name}`);
+        del.setAttribute('data-combo-action', `remove:${c.id}`);
+        del.onclick = () => {
+          if (!alive() || busy()) return;
+          if (confirmId !== c.id) { confirmId = c.id; render(); return; }
+          void writeAction('remove', [c.id]);
+        };
+        acts.appendChild(del);
+      }
+      card.appendChild(acts);
+      return card;
+    }
+    function buildZone() {
+      const box = el('div', 'feast-build');
+      box.appendChild(el('h2', 'feast-block-t', editing ? `${t.comboEdit} · ${t.comboBuild}` : t.comboBuild));
+      const bar = el('div', 'feast-build-bar');
+      const catSel = el('select');
+      catSel.setAttribute('aria-label', t.allCats);
+      catSel.setAttribute('data-combo-filter', 'category');
+      catSel.appendChild(option(t.allCats, ''));
+      for (const c of data?.categories ?? []) catSel.appendChild(option(c, c));
+      catSel.value = build.filter.category ?? '';
+      catSel.onchange = () => {
+        if (!alive() || writing) return;
+        build.filter.category = catSel.value || undefined;
+        const ok = build.filter.category ? (data?.categoryCuisines?.[catSel.value] ?? []) : (data?.cuisines ?? []);
+        if (build.filter.cuisine && !ok.includes(build.filter.cuisine)) build.filter.cuisine = undefined;
+        shown = PAGE;
+        render({ resetPick: true });
+      };
+      bar.appendChild(catSel);
+      const cuiSel = el('select');
+      cuiSel.setAttribute('aria-label', t.allCuisines);
+      cuiSel.setAttribute('data-combo-filter', 'cuisine');
+      cuiSel.appendChild(option(t.allCuisines, ''));
+      const cuisines = build.filter.category ? (data?.categoryCuisines?.[build.filter.category] ?? []) : (data?.cuisines ?? []);
+      for (const c of cuisines) cuiSel.appendChild(option(c, c));
+      cuiSel.value = build.filter.cuisine ?? '';
+      cuiSel.onchange = () => {
+        if (!alive() || writing) return;
+        build.filter.cuisine = cuiSel.value || undefined;
+        shown = PAGE;
+        render({ resetPick: true });
+      };
+      bar.appendChild(cuiSel);
+      bar.appendChild(searchInput);
+      box.appendChild(bar);
+      const list = (data?.items ?? []).filter((d) => {
+        if (build.filter.category && d.category !== build.filter.category) return false;
+        if (build.filter.cuisine && d.cuisine !== build.filter.cuisine) return false;
+        if (build.q) {
+          const query = build.q.toLocaleLowerCase();
+          const fields = [d.name, d.cuisine, d.category, d.region, ...(d.keywords ?? [])];
+          if (!fields.some((value) => String(value ?? '').toLocaleLowerCase().includes(query))) return false;
+        }
+        return true;
+      });
+      box.appendChild(el('h3', 'feast-block-t', t.comboCandidates));
+      const grid = el('div', 'feast-pick');
+      grid.addEventListener('scroll', onScroll, { passive: true });
+      for (const d of list.slice(0, shown)) {
+        const on = picked.has(d.id);
+        const chip = el('button', `feast-chip${on ? ' is-on' : ''}`);
+        chip.setAttribute('data-combo-candidate-id', d.id);
+        chip.setAttribute('aria-pressed', String(on));
+        chip.appendChild(el('span', 'feast-chip-n', `${on ? '✓ ' : ''}${d.name}`));
+        chip.appendChild(el('span', 'feast-chip-m', `${d.cuisine} · ${d.category}`));
+        chip.onclick = () => {
+          if (!alive() || busy()) return;
+          if (picked.has(d.id)) picked.delete(d.id);
+          else if (picked.size >= (data?.max ?? 12)) {
+            toast(root, ctx, t.comboLimit(data?.max ?? 12), true);
+            return;
+          } else picked.set(d.id, true);
+          syncDraft();
+          render({ focusCandidateId: d.id });
+        };
+        grid.appendChild(chip);
+      }
+      if (!list.length) grid.appendChild(el('div', 'feast-empty', t.comboNoCandidates));
+      box.appendChild(grid);
+      box.appendChild(el('div', 'feast-count', t.comboCandidateCount(Math.min(shown, list.length), list.length)));
+      if (shown < list.length) {
+        const more = el('button', null, t.more(Math.min(PAGE, list.length - shown)));
+        more.setAttribute('data-combo-more', 'true');
+        more.onclick = () => {
+          if (!alive() || busy()) return;
+          shown = Math.min(list.length, shown + PAGE);
+          render({ focusMore: true });
+        };
+        box.appendChild(more);
+      }
+
+      const selectedBox = el('div', 'feast-block');
+      selectedBox.appendChild(el('h3', 'feast-block-t', t.comboSelected));
+      const selectedList = el('div', 'feast-combo-selected');
+      const selectedDishes = [...picked.keys()].map((id) => data?.items?.find((dish) => dish.id === id)).filter(Boolean);
+      if (!selectedDishes.length) selectedList.appendChild(el('div', 'feast-count', t.comboNoSelected));
+      for (const dish of selectedDishes) {
+        const row = el('div', 'feast-combo-selected-item');
+        row.appendChild(el('span', null, `${dish.name} · ${dish.cuisine} · ${dish.category}`));
+        const remove = el('button', null, t.comboRemoveOne);
+        remove.setAttribute('data-combo-remove-id', dish.id);
+        remove.setAttribute('aria-label', t.comboRemoveDish(dish.name));
+        remove.onclick = () => {
+          if (!alive() || busy()) return;
+          const ids = [...picked.keys()];
+          const index = ids.indexOf(dish.id);
+          picked.delete(dish.id);
+          syncDraft();
+          render({ focusSelectedId: ids[index + 1] ?? ids[index - 1] ?? null, focusSearch: !ids[index + 1] && !ids[index - 1] });
+        };
+        row.appendChild(remove);
+        selectedList.appendChild(row);
+      }
+      selectedBox.appendChild(selectedList);
+      box.appendChild(selectedBox);
+      box.appendChild(el('div', 'feast-count', t.comboPicked(picked.size, data?.max ?? 12)));
+      box.appendChild(nameInput);
+      const acts = el('div', 'feast-set-acts');
+      const save = el('button', 'feast-btn-primary', editing ? t.comboEdit : t.comboBuild);
+      save.setAttribute('data-combo-action', 'save');
+      save.onclick = () => {
+        const payload = { name: String(nameInput.value ?? '').trim(), dishes: [...picked.keys()] };
+        if (editing) payload.id = editing;
+        void writeAction('save', [payload], { clearBuilder: true });
+      };
+      acts.appendChild(save);
+      const serveNow = el('button', null, t.comboServe);
+      serveNow.setAttribute('data-combo-action', 'serve-selected');
+      serveNow.setAttribute('aria-label', `${t.comboServe}: ${t.comboSelected}`);
+      serveNow.onclick = () => {
+        if (!alive() || busy()) return;
+        if (!picked.size) { toast(root, ctx, t.comboNoDish, true); return; }
+        const count = picked.size;
+        void writeAction('serve', [{ dishes: [...picked.keys()], name: String(nameInput.value ?? '').trim() || undefined }], {
+          clearBuilder: true,
+          message: (r) => t.served(`${r.combo?.name ?? t.comboTable}（${r.dishes?.length ?? count}）`),
+        });
+      };
+      acts.appendChild(serveNow);
+      if (editing) {
+        const cancel = el('button', null, t.sayCancel);
+        cancel.setAttribute('data-combo-action', 'cancel-edit');
+        cancel.onclick = () => {
+          if (!alive() || busy()) return;
+          clearDraft();
+          render();
+        };
+        acts.appendChild(cancel);
+      }
+      box.appendChild(acts);
+      box.appendChild(el('div', 'feast-set-d', t.comboHint));
+      return box;
+    }
+    function render({ resetPick = false, focusCandidateId = null, focusSelectedId = null, focusSearch = false, focusMore = false } = {}) {
+      if (!alive() || !data) return;
+      if (rendered) rememberBrowse();
+      if (resetPick) pickScroll = 0;
+      const a = root.activeElement ?? document.activeElement;
+      const focusNode = (a === searchInput || a === nameInput) ? a : null;
+      const focusFilter = a?.getAttribute?.('data-combo-filter') ?? null;
+      rememberActionFocus();
+      const focusSel = focusNode ? { start: focusNode.selectionStart, end: focusNode.selectionEnd } : null;
+      wrap.replaceChildren();
+      pendingBox = null;
+      if (data.pending) wrap.appendChild(pendingStrip(data.pending));
+      const tabs = el('div', 'feast-combo-tabs');
+      tabs.setAttribute('role', 'tablist');
+      tabs.setAttribute('aria-label', t.comboTable);
+      const panels = new Map();
+      const tabButtons = [];
+      const selectTab = (key, focus = false) => {
+        activeSubtab = key;
+        for (const button of tabButtons) {
+          const selected = button.getAttribute('data-combo-tab') === key;
+          button.setAttribute('aria-selected', String(selected));
+          button.tabIndex = selected ? 0 : -1;
+          if (selected && focus) button.focus({ preventScroll: true });
+        }
+        for (const [panelKey, panel] of panels) panel.hidden = panelKey !== key;
+      };
+      for (const [key, label] of [['presets', `${t.comboPresetTab} (${data.presets?.length ?? 0})`], ['custom', `${t.comboCustomTab} (${data.custom?.length ?? 0})`], ['build', t.comboBuild]]) {
+        const tab = el('button', null, label);
+        tab.id = `feast-combo-tab-${key}`;
+        tab.setAttribute('role', 'tab');
+        tab.setAttribute('data-combo-tab', key);
+        tab.setAttribute('aria-controls', `feast-combo-panel-${key}`);
+        tab.onclick = () => { if (!busy()) selectTab(key); };
+        tab.onkeydown = (event) => {
+          if (busy() || !['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+          event.preventDefault();
+          const index = tabButtons.indexOf(tab);
+          const next = event.key === 'Home' ? 0 : event.key === 'End' ? 2 : (index + (event.key === 'ArrowRight' ? 1 : 2)) % 3;
+          selectTab(tabButtons[next].getAttribute('data-combo-tab'), true);
+        };
+        tabButtons.push(tab);
+        tabs.appendChild(tab);
+        const panel = el('section');
+        panel.id = `feast-combo-panel-${key}`;
+        panel.setAttribute('role', 'tabpanel');
+        panel.setAttribute('aria-labelledby', tab.id);
+        panels.set(key, panel);
+      }
+      wrap.appendChild(tabs);
+      for (const [key, cards, custom] of [['presets', data.presets, false], ['custom', data.custom, true]]) {
+        const grid = el('div', 'feast-combo-grid');
+        if (cards?.length) for (const card of cards) grid.appendChild(setCard(card, custom));
+        else grid.appendChild(el('div', 'feast-empty', custom ? t.comboNone : t.comboEmpty));
+        panels.get(key).appendChild(grid);
+      }
+      panels.get('build').appendChild(buildZone());
+      for (const panel of panels.values()) wrap.appendChild(panel);
+      selectTab(activeSubtab);
+      syncBusy();
+      setViewScrollTop(root, wrap, outerScroll);
+      const candidates = Array.from(wrap.querySelectorAll('.feast-chip'));
+      const selectedButtons = Array.from(wrap.querySelectorAll('[data-combo-remove-id]'));
+      const focusTarget = focusCandidateId
+        ? candidates.find((node) => node.getAttribute('data-combo-candidate-id') === focusCandidateId)
+        : focusSelectedId
+          ? selectedButtons.find((node) => node.getAttribute('data-combo-remove-id') === focusSelectedId)
+          : focusSearch || (focusMore && !wrap.querySelector('[data-combo-more="true"]'))
+            ? searchInput
+            : focusMore
+              ? wrap.querySelector('[data-combo-more="true"]')
+              : focusFilter
+                ? Array.from(wrap.querySelectorAll('select')).find((node) => node.getAttribute('data-combo-filter') === focusFilter)
+                : focusNode;
+      if (focusTarget) {
+        try { focusTarget.focus({ preventScroll: true }); } catch { /* Older hosts may not retain focus. */ }
+        if (focusTarget === focusNode && typeof focusSel?.start === 'number') {
+          try { focusTarget.setSelectionRange(focusSel.start, focusSel.end); } catch { /* Ignore a stale cursor range. */ }
+        }
+      }
+      restoreActionFocus();
+      const pick = wrap.querySelector('.feast-pick');
+      if (pick) pick.scrollTop = pickScroll;
+      rendered = true;
+      rememberBrowse(false);
+    }
+    function dispose() {
+      if (disposed) return;
+      if (rendered) rememberBrowse();
+      disposed = true;
+      request++;
+      ticker?.dispose?.();
+      for (const node of scrollNodes) node.removeEventListener('scroll', onScroll);
+      ctx.signal?.removeEventListener?.('abort', dispose);
+    }
+    ctx.signal?.addEventListener?.('abort', dispose, { once: true });
+    await refresh();
+    if (alive()) {
+      // Retain the pre-existing waiting-strip ticker; no new polling timer is added.
+      ticker = ctx.interval?.(() => {
+        if (!alive() || !pendingBox) return;
+        const left = remainMin(pendingBox.p);
+        if (left <= 0) {
+          pendingBox.el.textContent = t.pendingGone;
+          pendingBox = null;
+          return;
+        }
+        pendingBox.el.textContent = t.pendingLeft(left);
+      }, 20_000);
+    }
+    return { dispose };
+  },
+};
+
+
 const historyPanel = {
   async mount(ctx) {
     const t = tableFor(ctx.language);
+    const memories = t === TABLE.zh
+      ? { title: '她念念不忘的几道', count: (count) => `吃过 ${count} 次` }
+      : { title: 'Dishes she remembers fondly', count: (count) => `Eaten ${count} ${count === 1 ? 'time' : 'times'}` };
     const root = ctx.root;
     if (ctx.signal?.aborted) return { dispose() {} };
     const firstLoad = el('div', 'feast-empty', t.loading);
@@ -1842,7 +2776,7 @@ const historyPanel = {
     if (!alive()) { firstLoad.remove(); return { dispose() {} }; }
     root.classList.add('feast');
     const style = el('style');
-    style.textContent = CSS;
+    style.textContent = INSIGHT_CSS + CSS + VISUAL_CSS;
     root.appendChild(style);
     const tools = el('div', 'feast-history-tools');
     const refresh = el('button', null, t.historyRefresh);
@@ -1999,6 +2933,21 @@ const historyPanel = {
         stats.appendChild(stat);
       }
       sections.push(block(t.historyOverview, stats));
+      const { heatmap, recentTaste } = historyVisuals(data.recent, t);
+      const heat = el('div');
+      heat.appendChild(heatmap);
+      const heatLegend = el('div', 'feast-chart-legend');
+      t.historyHeatLevels.forEach((label, index) => {
+        const entry = el('span');
+        const key = el('i', 'feast-heat-key');
+        key.setAttribute('data-level', index);
+        key.setAttribute('aria-hidden', 'true');
+        entry.append(key, document.createTextNode(label));
+        heatLegend.appendChild(entry);
+      });
+      heat.appendChild(heatLegend);
+      heat.appendChild(el('p', 'feast-note feast-history-note', t.historyHeatmapHint));
+      sections.push(block(t.historyHeatmap, heat));
       if(ctx.language==='en')sections.push(el('p','feast-history-note',t.uiContentLanguage));
       if (data.total === 0 && !data.recent.length) {
         const empty = el('div');
@@ -2012,7 +2961,18 @@ const historyPanel = {
       const profile = el('div');
       if (data.profile?.avg) {
         profile.appendChild(el('h3', 'feast-history-subtitle', t.historyEatenChart));
-        profile.appendChild(tasteRadar(data.profile.avg, t));
+        profile.appendChild(tasteRadar(data.profile.avg, t, recentTaste));
+        if (recentTaste) {
+          const legend = el('div', 'feast-chart-legend feast-radar-legend');
+          for (const [label, className] of [[t.historyTasteAll, 'feast-radar-key'], [t.historyTasteRecent, 'feast-radar-key is-recent']]) {
+            const entry = el('span');
+            const key = el('i', className);
+            key.setAttribute('aria-hidden', 'true');
+            entry.append(key, document.createTextNode(label));
+            legend.appendChild(entry);
+          }
+          profile.appendChild(legend);
+        }
         const graph = tasteRows(data.profile.avg);
         graph.classList.add('feast-history-chart');
         graph.setAttribute('role', 'group');
@@ -2027,6 +2987,7 @@ const historyPanel = {
       } else {
         profile.appendChild(el('p', 'feast-line feast-history-note', t.historyNoGraph));
       }
+      profile.appendChild(historyInsights(data, ctx.language));
       const likeCount = Number.isFinite(data.profile?.preferenceCount) ? data.profile.preferenceCount : null;
       if (likeCount !== null) {
         profile.appendChild(el('p', 'feast-line feast-history-note', t.historyExplicitLikes.replace('{count}', String(likeCount))));
@@ -2044,6 +3005,18 @@ const historyPanel = {
         profile.appendChild(details);
       }
       sections.push(block(t.profile, profile));
+      if (data.favorites?.length) {
+        const cards = el('div', 'feast-memory-cards');
+        for (const memory of data.favorites.slice(0, 6)) {
+          const card = el('article', 'feast-liked-memory');
+          card.setAttribute('data-memory-id', memory.id);
+          card.appendChild(el('h3', 'feast-history-subtitle', memory.name));
+          card.appendChild(el('p', 'feast-note', [memory.cuisine, memories.count(memory.count)].filter(Boolean).join(' · ')));
+          if (memory.note) card.appendChild(el('blockquote', 'feast-memory-note', memory.note));
+          cards.appendChild(card);
+        }
+        sections.push(block(memories.title, cards));
+      }
       if (data.top?.length) {
         const list = el('ul', 'feast-list feast-history-list');
         for (const item of data.top) {
@@ -2113,13 +3086,14 @@ const historyPanel = {
  * 「此刻」不调 momentLine：那是给模型看的，末尾带着「不用特意跟主人汇报」。
  * 服务端 list 给的是 nowItem（当前那一段）和 nowMinute，这里自己拼句子。
  */
+
 const todayPanel = {
   async mount(ctx) {
     const t = tableFor(ctx.language);
     const root = ctx.root;
     root.classList.add('feast');
     const style = el('style');
-    style.textContent = CSS;
+    style.textContent = INSIGHT_CSS + CSS + VISUAL_CSS;
     root.appendChild(style);
 
     const navHost = el('div', 'feast-date-navigation'); root.appendChild(navHost);
@@ -2204,6 +3178,62 @@ const todayPanel = {
     }
     /** 服务端给的 nowMinute 只对「今天」有意义；看往期时不能高亮。 */
     const isToday = () => (viewing ?? data?.date) === data?.date;
+
+    function daylightRibbon(day, now) {
+      const host = mark(el('div', 'feast-daylight-host'), 'daylight');
+      const segments = [];
+      for (const item of Array.isArray(day?.items) ? day.items : []) {
+        const start = minuteOf(item?.start), end = minuteOf(item?.end);
+        if (start === null || end === null || end <= start) continue;
+        const segment = el('span', 'feast-daylight-segment');
+        const category = [item.category, item.displayCategory].find((value) => ['sleep', 'work', 'commute', 'meal', 'personal'].includes(value));
+        if (category) segment.setAttribute('data-category', category);
+        segment.style.left = `${start / 1440 * 100}%`;
+        segment.style.width = `${(end - start) / 1440 * 100}%`;
+        segment.title = `${item.start}–${item.end} ${typeof item.activity === 'string' ? item.activity : ''}`.trim();
+        segments.push(segment);
+      }
+      if (!segments.length) return host;
+      const ribbon = el('div', 'feast-daylight');
+      ribbon.setAttribute('role', 'group');
+      ribbon.setAttribute('aria-label', t.daylightRibbon);
+      const labels = el('div', 'feast-daylight-labels');
+      labels.append(el('span', null, '00:00'), el('span', null, '12:00'), el('span', null, '24:00'));
+      ribbon.appendChild(labels);
+      const track = el('div', 'feast-daylight-track');
+      track.append(...segments);
+      if (isToday() && !viewing && Number.isFinite(now) && now >= 0 && now < 1440) {
+        const cursor = el('span', 'feast-daylight-now');
+        const time = `${String(Math.floor(now / 60)).padStart(2, '0')}:${String(Math.floor(now % 60)).padStart(2, '0')}`;
+        cursor.style.left = `${now / 1440 * 100}%`;
+        cursor.setAttribute('role', 'img');
+        cursor.setAttribute('aria-label', `${t.dayNow} · ${time}`);
+        cursor.title = `${t.dayNow} · ${time}`;
+        track.appendChild(cursor);
+      }
+      ribbon.appendChild(track);
+      host.appendChild(ribbon);
+      return host;
+    }
+
+    function currentBadge(item, minute) {
+      const category = item?.category || item?.displayCategory;
+      const hasTime = Number.isFinite(minute) && minute >= 0 && minute < 1440;
+      if (!hasTime && !['sleep', 'meal'].includes(category)) return null;
+      const kind = category === 'sleep' ? 'moon' : category === 'meal' ? 'cup'
+        : minute < 360 || minute >= 1080 ? 'moon' : minute < 660 ? 'sun' : 'cup';
+      const badge = svgNode('svg', { class: 'feast-current-badge', viewBox: '0 0 24 24', role: 'img', 'aria-label': t.currentBadge[kind], 'data-kind': kind });
+      const title = svgNode('title');
+      title.textContent = t.currentBadge[kind];
+      badge.appendChild(title);
+      const paths = {
+        moon: 'M19 15.5A8 8 0 0 1 8.5 5 8 8 0 1 0 19 15.5Z',
+        sun: 'M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5',
+        cup: 'M5 9h12v5a6 6 0 0 1-12 0ZM17 10h2a2.5 2.5 0 0 1 0 5h-2M4 21h14M9 3v3M13 2v3',
+      };
+      badge.appendChild(svgNode('path', { d: paths[kind] }));
+      return badge;
+    }
 
     /**
      * 一天的时间线。now 给了就高亮落在 now 上的那一段、并把过去的压暗。
@@ -2999,6 +4029,7 @@ const todayPanel = {
       const identity = el('div', 'feast-today-identity');
       if (!staging) identity.appendChild(navHost);
       identity.appendChild(todayTop);
+      identity.appendChild(mark(rhythmStrip(data.rhythm, ctx.language), 'rhythm'));
       if (!data.workSchedulingError && typeof data.workSchedulingEnabled === 'boolean') {
         const workSwitch = el('button', null, data.workSchedulingEnabled ? t.workOff : t.workOn);
         workSwitch.setAttribute('aria-pressed', String(data.workSchedulingEnabled));
@@ -3010,20 +4041,36 @@ const todayPanel = {
       work.classList.add('feast-today-status');
       // 工作规则和编辑器放在下方的管理折叠区，先展示她的一天。
       const planCard = mark(el('div', 'feast-stat feast-current-plan'),'current');
-      planCard.appendChild(el('h2', 'feast-block-t', t.todayPlanTitle));
+      const currentHeading = el('div', 'feast-current-heading');
+      currentHeading.appendChild(el('h2', 'feast-block-t', t.todayPlanTitle));
+      planCard.appendChild(currentHeading);
       planCard.appendChild(el('div', 'feast-note', t.todayPlanDisclaimer));
       const nowMinute = Number.isFinite(data.nowMinute) ? data.nowMinute : minuteOf(data.nowHm);
       const now = data.nowItem ?? (data.today?.items ?? []).find((item) => {
         const start = minuteOf(item.start); const end = minuteOf(item.end);
         return start !== null && end !== null && nowMinute !== null && start <= nowMinute && nowMinute < end;
       });
+      const badge = currentBadge(now, nowMinute);
+      if (badge) currentHeading.appendChild(badge);
       const current = el('div', 'feast-stat-v');
       current.appendChild(document.createTextNode(now ? `${now.start}–${now.end} ${now.activity ?? ''}` : t.dayNothingNow));
       if (data.nowHm) current.appendChild(document.createTextNode(` · ${t.dayNowAt(data.nowHm)}`));
       planCard.appendChild(current);
       if (now?.location || now?.scene) current.appendChild(document.createTextNode(withPlace('', now.scene || now.location, ctx.language)));
+      const labels = el('div', 'feast-current-labels');
+      for (const [key, label, value] of [
+        ['outfit', t.outfitLabel, now?.outfit],
+        ['category', t.todayCategoryLabel, typeof now?.category === 'string' ? t.todayCategory[now.category] || now.category : ''],
+      ]) {
+        if (typeof value !== 'string' || !value.trim()) continue;
+        const tag = el('span', 'feast-current-label', `${label} · ${value.trim()}`);
+        tag.setAttribute('data-current-label', key);
+        labels.appendChild(tag);
+      }
+      if (labels.children.length) planCard.appendChild(labels);
       const timelineCard = el('section', 'feast-timeline-card');
       timelineCard.setAttribute('data-today-island', 'timeline');
+      timelineCard.appendChild(daylightRibbon(data.today, nowMinute));
       timelineCard.appendChild(planCard);
       home.appendChild(timelineCard);
       const tomorrow = mark(el('div', 'feast-stat feast-tomorrow-preview'),'tomorrow');
@@ -3231,7 +4278,9 @@ const todayPanel = {
       const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
       const replace=(key,changed,protect=false)=>{if(!changed||protect)return;const old=island(live,key),fresh=island(detached,key);if(old&&fresh)replaceViewIsland(old,fresh);};
       replace('header',!equal([previous.today?.title,previous.today?.mood,previous.today?.dayType,previous.work,previous.workSchedulingEnabled,previous.retainedWork,previous.storageIssues],[next.today?.title,next.today?.mood,next.today?.dayType,next.work,next.workSchedulingEnabled,next.retainedWork,next.storageIssues]));
-      replace('current',!equal([previous.nowItem,previous.nowHm],[next.nowItem,next.nowHm]));
+      replace('current',!equal([previous.nowItem,previous.nowHm,previous.nowMinute,previous.today?.items],[next.nowItem,next.nowHm,next.nowMinute,next.today?.items]));
+      replace('daylight',!equal([previous.today?.items,previous.nowMinute,previous.nowHm],[next.today?.items,next.nowMinute,next.nowHm]));
+      replace('rhythm',!equal(previous.rhythm,next.rhythm));
       replace('next',!equal([previous.upcoming,previous.reminders,previous.pending,previous.together],[next.upcoming,next.reminders,next.pending,next.together]));
       replace('storage',!equal(previous.storageIssues,next.storageIssues));
       replace('actual-list',!equal(previous.actual,next.actual));
@@ -3296,891 +4345,5 @@ const todayPanel = {
  * 一起吃饭（0.16.0）：独立面板。
  * 菜单面板顶部还留着一条快捷会话条；把邀请、喂一口、加菜、散桌都放这里。
  * ------------------------------------------------------------------------- */
-const togetherPanel = {
-  async mount(ctx) {
-    const t = tableFor(ctx.language);
-    const root = ctx.root;
-    if (ctx.signal?.aborted) return { dispose() {} };
-    let disposed = false;
-    const alive = () => !disposed && !ctx.signal?.aborted;
-    root.classList.add('feast');
-    const style = el('style');
-    style.textContent = CSS;
-    root.appendChild(style);
-    const memory = await viewMemory(ctx, 'together');
-    if (!alive()) return { dispose() {} };
-    const status = el('div', 'feast-feedback feast-view-status');
-    status.setAttribute('role', 'status');
-    const wrap = el('div', 'feast-together-page');
-    root.append(status, wrap);
-    let data = null;
-    let activeTab = 'recommend';
-    let filter = { ...(memory.drafts.togetherFilter ?? {}) };
-    let allItems = [];
-    let recommendations = null;
-    let allLoaded = false;
-    let request = 0;
-    let msg = '';
-    let msgBad = false;
-    const drafts = memory.drafts;
-    const PAGE = 24;
-    let writing = false, readPending = false, loading = false, retryRead = null, savedNotice = '';
-    const lock = () => { for (const button of wrap.querySelectorAll('button')) button.disabled = true; };
-    function captureFocus() { const a=document.activeElement;return root.contains(a)?(a.getAttribute('aria-label')||a.textContent):null; }
-    function restoreFocus(name) { if(!name)return; const target=[...wrap.querySelectorAll('button,input,select')].find(n=>(n.getAttribute('aria-label')||n.textContent)===name);(target||wrap.querySelector('h2'))?.focus?.({preventScroll:true}); }
-
-    function showStatus(message = '', bad = false) {
-      if (!alive()) return;
-      status.className = 'feast-feedback feast-view-status' + (bad ? ' is-bad' : '');
-      status.setAttribute('role', bad ? 'alert' : 'status');status.setAttribute('aria-live', bad ? 'assertive' : 'polite');status.replaceChildren();
-      if (message) status.appendChild(el('span', null, message));
-      if(retryRead){const retry=el('button',null,t.uiRetry);retry.onclick=async()=>{if(loading||retry.disabled)return;retry.disabled=true;try{await retryRead();}finally{if(alive())retry.disabled=false;}};status.appendChild(retry);}
-    }
-    function say(message, bad = false) { msg = message || ''; msgBad = bad === true; showStatus(msg, msgBad); }
-
-    async function load(keepMessage = false, opts = {}) {
-      if (!alive()) return false;
-      if (activeTab === 'recommend' && recommendations && !opts.force) { render(); return; }
-      if (activeTab === 'all' && allLoaded && !opts.force && !opts.append) { render(); return; }
-      const focusName = captureFocus();
-      loading = true;
-      const tab = activeTab;
-      const current = ++request;
-      // Keep the old page until its replacement has loaded successfully.
-      if (!data) wrap.replaceChildren(el('div', 'feast-empty', t.loading));
-      const args = tab === 'recommend'
-        ? [{ count: 6, exclude: opts.exclude ?? [] }]
-        : [{ ...filter, limit: PAGE, offset: opts.append ? allItems.length : 0 }];
-      try {
-        const next = await ctx.invoke(tab === 'recommend' ? 'suggest' : 'list', args);
-        if (!alive() || current !== request || tab !== activeTab) return;
-        if (next?.ok === false) throw new Error(next.message || t.uiRefreshFailed);
-        data = next;
-        if (tab === 'recommend') recommendations = Array.isArray(next.items) ? next.items : [];
-        else {
-          const page = Array.isArray(next.items) ? next.items : [];
-          allItems = opts.append ? [...allItems, ...page] : page;
-          allLoaded = true;
-        }
-        if (retryRead) { msg = readPending ? savedNotice || t.uiReadUpdated : t.sayOk; msgBad = false; }
-        readPending = false; retryRead = null;
-        if (!keepMessage) { msg = ''; msgBad = false; }
-        render();restoreFocus(focusName);return true;
-      } catch {
-        if (!alive() || current !== request || tab !== activeTab) return;
-        if (!data) wrap.replaceChildren();
-        if(opts.saved)readPending=true;
-        retryRead=()=>load(true,{...opts,force:true,saved:false});
-        say(!data?t.uiInitialFailed:readPending?t.uiSavedRefreshFailed:t.uiRefreshFailed,true);
-        if(readPending)lock();return false;
-      } finally { if(alive()&&current===request)loading=false; }
-    }
-    async function act(method, args = []) {
-      if (!alive() || writing || readPending || loading) return;
-      const focusName=captureFocus();writing=true;retryRead=null;savedNotice='';lock();
-      try {
-        const r = await ctx.invoke(method, args);
-        if (!alive()) return;
-        if(r?.ok===false){say(r.message||t.uiActionFailed,true);return;}
-        if(method==='invite')drafts.inviteDraft='';
-        if(method==='take')drafts.noteDraft='';
-        savedNotice=method==='invite'?t.uiInviteSent:t.uiActionDone;say(savedNotice);
-        // A successful write is never repeated by the read retry.
-        const exclude = recommendations?.map((item) => item.id) ?? [];
-        recommendations=null;allLoaded=false;
-        await load(true,{force:true,exclude,reset:activeTab==='all',saved:true});
-      } catch (err) {
-        if (alive()) { readPending=true;retryRead=()=>load(true,{force:true});say(t.uiActionUncertain,true); }
-      } finally {
-        writing=false;
-        if(alive()){render();if(readPending)lock();restoreFocus(focusName);}
-      }
-    }
-
-    function render() {
-      if (!alive() || !data) return;
-      const tg = data.together ?? { active: false, invite: null, lastEnd: null };
-      wrap.replaceChildren();
-      if(ctx.language==='en')wrap.appendChild(el('p','feast-note',t.uiContentLanguage));
-      const strip = el('div', 'feast-together');
-      const head = el('div', 'feast-together-h');
-      if (tg.active) {
-        const heading=el('h2', 'feast-daily-title', `🍽 ${t.togetherNow(tg.elapsedMin)}`);heading.tabIndex=-1;head.appendChild(heading);
-        const end = el('button', null, t.togetherEnd);
-        end.onclick = () => void act('end');
-        head.appendChild(end);
-      } else { const heading=el('h2','feast-daily-title',tg.invite?t.togetherHerAsk(tg.invite.leftMin):`🍽 ${t.togetherPageIdle}`);heading.tabIndex=-1;head.appendChild(heading); }
-      if (tg.active) head.appendChild(el('span', 'feast-dim', tg.starter === 'her' ? t.togetherStartedByHer : t.togetherStartedByOwner));
-      strip.appendChild(head);
-
-      if (tg.active) {
-        if (tg.empty) {
-          const wait = el('div', 'feast-together-row');
-          wait.appendChild(el('span', null, t.togetherPageEmpty(tg.emptyLeftMin)));
-          strip.appendChild(wait);
-        }
-        const row = el('div', 'feast-together-row');
-        if (data.pending) row.appendChild(el('span', null, t.togetherOnTable(data.pending.remaining)));
-        if (data.pending?.left?.length) row.appendChild(el('span', 'feast-dim', data.pending.left.join('、')));
-        if (tg.biteCount) row.appendChild(el('span', null, t.togetherBites(tg.biteCount)));
-        strip.appendChild(row);
-        const bar = el('div', 'feast-together-bar');
-        if (tg.backPending) {
-          const ask = el('span', null, t.togetherBack(tg.backPending.name));
-          const yes = el('button', 'feast-btn-primary', t.togetherBackOk);
-          yes.onclick = () => void act('reply', [{ ok: true }]);
-          const no = el('button', null, t.togetherBackNo);
-          no.onclick = () => void act('reply', [{ ok: false }]);
-          bar.append(ask, yes, no);
-        }
-        const takePh = el('input', 'feast-search');
-        takePh.placeholder = t.togetherTakePh;
-        takePh.value = drafts.noteDraft ?? '';
-        takePh.oninput = () => { drafts.noteDraft = String(takePh.value ?? ''); };
-        takePh.setAttribute('aria-label', t.togetherOwnerAte);
-        const take = el('button', null, t.togetherTake);
-        take.onclick = () => {
-          const v = takePh.value.trim();
-          if (v) void act('take', [{ note: v }]);
-        };
-        bar.append(takePh, take);
-        strip.appendChild(bar);
-      } else if (tg.invite) {
-        strip.appendChild(el('p','feast-note',t.togetherDeclineHint));
-        const bar = el('div', 'feast-together-bar');
-        const yes = el('button', 'feast-btn-primary', t.togetherAccept);
-        yes.onclick = () => void act('accept');
-        const no = el('button', null, t.togetherDecline);
-        no.onclick = () => void act('decline');
-        bar.append(yes, no);
-        strip.appendChild(bar);
-      } else {
-        const bar = el('div', 'feast-together-bar');
-        const note = el('input', 'feast-search feast-invite-note');
-        note.placeholder = t.togetherInvitePh;note.setAttribute('aria-label',t.togetherInvitePh);
-        note.value = drafts.inviteDraft ?? '';
-        note.oninput = () => { drafts.inviteDraft = String(note.value ?? ''); };
-        const inv = el('button', 'feast-btn-primary', t.togetherInvite);
-        inv.onclick = () => {
-          const said = String(note.value ?? '').trim();
-          void act('invite', [said ? { note: said } : undefined]);
-        };
-        bar.append(note, inv);
-        strip.appendChild(bar);
-      }
-      strip.appendChild(el('p','feast-note',t.togetherIntro));
-      wrap.appendChild(strip);
-      if (!tg.active) {
-        if (tg.lastEnd) wrap.appendChild(el('div', 'feast-count', t.togetherLastEnd(togetherWhy(tg.lastEnd.why))));
-        const preview = block(t.togetherPreview);
-        const picks = el('div', 'feast-together-picks feast-together-preview');
-        for (const dish of (recommendations ?? []).slice(0, 3)) {
-          const card = el('div', 'feast-block feast-together-dish');
-          card.appendChild(el('div', 'feast-card-n', dish.name));
-          card.appendChild(el('div', 'feast-card-m', `${dish.cuisine} · ${dish.category}`));
-          card.appendChild(tasteTags(dish, t));
-          const invite = el('button', 'feast-btn-primary', t.togetherInvite);
-          invite.setAttribute('aria-label', `${t.togetherInvite}: ${dish.name}`);
-          invite.disabled = Boolean(tg.invite);
-          invite.onclick = () => void act('invite', [{ note: [drafts.inviteDraft, t.inviteDish(dish.name)].filter(Boolean).join(' · ') }]);
-          card.appendChild(invite);
-          picks.appendChild(card);
-        }
-        preview.appendChild(picks);
-        wrap.appendChild(preview);
-        showStatus(msg, msgBad);if(writing||readPending)lock();
-        return;
-      }
-
-      const tabs = el('div', 'feast-together-tabs');
-      const recTab = el('button', null, t.togetherRecommendTab);
-      recTab.setAttribute('aria-pressed', String(activeTab === 'recommend'));
-      recTab.onclick = () => switchTab('recommend');
-      const allTab = el('button', null, t.togetherAllTab(data.total ?? 0));
-      allTab.setAttribute('aria-pressed', String(activeTab === 'all'));
-      allTab.onclick = () => switchTab('all');
-      tabs.append(recTab, allTab);
-      wrap.appendChild(tabs);
-
-      if (activeTab === 'recommend') renderRecommendations(tg);
-      else renderMenu(data);
-      wrap.appendChild(el('div', 'feast-count', t.togetherHint));
-      showStatus(msg, msgBad);if(writing||readPending)lock();
-    }
-
-    function switchTab(tab) {
-      if (tab === activeTab) return;
-      activeTab = tab;
-      ++request;
-      if (tab === 'recommend' && recommendations) render();
-      else if (tab === 'all' && allLoaded) render();
-      else void load();
-    }
-
-    function renderRecommendations(tg) {
-      const head = el('div', 'feast-together-h');
-      head.appendChild(el('h2', 'feast-block-t', tg.empty ? t.togetherAddTitle : t.togetherRecommendTitle));
-      head.appendChild(el('span', 'feast-dim', t.togetherRecommendHint));
-      const refresh = el('button', null, `↻ ${t.togetherReroll}`);
-      refresh.onclick = () => {
-        const exclude = recommendations?.map((item) => item.id) ?? [];
-        recommendations = null;
-        void load(false, { force: true, exclude });
-      };
-      head.appendChild(refresh);
-      wrap.appendChild(head);
-      const picks = el('div', 'feast-together-picks');
-      const items = Array.isArray(recommendations) ? recommendations : [];
-      if (!items.length) picks.appendChild(el('div', 'feast-together-empty', t.togetherRecommendEmpty));
-      for (const d of items) {
-        const card = el('div', 'feast-block feast-together-dish');
-        card.appendChild(el('div', 'feast-card-n', d.name));
-        card.appendChild(el('div', 'feast-card-m', `${d.cuisine} · ${d.category}`));
-        const tags = tasteTags(d, t);
-        if (d.eaten > 0) tags.appendChild(el('span', 'feast-tag', t.togetherEaten(d.eaten)));
-        if (tags.children.length) card.appendChild(tags);
-        const actions = el('div', 'feast-together-actions');
-        const feed = el('button', 'feast-btn-primary', t.togetherFeedThis);feed.setAttribute('aria-label',`${t.togetherFeedThis}: ${d.name}`);
-        feed.onclick = () => void act('feed', [d.id]);
-        const bite = el('button', null, t.togetherBiteThis);bite.setAttribute('aria-label',`${t.togetherBiteThis}: ${d.name}`);
-        bite.onclick = () => void act('bite', [d.id]);
-        actions.append(feed, bite);
-        card.appendChild(actions);
-        picks.appendChild(card);
-      }
-      wrap.appendChild(picks);
-      const all = el('button', null, `${t.togetherAllTab(data.total ?? 0)} →`);
-      all.onclick = () => switchTab('all');
-      wrap.appendChild(all);
-    }
-
-    function renderMenu(snapshot) {
-      const bar = el('div', 'feast-bar');
-      const search = el('input', 'feast-search');
-      search.type = 'search';
-      search.placeholder = t.togetherSearchPh;search.setAttribute('aria-label',t.togetherSearchPh);
-      search.value = filter.query ?? '';
-      const searchBtn = el('button', 'feast-btn-primary', t.uiSearch);
-      const apply = () => {
-        filter.query = String(search.value ?? '').trim();
-        drafts.togetherFilter = { ...filter };
-        void load(false, { force: true, reset: true });
-      };
-      search.onkeydown = (e) => { if (e.key === 'Enter') apply(); };
-      searchBtn.onclick = apply;
-      bar.append(search);
-      const cat = el('select');cat.setAttribute('aria-label',t.allCats);
-      cat.appendChild(option(t.allCats, ''));
-      for (const value of snapshot.categories ?? []) cat.appendChild(option(value, value));
-      cat.value = filter.category ?? '';
-      cat.onchange = () => {
-        filter.category = cat.value;
-        drafts.togetherFilter = { ...filter };
-        void load(false, { force: true, reset: true });
-      };
-      bar.appendChild(cat);
-      const cuisine = el('select');cuisine.setAttribute('aria-label',t.allCuisines);
-      cuisine.appendChild(option(t.allCuisines, ''));
-      for (const value of snapshot.cuisines ?? []) cuisine.appendChild(option(value, value));
-      cuisine.value = filter.cuisine ?? '';
-      cuisine.onchange = () => {
-        filter.cuisine = cuisine.value;
-        drafts.togetherFilter = { ...filter };
-        void load(false, { force: true, reset: true });
-      };
-      bar.append(cuisine, searchBtn);
-      wrap.appendChild(bar);
-      wrap.appendChild(el('div', 'feast-count', t.togetherAllCount(snapshot.matched ?? 0)));
-      if (!allItems.length) wrap.appendChild(el('div', 'feast-empty', t.togetherNoResult));
-      const grid = el('div', 'feast-together-menu');
-      for (const d of allItems) {
-        const row = el('div', 'feast-together-menu-item');
-        row.appendChild(el('b', null, d.name));
-        row.appendChild(el('span', 'feast-card-m', `${d.cuisine} · ${d.category}`));
-        const feed = el('button', 'feast-btn-primary', t.togetherFeedThis);feed.setAttribute('aria-label',`${t.togetherFeedThis}: ${d.name}`);
-        feed.onclick = () => void act('feed', [d.id]);
-        const bite = el('button', null, t.togetherBiteThis);bite.setAttribute('aria-label',`${t.togetherBiteThis}: ${d.name}`);
-        bite.onclick = () => void act('bite', [d.id]);
-        row.append(feed, bite);
-        grid.appendChild(row);
-      }
-      if (allItems.length) wrap.appendChild(grid);
-      if (allItems.length < (snapshot.matched ?? 0)) {
-        const more = el('button', null, t.togetherMore(Math.min(PAGE, snapshot.matched - allItems.length)));
-        more.onclick = () => void load(true, { force: true, append: true });
-        wrap.append(more, el('span', 'feast-count', t.togetherShown(allItems.length, snapshot.matched)));
-      }
-    }
-
-    function togetherWhy(why) {
-      return why === 'finished' ? t.togetherEndWhyFinished
-        : why === 'ttl' ? t.togetherEndWhyTtl
-          : why === 'her' ? t.togetherEndWhyHer : t.togetherEndWhyOwner;
-    }
-
-    await load();
-    const ticker=ctx.interval?.(()=>{if(alive()&&!writing&&!loading&&!readPending)void load(true,{force:true});},60_000);
-    return { dispose() { disposed = true;request++;ticker?.dispose?.();root.replaceChildren(); } };
-  },
-};
-
-const comboPanel = {
-  async mount(ctx) {
-    const t = tableFor(ctx.language);
-    const root = ctx.root;
-    if (ctx.signal?.aborted) return { dispose() {} };
-    const firstLoad = el('div', 'feast-empty', t.loading);
-    root.appendChild(firstLoad);
-    const memory = await viewMemory(ctx, 'combo');
-    const browse = memory.browse ?? {};
-    const draft = memory.drafts.combo ?? {};
-    const PAGE = 8;
-    const picked = new Map((Array.isArray(draft.picked) ? draft.picked : []).filter((id) => typeof id === 'string').map((id) => [id, true]));
-    let editing = typeof draft.editing === 'string' ? draft.editing : null;
-    let activeSubtab = editing || picked.size || draft.name ? 'build' : 'presets';
-    const build = {
-      filter: {
-        category: typeof browse.filter?.category === 'string' ? browse.filter.category : undefined,
-        cuisine: typeof browse.filter?.cuisine === 'string' ? browse.filter.cuisine : undefined,
-      },
-      q: typeof browse.q === 'string' ? browse.q : '',
-    };
-    // Start legacy browse state compactly; remember explicit expansion in this layout.
-    let shown = browse.candidatePageSize === PAGE ? Math.max(PAGE, Math.floor(Number(browse.shown) || PAGE)) : PAGE;
-    let outerScroll = Math.max(0, Number(browse.scrollTop) || 0);
-    let pickScroll = Math.max(0, Number(browse.pickScrollTop) || 0);
-    let data = null;
-    const seeds = new Map();
-    let pendingBox = null;
-    let confirmId = null;
-    let disposed = false;
-    let request = 0;
-    let loading = false;
-    let writing = false;
-    let refreshAfterWrite = false;
-    let rendered = false;
-    let ticker = null;
-    let actionFocus = null;
-    const alive = () => !disposed && !ctx.signal?.aborted;
-    const busy = () => loading || writing;
-    if (!alive()) return { dispose() {} };
-    root.classList.add('feast');
-    const style = el('style');
-    style.textContent = CSS;
-    root.appendChild(style);
-    const status = el('div', 'feast-line');
-    status.setAttribute('role', 'status');
-    status.setAttribute('data-combo-status', 'true');
-    const wrap = el('div', 'feast-combo-page');
-    root.appendChild(status);
-    root.appendChild(wrap);
-    firstLoad.remove();
-
-    const nameInput = el('input');
-    nameInput.className = 'feast-search';
-    nameInput.placeholder = t.comboNamePh;
-    nameInput.setAttribute('aria-label', t.comboNamePh);
-    nameInput.value = typeof draft.name === 'string' ? draft.name : '';
-    nameInput.oninput = () => syncDraft();
-    const searchInput = el('input');
-    searchInput.type = 'search';
-    searchInput.setAttribute('type', 'search');
-    searchInput.className = 'feast-search';
-    searchInput.placeholder = t.comboSearchPh;
-    searchInput.setAttribute('aria-label', t.comboSearchPh);
-    searchInput.value = build.q;
-    function searchChanged(e) {
-      if (!alive() || writing || e?.isComposing) return;
-      build.q = String(searchInput.value ?? '').trim();
-      shown = PAGE;
-      pickScroll = 0;
-      render({ resetPick: true });
-    }
-    searchInput.oninput = searchChanged;
-    searchInput.addEventListener('compositionend', searchChanged);
-
-    function syncDraft() {
-      const next = { name: String(nameInput.value ?? ''), picked: [...picked.keys()], editing };
-      const previous = memory.drafts.combo;
-      if (previous?.name === next.name && previous.editing === next.editing
-        && Array.isArray(previous.picked) && previous.picked.length === next.picked.length
-        && previous.picked.every((id, index) => id === next.picked[index])) return previous;
-      memory.drafts.combo = next;
-      return next;
-    }
-    function clearDraft(submitted = memory.drafts.combo) {
-      // A result from an old mount must not erase a newer mount's edits.
-      if (memory.drafts.combo !== submitted) return;
-      delete memory.drafts.combo;
-      if (!alive()) return;
-      editing = null;
-      picked.clear();
-      nameInput.value = '';
-      activeSubtab = 'custom';
-    }
-    function rememberBrowse(capture = true) {
-      if (capture && rendered) {
-        outerScroll = viewScrollTop(root, wrap);
-        const pick = wrap.querySelector('.feast-pick');
-        if (pick) pickScroll = pick.scrollTop;
-      }
-      memory.saveBrowse({ filter: { ...build.filter }, q: build.q, scrollTop: outerScroll, pickScrollTop: pickScroll, shown, candidatePageSize: PAGE });
-    }
-    function onScroll() { if (alive() && rendered) rememberBrowse(); }
-    const scrollNodes = [wrap];
-    for (let node = root; node && node !== document.body && node !== document.documentElement; node = node.parentElement ?? node.host) {
-      if (typeof node.addEventListener === 'function') scrollNodes.push(node);
-    }
-    for (const node of scrollNodes) node.addEventListener('scroll', onScroll, { passive: true });
-    function showStatus(message = '', bad = false) {
-      if (!alive()) return;
-      status.className = `feast-line${bad ? ' is-bad' : ''}`;
-      status.replaceChildren();
-      if (message) status.appendChild(el('span', null, message));
-      if (bad) {
-        const retry = el('button', null, t.uiRetry);
-        retry.onclick = () => { if (!busy()) void refresh(); };
-        status.appendChild(retry);
-      }
-    }
-    function syncBusy() {
-      if (!alive()) return;
-      for (const button of wrap.querySelectorAll('button')) button.disabled = busy();
-      for (const input of wrap.querySelectorAll('input, select')) input.disabled = writing;
-    }
-    function remainMin(p) {
-      const ttl = Number(p?.ttlMin) || 30;
-      const at = Number(p?.at) || 0;
-      const leftMs = at + ttl * 60_000 - Date.now();
-      return leftMs <= 0 ? 0 : Math.ceil(leftMs / 60_000);
-    }
-    function newSeed(id) { return `${id}|${Date.now().toString(36)}`; }
-
-    function rememberActionFocus() {
-      const active = root.activeElement ?? document.activeElement;
-      actionFocus = active?.getAttribute?.('data-combo-action') ?? actionFocus;
-    }
-    function restoreActionFocus() {
-      if (!actionFocus || !alive()) return;
-      const active = root.activeElement ?? document.activeElement;
-      if (active && root.contains(active) && !active.getAttribute?.('data-combo-action')) { actionFocus = null; return; }
-      const node = Array.from(wrap.querySelectorAll('[data-combo-action]')).find((button) => button.getAttribute('data-combo-action') === actionFocus && !button.closest('[role="tabpanel"]')?.hidden) ?? wrap.querySelector('[aria-selected="true"]');
-      if (!node) return;
-      if (node.disabled) return;
-      node.focus({ preventScroll: true });
-      actionFocus = null;
-    }
-    async function refresh({ afterWrite = false, previewId = null } = {}) {
-      if (!alive()) return false;
-      const current = ++request;
-      rememberActionFocus();
-      loading = true;
-      refreshAfterWrite = refreshAfterWrite || afterWrite;
-      if (!data) wrap.replaceChildren(el('div', 'feast-empty', t.loading));
-      showStatus(data ? t.uiUpdating : '');
-      syncBusy();
-      try {
-        // Commit data and seeds together, so a failed preview cannot change the served table.
-        const bare = await ctx.invoke('list', [{ resolve: false }]);
-        if (!alive() || current !== request) return false;
-        const cards = [...(bare.presets ?? []), ...(bare.custom ?? [])];
-        const nextSeeds = new Map();
-        for (const c of cards) nextSeeds.set(c.id, c.id === previewId ? newSeed(c.id) : (seeds.get(c.id) ?? newSeed(c.id)));
-        const next = await ctx.invoke('list', [{ seeds: Object.fromEntries(nextSeeds) }]);
-        if (!alive() || current !== request) return false;
-        data = next;
-        seeds.clear();
-        for (const [id, seed] of nextSeeds) seeds.set(id, seed);
-        const liveDishes = new Set((data.items ?? []).map((d) => d.id));
-        for (const id of picked.keys()) if (!liveDishes.has(id)) picked.delete(id);
-        if (editing && !(data.custom ?? []).some((c) => c.id === editing)) editing = null;
-        if (build.filter.category && !(data.categories ?? []).includes(build.filter.category)) build.filter.category = undefined;
-        const cuisines = build.filter.category ? (data.categoryCuisines?.[build.filter.category] ?? []) : (data.cuisines ?? []);
-        if (build.filter.cuisine && !cuisines.includes(build.filter.cuisine)) build.filter.cuisine = undefined;
-        if (picked.size || editing || nameInput.value) syncDraft();
-        else delete memory.drafts.combo;
-        loading = false;
-        refreshAfterWrite = false;
-        confirmId = null;
-        showStatus();
-        render();
-        return true;
-      } catch {
-        if (!alive() || current !== request) return false;
-        loading = false;
-        if (!data) wrap.replaceChildren();
-        showStatus(refreshAfterWrite ? t.uiSavedRefreshFailed : t.uiRefreshFailed, true);
-        syncBusy();
-        restoreActionFocus();
-        return false;
-      }
-    }
-    async function writeAction(method, args, { message, clearBuilder = false } = {}) {
-      if (!alive() || busy()) return;
-      const submitted = memory.drafts.combo;
-      rememberActionFocus();
-      writing = true;
-      confirmId = null;
-      showStatus(method === 'save' ? t.comboSaving : t.uiUpdating);
-      syncBusy();
-      let result;
-      try {
-        result = await ctx.invoke(method, args);
-      } catch (err) {
-        if (alive()) toast(root, ctx, t.failed(err?.message ?? err), true);
-        writing = false;
-        if (alive()) { showStatus(); render(); }
-        return;
-      }
-      if (!result?.ok) {
-        if (alive()) toast(root, ctx, result?.message ?? t.sayNo, true);
-        writing = false;
-        if (alive()) { showStatus(); render(); }
-        return;
-      }
-      if (clearBuilder) clearDraft(submitted);
-      if (!alive()) { writing = false; return; }
-      const receipt = method === 'save' ? (args[0]?.id ? t.comboUpdated : t.comboSaved)(result.combo?.name ?? args[0]?.name ?? '')
-        : method === 'remove' ? t.comboDeleted : (result.message ?? t.sayOk);
-      toast(root, ctx, message ? message(result) : receipt);
-      // The write has completed. Retry below is read-only even when this refresh fails.
-      render();
-      await refresh({ afterWrite: true });
-      writing = false;
-      syncBusy();
-      restoreActionFocus();
-    }
-
-    function pendingStrip(p) {
-      const strip = el('div', 'feast-strip');
-      const isTable = p.isTable || (p.total ?? 1) > 1;
-      const title = isTable ? `${t.comboTable}${p.tableName ? ` · ${p.tableName}` : ''}` : p.name;
-      strip.appendChild(el('b', null, `🍽 ${title}`));
-      if (isTable) {
-        const n = Number(p.remaining ?? p.left?.length ?? 0);
-        const total = Number(p.total ?? n);
-        strip.appendChild(el('span', 'feast-dim', t.comboLeft(n, total)));
-        if (p.left?.length) strip.appendChild(el('span', 'feast-dim', p.left.join('、')));
-      } else {
-        strip.appendChild(el('span', 'feast-dim', `${t.pending} · ${t.pendingHint}`));
-      }
-      const left = el('span', 'feast-left', t.pendingLeft(remainMin(p)));
-      strip.appendChild(left);
-      pendingBox = { el: left, p };
-      return strip;
-    }
-    function setCard(c, isCustom) {
-      const card = el('div', 'feast-set');
-      if (data?.pending?.comboId && data.pending.comboId === c.id) card.className += ' is-cur';
-      const h = el('div', 'feast-set-h');
-      h.appendChild(el('span', 'feast-set-n', c.name));
-      h.appendChild(el('span', 'feast-set-m', [t.comboSize(c.size), c.line].filter(Boolean).join(' · ')));
-      card.appendChild(h);
-      if (c.desc) card.appendChild(el('div', 'feast-set-d', c.desc));
-      if (c.dishes?.length) {
-        const row = el('div', 'feast-set-dishes');
-        for (const d of c.dishes) row.appendChild(el('span', null, d.name));
-        card.appendChild(row);
-      } else if (c.missing?.length) {
-        card.appendChild(el('div', 'feast-miss', t.comboMissing(c.missing.join('；'))));
-      }
-      const acts = el('div', 'feast-set-acts');
-      const preview = el('button', null, t.comboPick);
-      preview.setAttribute('aria-label', `${t.comboPick}: ${c.name}`);
-      preview.setAttribute('data-combo-action', `preview:${c.id}`);
-      preview.onclick = () => { if (alive() && !busy()) void refresh({ previewId: c.id }); };
-      acts.appendChild(preview);
-      const serve = el('button', 'feast-btn-primary', t.comboServe);
-      serve.setAttribute('aria-label', `${t.comboServe}: ${c.name}`);
-      serve.setAttribute('data-combo-action', `serve:${c.id}`);
-      serve.onclick = () => void writeAction('serve', [{ id: c.id, seed: seeds.get(c.id) }], {
-        message: (r) => t.served(`${c.name}（${r.dishes?.length ?? c.size}）`),
-      });
-      acts.appendChild(serve);
-      if (isCustom) {
-        const edit = el('button', null, t.comboEdit);
-        edit.setAttribute('aria-label', `${t.comboEdit}: ${c.name}`);
-        edit.setAttribute('data-combo-action', `edit:${c.id}`);
-        edit.onclick = () => {
-          if (!alive() || busy()) return;
-          editing = c.id;
-          activeSubtab = 'build';
-          picked.clear();
-          const live = new Set((data.items ?? []).map((d) => d.id));
-          for (const id of c.picked ?? (c.dishes ?? []).map((d) => d.id)) if (live.has(id)) picked.set(id, true);
-          nameInput.value = c.name;
-          syncDraft();
-          render();
-        };
-        acts.appendChild(edit);
-        const del = el('button', null, confirmId === c.id ? t.comboConfirmRemove : t.comboRemove);
-        del.setAttribute('aria-label', `${confirmId === c.id ? t.comboConfirmRemove : t.comboRemove}: ${c.name}`);
-        del.setAttribute('data-combo-action', `remove:${c.id}`);
-        del.onclick = () => {
-          if (!alive() || busy()) return;
-          if (confirmId !== c.id) { confirmId = c.id; render(); return; }
-          void writeAction('remove', [c.id]);
-        };
-        acts.appendChild(del);
-      }
-      card.appendChild(acts);
-      return card;
-    }
-    function buildZone() {
-      const box = el('div', 'feast-build');
-      box.appendChild(el('h2', 'feast-block-t', editing ? `${t.comboEdit} · ${t.comboBuild}` : t.comboBuild));
-      const bar = el('div', 'feast-build-bar');
-      const catSel = el('select');
-      catSel.setAttribute('aria-label', t.allCats);
-      catSel.setAttribute('data-combo-filter', 'category');
-      catSel.appendChild(option(t.allCats, ''));
-      for (const c of data?.categories ?? []) catSel.appendChild(option(c, c));
-      catSel.value = build.filter.category ?? '';
-      catSel.onchange = () => {
-        if (!alive() || writing) return;
-        build.filter.category = catSel.value || undefined;
-        const ok = build.filter.category ? (data?.categoryCuisines?.[catSel.value] ?? []) : (data?.cuisines ?? []);
-        if (build.filter.cuisine && !ok.includes(build.filter.cuisine)) build.filter.cuisine = undefined;
-        shown = PAGE;
-        render({ resetPick: true });
-      };
-      bar.appendChild(catSel);
-      const cuiSel = el('select');
-      cuiSel.setAttribute('aria-label', t.allCuisines);
-      cuiSel.setAttribute('data-combo-filter', 'cuisine');
-      cuiSel.appendChild(option(t.allCuisines, ''));
-      const cuisines = build.filter.category ? (data?.categoryCuisines?.[build.filter.category] ?? []) : (data?.cuisines ?? []);
-      for (const c of cuisines) cuiSel.appendChild(option(c, c));
-      cuiSel.value = build.filter.cuisine ?? '';
-      cuiSel.onchange = () => {
-        if (!alive() || writing) return;
-        build.filter.cuisine = cuiSel.value || undefined;
-        shown = PAGE;
-        render({ resetPick: true });
-      };
-      bar.appendChild(cuiSel);
-      bar.appendChild(searchInput);
-      box.appendChild(bar);
-      const list = (data?.items ?? []).filter((d) => {
-        if (build.filter.category && d.category !== build.filter.category) return false;
-        if (build.filter.cuisine && d.cuisine !== build.filter.cuisine) return false;
-        if (build.q) {
-          const query = build.q.toLocaleLowerCase();
-          const fields = [d.name, d.cuisine, d.category, d.region, ...(d.keywords ?? [])];
-          if (!fields.some((value) => String(value ?? '').toLocaleLowerCase().includes(query))) return false;
-        }
-        return true;
-      });
-      box.appendChild(el('h3', 'feast-block-t', t.comboCandidates));
-      const grid = el('div', 'feast-pick');
-      grid.addEventListener('scroll', onScroll, { passive: true });
-      for (const d of list.slice(0, shown)) {
-        const on = picked.has(d.id);
-        const chip = el('button', `feast-chip${on ? ' is-on' : ''}`);
-        chip.setAttribute('data-combo-candidate-id', d.id);
-        chip.setAttribute('aria-pressed', String(on));
-        chip.appendChild(el('span', 'feast-chip-n', `${on ? '✓ ' : ''}${d.name}`));
-        chip.appendChild(el('span', 'feast-chip-m', `${d.cuisine} · ${d.category}`));
-        chip.onclick = () => {
-          if (!alive() || busy()) return;
-          if (picked.has(d.id)) picked.delete(d.id);
-          else if (picked.size >= (data?.max ?? 12)) {
-            toast(root, ctx, t.comboLimit(data?.max ?? 12), true);
-            return;
-          } else picked.set(d.id, true);
-          syncDraft();
-          render({ focusCandidateId: d.id });
-        };
-        grid.appendChild(chip);
-      }
-      if (!list.length) grid.appendChild(el('div', 'feast-empty', t.comboNoCandidates));
-      box.appendChild(grid);
-      box.appendChild(el('div', 'feast-count', t.comboCandidateCount(Math.min(shown, list.length), list.length)));
-      if (shown < list.length) {
-        const more = el('button', null, t.more(Math.min(PAGE, list.length - shown)));
-        more.setAttribute('data-combo-more', 'true');
-        more.onclick = () => {
-          if (!alive() || busy()) return;
-          shown = Math.min(list.length, shown + PAGE);
-          render({ focusMore: true });
-        };
-        box.appendChild(more);
-      }
-
-      const selectedBox = el('div', 'feast-block');
-      selectedBox.appendChild(el('h3', 'feast-block-t', t.comboSelected));
-      const selectedList = el('div', 'feast-combo-selected');
-      const selectedDishes = [...picked.keys()].map((id) => data?.items?.find((dish) => dish.id === id)).filter(Boolean);
-      if (!selectedDishes.length) selectedList.appendChild(el('div', 'feast-count', t.comboNoSelected));
-      for (const dish of selectedDishes) {
-        const row = el('div', 'feast-combo-selected-item');
-        row.appendChild(el('span', null, `${dish.name} · ${dish.cuisine} · ${dish.category}`));
-        const remove = el('button', null, t.comboRemoveOne);
-        remove.setAttribute('data-combo-remove-id', dish.id);
-        remove.setAttribute('aria-label', t.comboRemoveDish(dish.name));
-        remove.onclick = () => {
-          if (!alive() || busy()) return;
-          const ids = [...picked.keys()];
-          const index = ids.indexOf(dish.id);
-          picked.delete(dish.id);
-          syncDraft();
-          render({ focusSelectedId: ids[index + 1] ?? ids[index - 1] ?? null, focusSearch: !ids[index + 1] && !ids[index - 1] });
-        };
-        row.appendChild(remove);
-        selectedList.appendChild(row);
-      }
-      selectedBox.appendChild(selectedList);
-      box.appendChild(selectedBox);
-      box.appendChild(el('div', 'feast-count', t.comboPicked(picked.size, data?.max ?? 12)));
-      box.appendChild(nameInput);
-      const acts = el('div', 'feast-set-acts');
-      const save = el('button', 'feast-btn-primary', editing ? t.comboEdit : t.comboBuild);
-      save.setAttribute('data-combo-action', 'save');
-      save.onclick = () => {
-        const payload = { name: String(nameInput.value ?? '').trim(), dishes: [...picked.keys()] };
-        if (editing) payload.id = editing;
-        void writeAction('save', [payload], { clearBuilder: true });
-      };
-      acts.appendChild(save);
-      const serveNow = el('button', null, t.comboServe);
-      serveNow.setAttribute('data-combo-action', 'serve-selected');
-      serveNow.setAttribute('aria-label', `${t.comboServe}: ${t.comboSelected}`);
-      serveNow.onclick = () => {
-        if (!alive() || busy()) return;
-        if (!picked.size) { toast(root, ctx, t.comboNoDish, true); return; }
-        const count = picked.size;
-        void writeAction('serve', [{ dishes: [...picked.keys()], name: String(nameInput.value ?? '').trim() || undefined }], {
-          clearBuilder: true,
-          message: (r) => t.served(`${r.combo?.name ?? t.comboTable}（${r.dishes?.length ?? count}）`),
-        });
-      };
-      acts.appendChild(serveNow);
-      if (editing) {
-        const cancel = el('button', null, t.sayCancel);
-        cancel.setAttribute('data-combo-action', 'cancel-edit');
-        cancel.onclick = () => {
-          if (!alive() || busy()) return;
-          clearDraft();
-          render();
-        };
-        acts.appendChild(cancel);
-      }
-      box.appendChild(acts);
-      box.appendChild(el('div', 'feast-set-d', t.comboHint));
-      return box;
-    }
-    function render({ resetPick = false, focusCandidateId = null, focusSelectedId = null, focusSearch = false, focusMore = false } = {}) {
-      if (!alive() || !data) return;
-      if (rendered) rememberBrowse();
-      if (resetPick) pickScroll = 0;
-      const a = root.activeElement ?? document.activeElement;
-      const focusNode = (a === searchInput || a === nameInput) ? a : null;
-      const focusFilter = a?.getAttribute?.('data-combo-filter') ?? null;
-      rememberActionFocus();
-      const focusSel = focusNode ? { start: focusNode.selectionStart, end: focusNode.selectionEnd } : null;
-      wrap.replaceChildren();
-      pendingBox = null;
-      if (data.pending) wrap.appendChild(pendingStrip(data.pending));
-      const tabs = el('div', 'feast-combo-tabs');
-      tabs.setAttribute('role', 'tablist');
-      tabs.setAttribute('aria-label', t.comboTable);
-      const panels = new Map();
-      const tabButtons = [];
-      const selectTab = (key, focus = false) => {
-        activeSubtab = key;
-        for (const button of tabButtons) {
-          const selected = button.getAttribute('data-combo-tab') === key;
-          button.setAttribute('aria-selected', String(selected));
-          button.tabIndex = selected ? 0 : -1;
-          if (selected && focus) button.focus({ preventScroll: true });
-        }
-        for (const [panelKey, panel] of panels) panel.hidden = panelKey !== key;
-      };
-      for (const [key, label] of [['presets', `${t.comboPresetTab} (${data.presets?.length ?? 0})`], ['custom', `${t.comboCustomTab} (${data.custom?.length ?? 0})`], ['build', t.comboBuild]]) {
-        const tab = el('button', null, label);
-        tab.id = `feast-combo-tab-${key}`;
-        tab.setAttribute('role', 'tab');
-        tab.setAttribute('data-combo-tab', key);
-        tab.setAttribute('aria-controls', `feast-combo-panel-${key}`);
-        tab.onclick = () => { if (!busy()) selectTab(key); };
-        tab.onkeydown = (event) => {
-          if (busy() || !['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
-          event.preventDefault();
-          const index = tabButtons.indexOf(tab);
-          const next = event.key === 'Home' ? 0 : event.key === 'End' ? 2 : (index + (event.key === 'ArrowRight' ? 1 : 2)) % 3;
-          selectTab(tabButtons[next].getAttribute('data-combo-tab'), true);
-        };
-        tabButtons.push(tab);
-        tabs.appendChild(tab);
-        const panel = el('section');
-        panel.id = `feast-combo-panel-${key}`;
-        panel.setAttribute('role', 'tabpanel');
-        panel.setAttribute('aria-labelledby', tab.id);
-        panels.set(key, panel);
-      }
-      wrap.appendChild(tabs);
-      for (const [key, cards, custom] of [['presets', data.presets, false], ['custom', data.custom, true]]) {
-        const grid = el('div', 'feast-combo-grid');
-        if (cards?.length) for (const card of cards) grid.appendChild(setCard(card, custom));
-        else grid.appendChild(el('div', 'feast-empty', custom ? t.comboNone : t.comboEmpty));
-        panels.get(key).appendChild(grid);
-      }
-      panels.get('build').appendChild(buildZone());
-      for (const panel of panels.values()) wrap.appendChild(panel);
-      selectTab(activeSubtab);
-      syncBusy();
-      setViewScrollTop(root, wrap, outerScroll);
-      const candidates = Array.from(wrap.querySelectorAll('.feast-chip'));
-      const selectedButtons = Array.from(wrap.querySelectorAll('[data-combo-remove-id]'));
-      const focusTarget = focusCandidateId
-        ? candidates.find((node) => node.getAttribute('data-combo-candidate-id') === focusCandidateId)
-        : focusSelectedId
-          ? selectedButtons.find((node) => node.getAttribute('data-combo-remove-id') === focusSelectedId)
-          : focusSearch || (focusMore && !wrap.querySelector('[data-combo-more="true"]'))
-            ? searchInput
-            : focusMore
-              ? wrap.querySelector('[data-combo-more="true"]')
-              : focusFilter
-                ? Array.from(wrap.querySelectorAll('select')).find((node) => node.getAttribute('data-combo-filter') === focusFilter)
-                : focusNode;
-      if (focusTarget) {
-        try { focusTarget.focus({ preventScroll: true }); } catch { /* Older hosts may not retain focus. */ }
-        if (focusTarget === focusNode && typeof focusSel?.start === 'number') {
-          try { focusTarget.setSelectionRange(focusSel.start, focusSel.end); } catch { /* Ignore a stale cursor range. */ }
-        }
-      }
-      restoreActionFocus();
-      const pick = wrap.querySelector('.feast-pick');
-      if (pick) pick.scrollTop = pickScroll;
-      rendered = true;
-      rememberBrowse(false);
-    }
-    function dispose() {
-      if (disposed) return;
-      if (rendered) rememberBrowse();
-      disposed = true;
-      request++;
-      ticker?.dispose?.();
-      for (const node of scrollNodes) node.removeEventListener('scroll', onScroll);
-      ctx.signal?.removeEventListener?.('abort', dispose);
-    }
-    ctx.signal?.addEventListener?.('abort', dispose, { once: true });
-    await refresh();
-    if (alive()) {
-      // Retain the pre-existing waiting-strip ticker; no new polling timer is added.
-      ticker = ctx.interval?.(() => {
-        if (!alive() || !pendingBox) return;
-        const left = remainMin(pendingBox.p);
-        if (left <= 0) {
-          pendingBox.el.textContent = t.pendingGone;
-          pendingBox = null;
-          return;
-        }
-        pendingBox.el.textContent = t.pendingLeft(left);
-      }, 20_000);
-    }
-    return { dispose };
-  },
-};
 
 export default { panels: { menu: menuPanel, together: togetherPanel, combo: comboPanel, history: historyPanel, today: todayPanel } };

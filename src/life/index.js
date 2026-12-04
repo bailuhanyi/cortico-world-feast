@@ -12,6 +12,6 @@ export * from './actual.js';
 export * from './wardrobe.js';
 export * from './places.js';
 export * from './funlink.js';
-export * from './maplink.js';
 export * from './storylink.js';
 export * from './threads.js';
+export * from './rhythm.js';

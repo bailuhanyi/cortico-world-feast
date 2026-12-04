@@ -63,8 +63,8 @@ const TOOL_SUMMARIES = {
     en: 'Change her mind: cover a stretch of the day with something else.',
   },
   feast_life_play: {
-    zh: '记一笔自己刚做完的事（自己的时间）：记了才知道今天做了几件。',
-    en: 'Log something she just did on her own time, so the day adds up.',
+    zh: '记一笔自己刚做完的事；可传 sourceRef 对当日仍保留的同来源记录防重。',
+    en: 'Log something she just did; optional sourceRef deduplicates retained records from the same source today.',
   },
   feast_life_thread: {
     zh: '留下以后还想继续的小事，或明确标为完成、放下；不自动把计划算作完成。',
@@ -162,8 +162,8 @@ export const feastDefinition = {
       {
         type: EVENT_LIFE_MOMENT,
         description: {
-          zh: '她换了一件事做（时段切换）：一句很轻的「这会儿在…」，用来补上系统前缀没法实时刷新的「此刻」。debounce 搭车投递，不打断、睡觉时段不推；origin 是 internal。在配置里可以关掉。',
-          en: 'She moved on to something else: one light line about what she is doing now, covering what the system prefix cannot refresh live. Debounced, never interrupts, never sent while asleep. Internal origin; can be switched off in config.',
+          zh: '她换了一件事做（时段切换）：一句很轻的「这会儿在…」，用来补上系统前缀没法实时刷新的「此刻」。debounce 搭车投递，不打断、睡觉时段不推；origin 是 internal。在配置里可以关掉。收到 feast.life.moment 切换事件并回应时，若当前会话存在 fun_home_room 工具，可顺手同步对应 activity 姿势与简短备注（只同步开启或切换，同一活动延续不重复调；无该工具则自然跳过）。',
+          en: 'She moved on to something else: one light line about what she is doing now, covering what the system prefix cannot refresh live. Debounced, never interrupts, never sent while asleep. Internal origin; can be switched off in config. When replying to a feast.life.moment transition event, if the current session has a fun_home_room tool, you may casually sync the matching activity pose and a brief note (only on start or change, not during the same activity; naturally skip if the tool is unavailable).',
         },
         trigger: 'debounce',
       },

@@ -6,7 +6,7 @@ import { test, report } from './harness.mjs';
 import {
   dayIn, eatenMarkOf, eatenSince, eatenTodayText, eatCount, effectiveMealSlots, hmIn, lastEaten, markNudged,
   minutesIn, newState, nextMealText, normalizeState, parseSlots, planTick, recordEat, recordReaction, rollover,
-  servedStillFresh, servedRemaining, setServed, skipToday, statusLine,
+  servedStillFresh, servedRemaining, setServed, skipToday, statusLine, WISHLIST_LIMIT,
 } from '../src/state.js';
 
 const TZ = 'Asia/Shanghai';
@@ -392,6 +392,43 @@ test('磁盘上的旧 eaten 记录没有 bite 字段 → 当成"自己吃掉的"
   const s = normalizeState({ eaten: [{ id: 'a', name: 'a', at: 1, by: 'owner' }] }, '2026-11-05');
   assert.equal(s.eaten[0].bite, false);
   assert.equal(eatenMarkOf(s.eaten[0]), '（主人端的）', '缺字段的旧记录仍是"端的"，不是"喂的"');
+});
+
+test('心愿单：旧档缺字段时无损补空数组，不改动原始对象和既有记忆', () => {
+  const legacy = newState('2026-11-04');
+  recordEat(legacy, { nowMs: 1, dish: { id: 'mapo-tofu', name: '麻婆豆腐' }, by: 'owner', bite: true });
+  recordReaction(legacy, { nowMs: 2, id: 'mapo-tofu', name: '麻婆豆腐', liked: true, note: '这一口很香' });
+  legacy.fired = { '11:30': 3 };
+  legacy.pending = { slot: '18:00', since: 4, lastNudgeAt: 4, retries: 1 };
+  legacy.skippedDay = legacy.day;
+  setServed(legacy, { nowMs: 5, ids: ['mapo-tofu', 'dongpo-pork'], name: '原来的桌' });
+  delete legacy.wishlist;
+  const original = structuredClone(legacy);
+  const migrated = normalizeState(legacy, '2026-11-05');
+  assert.deepEqual(migrated, { ...original, wishlist: [] });
+  assert.deepEqual(legacy, original);
+  assert.deepEqual(normalizeState(migrated, '2026-11-05'), migrated);
+  assert.deepEqual(normalizeState({ served: { id: 'mapo-tofu', at: 1 } }, '2026-11-05').served.ids, ['mapo-tofu']);
+});
+
+test('心愿单：仅收字符串、裁剪去重、遵守容量上限，跨天和再次归一化仍保留', () => {
+  const raw = { wishlist: [' mapo-tofu ', '', '  ', null, 7, {}, 'mapo-tofu', 'x'.repeat(90), 'x'.repeat(80),
+    ...Array.from({ length: WISHLIST_LIMIT + 20 }, (_, index) => `dish-${index}`)] };
+  const state = normalizeState(raw, '2026-11-05');
+  assert.equal(state.wishlist.length, WISHLIST_LIMIT);
+  assert.deepEqual(state.wishlist.slice(0, 3), ['mapo-tofu', 'x'.repeat(80), 'dish-0']);
+  assert.equal(new Set(state.wishlist).size, state.wishlist.length);
+  assert.ok(state.wishlist.every((id) => typeof id === 'string' && id.length <= 80));
+  const before = structuredClone(state.wishlist);
+  rollover(state, '2026-11-06');
+  assert.deepEqual(state.wishlist, before);
+  assert.deepEqual(normalizeState(state, state.day).wishlist, before);
+  for (const wishlist of [null, {}, 'mapo-tofu', 1]) {
+    assert.deepEqual(normalizeState({ wishlist }, state.day).wishlist, []);
+  }
+  const fresh = newState(state.day);
+  fresh.wishlist.push('one');
+  assert.deepEqual(newState(state.day).wishlist, []);
 });
 
 await report();

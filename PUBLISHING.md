@@ -1,6 +1,6 @@
 # 发布到 Coo 扩展市场
 
-> **本轮发布版本：0.18.0**。2026-11-30 实时查询 npm 官方 registry：`latest` 是 `0.17.0`（2026-11-29 发布），`0.17.0` 及以前都已占用、不能覆盖；正式发布 0.18.0 前仍须再查一次。`0.15.0`、`0.16.0` 从未单独发布，内容已并入 0.17.0。下方 `0.14.0` 的迁移说明是 2026-11-24 的历史快照，不代表当前线上状态。
+> **本轮发布候选：0.18.1**。2026-12-01 查询 npm 官方 registry：`latest` 为已发布的 `0.18.0`；正式发布 0.18.1 前仍须再次确认该版本未被占用。`0.15.0`、`0.16.0` 从未单独发布，内容已并入 0.17.0。下方 `0.14.0` 的迁移说明是历史快照，不代表当前线上状态。
 
 `0.14.0` 历史迁移说明：`lifePlaceSource` 枚举为 `legacy`、`story`、`off`，默认值 `null` 是宿主预合并默认值时的迁移哨兵；运行时按默认兼容行为解析并持久化 `legacy`。安装器对缺失/null 值按旧开关映射：旧 story 为 true 且旧 fun 不为 false → `story`；旧 fun 和 map 都为 false → `off`；否则 `legacy`。明确选择 `story` 时旧 fun 关闭不构成 veto，来源不可用不回退；`off` 保留手写菜单内容。旧键可保留以支持 `legacy` 细粒度兼容。当时配置卡为 43 项，默认值含 enabled 共 44 键（非当前配置计数）。
 
@@ -20,7 +20,7 @@
 
 ## 发布前检查
 
-本地版本 `0.18.0` 已在 [package.json](package.json) 和更新日志中同步。正式发布前仍须由维护者实时查询官方 registry，已存在版本不能覆盖，网络错误也不能当作版本空缺。
+本地版本 `0.18.1` 已在 [package.json](package.json) 和更新日志中同步。正式发布前仍须由维护者实时查询官方 registry，已存在版本不能覆盖，网络错误也不能当作版本空缺。
 
 ```powershell
 Set-Location 'E:\deep seek\feed-world'
@@ -38,8 +38,8 @@ git diff --check
 ## 打包核对
 
 ```powershell
-New-Item -ItemType Directory -Force '.tmp/release/0.18.0-final' | Out-Null
-npm.cmd pack --json --pack-destination .tmp/release/0.18.0-final --cache=.tmp/npm-release-cache
+New-Item -ItemType Directory -Force '.tmp/release/0.18.1-final' | Out-Null
+npm.cmd pack --json --pack-destination .tmp/release/0.18.1-final --cache=.tmp/npm-release-cache
 ```
 
 应包含运行源码、面板、图标、用户文档、自描述和 28 份菜品数据。不应包含测试、工具、运行记录、备份、凭据或 `.tmp`。按实际包清单及 integrity 核对，不复用旧版本归档。
@@ -66,11 +66,11 @@ npm.cmd publish --access public --tag latest --registry=https://registry.npmjs.o
 ## 发布后核对
 
 ```powershell
-npm.cmd view cortico-world-feast@0.18.0 version dist.integrity --json --registry=https://registry.npmjs.org
+npm.cmd view cortico-world-feast@0.18.1 version dist.integrity --json --registry=https://registry.npmjs.org
 npm.cmd view cortico-world-feast dist-tags --json --registry=https://registry.npmjs.org
 ```
 
-核对实际发布版本、`latest` 和归档 integrity。正常提交并推送相关 Git 改动，不强制覆盖远端；npm 发布核对成功后才创建和推送 `v0.18.0` 标签。npm 发布成功不代表 Coo 市场索引已更新。
+核对实际发布版本、`latest` 和归档 integrity。正常提交并推送相关 Git 改动，不强制覆盖远端；npm 发布核对成功后才创建和推送 `v0.18.1` 标签。npm 发布成功不代表 Coo 市场索引已更新。
 
 在 Coo 中更新后完全退出再重新打开，使进程加载新面板资源。0.18.0 的实机复核重点（B 档重构）：
 

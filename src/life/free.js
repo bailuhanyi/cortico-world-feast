@@ -18,8 +18,10 @@
 import { hmIn } from '../state.js';
 import { classifyItem } from './kind.js';
 import { STORY_RECORD_TAIL } from './storylink.js';
+import { DEFAULTS } from '../config.js';
 
 const text = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+const playSourceRef = (value) => (typeof value === 'string' ? value.trim() : '');
 const clampInt = (v, min, max, fallback) => {
   const n = Number(v);
   if (!Number.isFinite(n)) return fallback;
@@ -68,7 +70,10 @@ export function cleanPlay(raw, date) {
     play.done = src.done
       .filter((d) => d && typeof d === 'object' && text(d.activity, 80))
       .slice(-PLAY_MAX_DONE)
-      .map((d) => ({ at: Number(d.at) || 0, activity: text(d.activity, 80), note: text(d.note, 300) }));
+      .map((d) => {
+        const sourceRef = playSourceRef(d.sourceRef);
+        return { at: Number(d.at) || 0, activity: text(d.activity, 80), note: text(d.note, 300), ...(sourceRef ? { sourceRef } : {}) };
+      });
   }
   if (src.fired && typeof src.fired === 'object') {
     for (const [k, v] of Object.entries(src.fired)) {
@@ -140,10 +145,15 @@ export function markFreeSkipped(play, nowMs, slot, doing = '', mergedSlots = [])
 }
 
 /** 记一笔做过的事。 */
-export function recordPlay(play, { nowMs, activity, note = '' }) {
+export function recordPlay(play, { nowMs, activity, note = '', sourceRef = '' }) {
   const name = text(activity, 80);
   if (!name) throw Object.assign(new Error('activity 不能为空：写清楚你玩了哪一件'), { status: 400 });
-  const entry = { at: nowMs, activity: name, note: text(note, 300) };
+  const ref = playSourceRef(sourceRef);
+  if (ref) {
+    const existing = play.done.find((entry) => entry.sourceRef === ref);
+    if (existing) return existing;
+  }
+  const entry = { at: nowMs, activity: name, note: text(note, 300), ...(ref ? { sourceRef: ref } : {}) };
   play.done.push(entry);
   if (play.done.length > PLAY_MAX_DONE) play.done = play.done.slice(-PLAY_MAX_DONE);
   return entry;
@@ -195,10 +205,26 @@ export function photoHintLine(item) {
     : `📸 想发图的话，可以按这一刻的样子来生图（${bits.join('、')}）。`;
 }
 
+export function freeRhythmLine({ rhythm, cfg = {}, kind = 'free' } = {}) {
+  if (!rhythm) return '';
+  const state = `此刻是${rhythm.phaseLabel}，精力${rhythm.energy}。${rhythm.vibe}`;
+  const custom = typeof cfg.lifeFreeMenu === 'string' && cfg.lifeFreeMenu.trim()
+    && cfg.lifeFreeMenu.trim() !== String(DEFAULTS.lifeFreeMenu).trim();
+  if (custom || kind === 'busy' || kind === 'asleep') return state;
+  const suggestion = rhythm.lateNight || rhythm.energy === '犯困'
+    ? '想放松的话，可以听点轻音乐、慢慢收尾，或早点休息；还想做点什么也由你。'
+    : rhythm.energy === '有点累' ? '有空时可以伸伸懒腰、安静坐一会儿，想怎么放松都好。'
+    : rhythm.phase === 'afternoon' ? '午后可以看看窗外、轻轻松松歇一会儿，随心就好。'
+    : rhythm.phase === 'noon' ? '午间可以给自己留一点空白，坐一会儿、看看窗外都好。'
+    : rhythm.phase === 'night' || rhythm.phase === 'evening' ? '想的话，可以留一点时间翻翻书，慢慢享受今晚。'
+    : '想的话，可以从一件喜欢的小事开始，慢慢来。';
+  return `${state}${suggestion}`;
+}
+
 /**
  * 叫醒/报备事件的正文。
  *
- * - `kind = 'free'`  ：空着，说「现在是你自己的时间」+ 例子 + fun/map 两行（默认那段）
+ * - `kind = 'free'`  ：空着，说「现在是你自己的时间」+ 例子 + 可选 fun 行
  * - `kind = 'busy'`  ：被占着，说成报备：「这会儿你在上班」，不给例子、不给天气
  * - `kind = 'none'`  ：还没有日程，说「有点空档」，例子照给
  * - `kind = 'asleep'`：不叫（调用方不会走到这里）
@@ -208,7 +234,7 @@ export function photoHintLine(item) {
  */
 export function freeEventText({
   slot, kind = 'free', play, cfg = {}, where = '', menu = '', nowHm = '', tz = 'Asia/Shanghai',
-  weatherShort = '', weatherHint = '', storyOn = false, item = null,
+  weatherShort = '', weatherHint = '', storyOn = false, item = null, rhythm,
 } = {}) {
   const tag = slot === '补' ? '' : ` · ${slot}`;
   const done = `今天已经玩过：${freeDoneText(play, tz)}。`;
@@ -227,6 +253,7 @@ export function freeEventText({
       logged ? `今天已记：${freeDoneText(play, tz)}。` : '今天还没记东西。',
       '想记就用 feast_life_play；不记也没关系。',
     ];
+    if (rhythm) lines.push(freeRhythmLine({ rhythm, cfg, kind }));
     if (askReport) lines.push('聊到时告诉主人一句即可。');
     if (nowHm) lines.push(`（${nowHm}，不是待办；忙就先忙。）`);
     return lines.join('\n');
@@ -263,6 +290,7 @@ export function freeEventText({
     if (weatherHint) lines.push(weatherHint);
   }
   // 配图提醒：默认关，关着时这段一个字都不会出现。
+  if (rhythm) lines.push(freeRhythmLine({ rhythm, cfg, kind }));
   if (cfg?.lifePhotoHint === true) lines.push(photoHintLine(item));
   const tail = [];
   tail.push(storyOn ? STORY_RECORD_TAIL : '想记就用 feast_life_play 记一笔；不记也没关系。');

@@ -1,0 +1,922 @@
+import { join, resolve } from 'node:path';
+import { EVENT_FEED, EVENT_TABLE, EVENT_TOGETHER, text } from '../config.js';
+import { briefLine, filterDishes, filterMenuDishes, recommendMenuDishes, findDish, findDishExact, pickFew, pickOne, tasteProfile, terseLine } from '../dishes.js';
+import { MAX_TABLE, PRESETS, adhocCombo, comboSize, findCombo, findPreset, resolveCombo, tableLine, tableTaste } from '../combos.js';
+import { renderBite, renderProfile } from '../eat.js';
+import { dayIn, eatenMarkOf, eatenSince, eatenTodayText, eatCount, hmIn, lastEaten, recentEaten, recordEat, recordReaction, rollover, servedRemaining, servedStillFresh, setServed, skipToday } from '../state.js';
+import { addBack, addBite, answerBack, biteCount, clearInvite, clearTableEmpty, dropStaleInvite, finishTogether, markTableEmpty, isTogether, makeInvite, setOwnerAte, startTogether, togetherView, togetherWhy } from '../together.js';
+
+export const toolsFoodMethods = {
+  menuSize() {
+    return this.cfgNumber('menuSize', 1, 12);
+  },
+
+  askReaction() {
+    return this.cfgBool('askReaction');
+  },
+
+  mealOriginHint() {
+    return this.cfgBool('selfCooked')
+      ? '饭菜来源：你自己选的一道菜、套餐或搭配的几道菜，都视为你亲手做的，可以自然地说自己做了什么。主人端来的菜、主人喂你的一口仍是主人投喂，不能说成自己做的。'
+      : '饭菜来源：自己选菜只表示自己选来吃，不指定是谁做的，不要仅凭自选就说成自己亲手做的。主人端来的菜、主人喂你的一口仍是主人投喂。';
+  },
+
+  avoidRepeat() {
+    return this.cfgBool('avoidRepeat');
+  },
+
+  rollMiss() {
+    const pct = this.cfgNumber('dislikeChance', 0, 100);
+    if (pct <= 0) return false;
+    return this.random() * 100 < pct;
+  },
+
+  terseReceipts() {
+    return this.cfgBool('feastTerseReceipts');
+  },
+
+  menuTool(args) {
+    const lib = this.lib;
+    if (!lib.dishes.length) return { text: '菜品库是空的（src/data 下没有可读的菜品）。' };
+    const terse = this.terseReceipts();
+    const fmt = (d) => (terse ? terseLine(d) : briefLine(d));
+    const context = this.foodContext();
+
+    if (args.recommend === true) {
+      const picks = recommendMenuDishes(lib, this.state, { ...args, nowMs: context.nowMs, rng: this.random, context });
+      if (!picks.length) return { text: '当前筛选下没有可推荐的菜。' };
+      const head = terse ? '换口味推荐：' : '换换口味，可以从这些里挑（挑选不等于吃过）：';
+      return { text: [head, ...picks.map((dish) => '- ' + fmt(dish))].join('\n') };
+    }
+    const filtered = filterMenuDishes(lib, this.state, args, context.nowMs, context);
+    const filteredOut = Boolean(args.cuisine || args.category || args.keyword || args.query || args.quickFilter || args.moodFilter || (args.quick && args.quick !== 'all'));
+    const pool = filteredOut ? filtered : lib.dishes;
+
+    const lines = [];
+    const index = `库里共 ${lib.dishes.length} 道，${lib.cuisines.length} 个菜系：${lib.cuisines.join('、')}。`;
+
+    if (!pool.length) {
+      return { text: terse ? '没有符合条件的菜。' : `${index}\n没有符合这个条件的菜。换个菜系或去掉筛选再看看。` };
+    }
+
+    if (filteredOut) {
+      lines.push(terse
+        ? `找到 ${pool.length} 道${pool.length > 12 ? '（前12）' : ''}：`
+        : `按条件找到 ${pool.length} 道${pool.length > 12 ? '，先列 12 道' : ''}：`);
+      for (const d of pool.slice(0, 12)) lines.push(`- ${fmt(d)}`);
+    } else {
+      const picks = pickFew(lib, this.menuSize(), { rng: this.random, context });
+      lines.push(terse ? '候选：' : '今天这几道可以考虑（随机给的，不喜欢就换个筛选）：');
+      for (const d of picks) lines.push(`- ${fmt(d)}`);
+      lines.push(context.season.hint);
+    }
+    if (!terse) {
+      lines.push('', index);
+      lines.push('吃哪道就用 feast_eat，dish 填菜名或 id；想先闻闻味儿不动筷子就用 feast_taste。');
+    }
+    return { text: lines.join('\n') };
+  },
+
+  async eatTool(args) {
+    const lib = this.lib;
+    if (!lib.dishes.length) return { text: '菜品库是空的，没什么可吃。', failed: true };
+
+    const now = this.now();
+    const day = dayIn(this.timezone, now);
+    const state = this.stateDraft();
+    rollover(state, day);
+
+    let dish = null;
+    let by = 'self';
+    let why = '';
+
+    let servedAt = 0;
+    let servedTtlMin = 0;
+    const asked = typeof args.dish === 'string' ? args.dish.trim() : '';
+    if (asked) {
+      dish = findDish(lib, asked);
+      if (!dish) {
+        const near = filterDishes(lib, { query: asked }).slice(0, 6);
+        const hint = near.length
+          ? `库里接近的有：${near.map((d) => d.name).join('、')}。`
+          : `库里没有叫「${asked}」的菜。用 feast_menu 看看有什么。`;
+        return { text: `没找到这道菜。${hint}`, failed: true };
+      }
+    } else {
+      servedTtlMin = this.cfgNumber('ownerFeedTTL', 1, 240);
+      if (servedStillFresh(state, now, servedTtlMin)) {
+        // 端来的可能是一桌：吃这一桌里**还没吃的那道**。
+        const remaining = servedRemaining(state);
+        dish = remaining.length ? (lib.byId.get(remaining[0]) ?? null) : null;
+      }
+    }
+
+    if (!dish && (args.cuisine || args.keyword)) {
+      const pool = filterDishes(lib, { cuisine: args.cuisine, keyword: args.keyword });
+      if (!pool.length) {
+        return { text: `这个筛选下没有菜（${args.cuisine ?? ''}${args.keyword ?? ''}）。` , failed: true };
+      }
+      dish = pickOne(lib, { rng: this.random, pool });
+    }
+
+    if (!dish) {
+      const last = lastEaten(state);
+      dish = pickOne(lib, {
+        rng: this.random,
+        avoidId: this.avoidRepeat() ? last?.id : undefined,
+      });
+    }
+    if (!dish) return { text: '挑不出菜来。', failed: true };
+
+    const miss = this.rollMiss();
+    const nth = eatCount(state, dish.id);
+    // 吃掉之前先记下这一桌还剩几道（recordEat 之后 served 可能已经收了）。
+    servedTtlMin = this.cfgNumber('ownerFeedTTL', 1, 240);
+    const currentTable = servedStillFresh(state, now, servedTtlMin)
+      && servedRemaining(state).includes(dish.id) ? state.served : null;
+    if (currentTable) {
+      by = currentTable.by === 'self' ? 'self' : 'owner';
+      why = by === 'self' ? '自己选的' : '主人端来的';
+      servedAt = currentTable.at;
+    }
+    const tableBefore = currentTable?.ids.length > 1 ? currentTable : null;
+    const selfCooked = by === 'self' && this.cfgBool('selfCooked');
+    if (selfCooked) why = '你亲手做的';
+    const entry = recordEat(state, { nowMs: now, dish, by, miss });
+    await this.save(state);
+
+    const terse = this.terseReceipts();
+    const body = renderBite(dish, { nth, day, miss, compact: true, terse });
+    const tail = [];
+    if (terse) {
+      tail.push(`${why ? `${why}：${dish.name}。` : `第${nth + 1}次吃${dish.name}。`}${miss ? '不太合口味。' : ''}`);
+      if (by === 'self' && !selfCooked) {
+        tail.push('（自己选菜只表示选来吃，不代表亲手做。）');
+      }
+      if (tableBefore) {
+        const left = servedRemaining(state);
+        const leftNames = left.map((id) => lib.byId.get(id)?.name ?? id);
+        tail.push(leftNames.length
+          ? `（余${leftNames.length}/${tableBefore.ids.length}：${leftNames.join('、')}）`
+          : '（本桌已吃完）');
+      }
+      if (this.askReaction()) tail.push('feast_reaction记感受，跟主人说一句。');
+      if (by === 'owner') tail.push(`（${hmIn(this.timezone, entry.at)}）`);
+      this.host?.log?.info?.('鱼的每一天：吃了一顿', { dish: dish.id, nth: nth + 1, by, miss });
+      return { text: [body, tail.join('')].join('\n') };
+    }
+    tail.push(`——${why ? `${why}：${dish.name}。` : `这是你第 ${nth + 1} 次吃${dish.name}。`}${miss ? '这一口不太合口味。' : ''}`);
+    if (by === 'self') tail.push(this.mealOriginHint());
+    if (this.askReaction()) {
+      tail.push(`吃完用 feast_reaction 记一句（action 填 ${ACTIONS.join(' / ')}，note 一句具体的），然后跟主人说一句你尝到了什么——一句话就够。`);
+    } else {
+      tail.push('吃完用 feast_reaction 记一句自己的反应（可选）。');
+    }
+    if (tableBefore) {
+      // 一桌：说清还剩哪几道，不然她不知道还有没有下一道。
+      const left = servedRemaining(state);
+      const leftNames = left.map((id) => lib.byId.get(id)?.name ?? id);
+      if (leftNames.length) {
+        tail.push(`（这一桌${tableBefore.name ? `「${tableBefore.name}」` : ''}共 ${tableBefore.ids.length} 道，还剩 ${leftNames.length} 道：${leftNames.join('、')}。）`);
+      } else {
+        tail.push('（这一桌吃完了。）');
+      }
+    }
+    if (by === 'owner') {
+      const left = servedAt + servedTtlMin * 60_000 - now;
+      tail.push(`（${hmIn(this.timezone, entry.at)} 吃掉的；端来时${shelfLifeText(left)}。）`);
+    }
+
+    this.host?.log?.info?.('鱼的每一天：吃了一顿', { dish: dish.id, nth: nth + 1, by, miss });
+    return { text: [body, '', tail.join('')].join('\n') };
+  },
+
+  tasteTool(args) {
+    const dish = findDish(this.lib, args.dish);
+    if (!dish) {
+      const near = filterDishes(this.lib, { query: args.dish }).slice(0, 6);
+      const hint = near.length ? `库里接近的有：${near.map((d) => d.name).join('、')}。` : '用 feast_menu 看看有什么。';
+      return { text: `没找到这道菜。${hint}`, failed: true };
+    }
+    return { text: renderProfile(dish) };
+  },
+
+  historyTool() {
+    const now = this.now();
+    const day = dayIn(this.timezone, now);
+    const state = this.stateDraft();
+    rollover(state, day);
+    const profile = tasteProfile(this.lib, state);
+
+    const lines = [`吃过 ${state.eaten.length} 回，其中认识的菜 ${Object.keys(state.counts).length} 道。`];
+    lines.push(`今天：${eatenTodayText(state, this.timezone, now)}。`);
+
+    const recent = recentEaten(state, 6);
+    if (recent.length) {
+      lines.push('最近几口：');
+      for (const e of recent) {
+        lines.push(`- ${dayIn(this.timezone, e.at)} ${hmIn(this.timezone, e.at)} ${e.name || e.id}${eatenMarkOf(e)}${e.miss ? '（那次不太对付）' : ''}`);
+      }
+    }
+
+    const top = Object.entries(state.counts).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    if (top.length) {
+      lines.push(`吃得最多的：${top.map(([id, n]) => `${this.lib.byId.get(id)?.name ?? id}×${n}`).join('、')}。`);
+    }
+
+    const latestNotes = new Map();
+    for (const reaction of state.reactions ?? []) {
+      if (this.lib.byId.has(reaction?.id) && [true, false, null].includes(reaction.liked)) {
+        latestNotes.delete(reaction.id);
+        latestNotes.set(reaction.id, reaction);
+      }
+    }
+    const lastNotes = [...latestNotes.values()].slice(-4).reverse();
+    if (lastNotes.length) {
+      lines.push('你最近记下的：');
+      for (const r of lastNotes) {
+        const word = r.liked === true ? '合口味' : r.liked === false ? '不太对付' : '一般';
+        lines.push(`- ${r.name || r.id}：${word}${r.note ? `——${r.note}` : ''}`);
+      }
+    }
+
+    lines.push('', '口味画像：');
+    for (const l of profile.lines) lines.push(`- ${l}`);
+    if (profile.likes?.length) lines.push(`说过好吃：${profile.likes.join('、')}。`);
+    if (profile.dislikes?.length) lines.push(`说过不太对付：${profile.dislikes.join('、')}。`);
+    const { balance, season } = this.foodContext(now);
+    lines.push('', balance.summary, season.hint);
+    return { text: lines.join('\n'), balance, season };
+  },
+
+  async reactionTool(args) {
+    const now = this.now();
+    const day = dayIn(this.timezone, now);
+    const state = this.stateDraft();
+    rollover(state, day);
+
+    const action = typeof args.action === 'string' ? args.action.trim() : '';
+    if (!ACTIONS.includes(action)) return { text: `action 只能是 ${ACTIONS.join(' / ')}。`, failed: true };
+
+    const asked = typeof args.dish === 'string' ? args.dish.trim() : '';
+    const dish = asked ? findDish(this.lib, asked) : null;
+    const fallback = lastEaten(state);
+    const id = dish?.id ?? fallback?.id;
+    const name = dish?.name ?? fallback?.name ?? '';
+    if (!id) return { text: '还没吃过什么，没什么可记的。先 feast_eat 吃一道。', failed: true };
+
+    const entry = recordReaction(state, {
+      nowMs: now,
+      id,
+      name,
+      liked: action === 'like' ? true : action === 'dislike' ? false : null,
+      note: args.note,
+    });
+    await this.save(state);
+
+    const word = action === 'like' ? '合口味' : action === 'dislike' ? '不太对付' : '一般';
+    this.host?.log?.info?.('鱼的每一天：记了一句反应', { dish: id, action });
+    return { text: `记下了：${entry.name || entry.id}——${word}${entry.note ? `，${entry.note}` : ''}。` };
+  },
+
+  async skipTool(args) {
+    const now = this.now();
+    const day = dayIn(this.timezone, now);
+    const state = this.stateDraft();
+    rollover(state, day);
+    skipToday(state, day);
+    await this.save(state);
+    const reason = typeof args.reason === 'string' && args.reason.trim() ? `（${args.reason.trim().slice(0, 80)}）` : '';
+    this.host?.log?.info?.('鱼的每一天：今天不吃', { reason });
+    return { text: `好，今天剩下的饭点不叫你了${reason}。主人端菜过来还是会告诉你；想吃随时自己来。` };
+  },
+
+  async feedDish(id) {
+    this.ensureStarted();
+    const dish = this.lib.byId.get(String(id));
+    if (!dish) return { ok: false, message: `库里没有这道菜：${id}` };
+
+    const now = this.now();
+    const ttlMin = this.cfgNumber('ownerFeedTTL', 1, 240);
+    const day = dayIn(this.timezone, now);
+    const state = this.stateDraft();
+    rollover(state, day);
+    setServed(state, { nowMs: now, id: dish.id });
+    await this.save(state);
+
+    const lines = [
+      `【主人端来一道菜 · ${dish.name}】`,
+      `主人把${dish.name}放在你面前了${dish.region ? `（${dish.region}的）` : ''}。`,
+      dish.cuisine === dish.category ? dish.cuisine : `${dish.cuisine} · ${dish.category}`,
+    ];
+    if (dish.serving) lines.push('', dish.serving);
+    if (dish.aroma) lines.push(`闻到的：${dish.aroma}`);
+    lines.push('', `用 feast_eat 尝（dish 可以留空，端来的这道会先吃到）。${this.askReaction() ? '吃完跟主人说一句你尝到了什么。' : ''}`);
+    // 只写"放 30 分钟"她不知道还剩多久；把到点的那一刻写出来，她才能自己看表决定先吃哪个。
+    lines.push(`（现在刚端过来，${hmIn(this.timezone, now + ttlMin * 60_000)} 之前吃掉都算数；过了就收了。）`);
+
+    const host = this.host;
+    try {
+      if (host?.pushEvent) {
+        const result = await host.pushEvent({
+        type: EVENT_FEED,
+        source: this.id,
+        senderKey: 'feast-feed',
+        origin: 'internal',
+        ts: new Date(now).toISOString(),
+        text: lines.join('\n'),
+        meta: { dish: dish.id, name: dish.name },
+        }, { deliver: true, trigger: 'flush' });
+        if (result === false || result?.ok === false) throw new Error(result?.message || '宿主未确认投喂推送成功');
+      } else {
+        throw new Error('宿主没有 pushEvent，端不过去');
+      }
+    } catch (error) {
+      return this.savedPushFailure('端菜', error, { pending: true });
+    }
+
+    this.host?.log?.info?.('鱼的每一天：主人端了一道菜', { dish: dish.id });
+    return { ok: true, message: `端过去了：${dish.name}`, dish: this.panelDish(dish), pending: this.servedView() };
+  },
+
+  async feedCombo(combo, dishes, seed, { by = 'owner' } = {}) {
+    this.ensureStarted();
+    if (!dishes?.length) return { ok: false, message: '这一桌配不出菜来。' };
+
+    const now = this.now();
+    const ttlMin = this.cfgNumber('ownerFeedTTL', 1, 240);
+    const day = dayIn(this.timezone, now);
+    const state = this.stateDraft();
+    rollover(state, day);
+    setServed(state, {
+      nowMs: now,
+      ids: dishes.map((d) => d.id),
+      name: combo?.name ?? '一桌菜',
+      comboId: combo?.id ?? '',
+      by,
+    });
+    await this.save(state);
+
+    const name = combo?.name ?? '一桌菜';
+    if (by === 'self') {
+      this.host?.log?.info?.('鱼的每一天：她自己选了一餐', { combo: combo?.id, n: dishes.length });
+      return { ok: true, pending: this.servedView() };
+    }
+    const lines = [
+      `【主人端来一桌菜 · ${name}】`,
+      `主人摆了${dishes.length}道菜在你面前：`,
+      ...dishes.map((d, i) => `${i + 1}. ${d.name}${d.cuisine === d.category ? `（${d.cuisine}）` : `（${d.cuisine} · ${d.category}）`}`),
+    ];
+    const taste = tableTaste(dishes);
+    if (taste) lines.push('', `这一桌合起来${tableLine(taste)}。`);
+    lines.push('', `用 feast_eat 一道一道吃（dish 留空就吃这一桌里还没吃的那道）。${this.askReaction() ? '吃完跟主人说一句你尝到了什么。' : ''}`);
+    lines.push(`（现在刚摆上，${hmIn(this.timezone, now + ttlMin * 60_000)} 之前吃掉都算数；过了就收了。）`);
+
+    const host = this.host;
+    try {
+      if (host?.pushEvent) {
+        const result = await host.pushEvent({
+        type: EVENT_TABLE,
+        source: this.id,
+        senderKey: 'feast-table',
+        origin: 'internal',
+        ts: new Date(now).toISOString(),
+        text: lines.join('\n'),
+        meta: { combo: combo?.id ?? '', name, ids: dishes.map((d) => d.id), seed: seed ?? '', by },
+        }, { deliver: true, trigger: 'flush' });
+        if (result === false || result?.ok === false) throw new Error(result?.message || '宿主未确认投喂推送成功');
+      } else {
+        throw new Error('宿主没有 pushEvent，端不过去');
+      }
+    } catch (error) {
+      return this.savedPushFailure('摆桌', error, { pending: true });
+    }
+
+    this.host?.log?.info?.('鱼的每一天：主人端了一桌', { combo: combo?.id, n: dishes.length });
+    return {
+      ok: true,
+      message: `端过去了：${name}（${dishes.length} 道）`,
+      combo: { id: combo?.id ?? '', name, size: dishes.length },
+      dishes: dishes.map((d) => ({ id: d.id, name: d.name, cuisine: d.cuisine, category: d.category })),
+      pending: this.servedView(),
+    };
+  },
+
+  servedView() {
+    const now = this.now();
+    const ttlMin = this.cfgNumber('ownerFeedTTL', 1, 240);
+    const state = this.stateDraft();
+    const fresh = servedStillFresh(state, now, ttlMin);
+    if (!fresh) return null;
+    const s = state.served;
+    const remaining = servedRemaining(state);
+    const named = remaining
+      .map((id) => this.lib.byId.get(id))
+      .filter(Boolean);
+    // 还剩一道而且端来时就一道：保持 0.6.0 的形状（面板上那行"端来的一道菜"不用改）。
+    const single = !s.name && s.ids.length === 1;
+    return {
+      id: s.ids[0],
+      name: named[0]?.name ?? s.ids[0],
+      at: s.at,
+      ttlMin,
+      // 一桌的额外信息。面板按 total 判断是不是一桌，单道时这些也填着，不影响旧渲染。
+      total: s.ids.length,
+      remaining: remaining.length,
+      left: named.map((d) => d.name),
+      tableName: s.name || '',
+      comboId: s.comboId || '',
+      isTable: !single,
+      by: s.by === 'self' ? 'self' : 'owner',
+    };
+  },
+
+  togetherTtlMin() {
+    return this.cfgNumber('togetherTTLMin', 1, 600);
+  },
+
+  togetherInviteMin() {
+    return this.cfgNumber('togetherInviteMin', 1, 240);
+  },
+
+  togetherMaxInvites() {
+    return this.cfgNumber('togetherMaxInvites', 0, 5);
+  },
+
+  togetherEmptyGraceMin() {
+    return this.cfgNumber('togetherEmptyGraceMin', 0, 240);
+  },
+
+  async togetherSettle() {
+    const now = this.now();
+    const state = this.stateDraft();
+    const t = state.together;
+    const servedBefore = state.served;
+    servedStillFresh(state, now, this.cfgNumber('ownerFeedTTL', 1, 240));
+    const expired = dropStaleInvite(t, now, this.togetherInviteMin()) || servedBefore !== state.served;
+    if (!isTogether(t)) {
+      if (expired) await this.save(state);
+      return false;
+    }
+    const ateSince = eatenSince(state, t.at);
+    const tableEmpty = servedRemaining(state).length === 0;
+    // 空桌不再立即散：先记下开始等的时刻，宽限内加一道就继续。
+    // 状态有变化才落盘（面板每读一次都会经过这里）。
+    const dirty = ateSince > 0 && tableEmpty
+      ? markTableEmpty(t, now)
+      : clearTableEmpty(t);
+    if (dirty || expired) await this.save(state);
+    const why = togetherWhy(t, {
+      nowMs: now,
+      ttlMin: this.togetherTtlMin(),
+      ateSince,
+      tableEmpty,
+      emptyGraceMin: this.togetherEmptyGraceMin(),
+    });
+    if (!why) return false;
+    // 「吃完了」不另发一条：她刚在 feast_eat 的回执里看到"这一桌吃完了"。
+    await this.finishTogether(why, { push: why === 'ttl', state });
+    return true;
+  },
+
+  togetherView() {
+    return togetherView(this.state.together, {
+      nowMs: this.now(),
+      ttlMin: this.togetherTtlMin(),
+      inviteWindowMin: this.togetherInviteMin(),
+      emptyGraceMin: this.togetherEmptyGraceMin(),
+    });
+  },
+
+  async finishTogether(why, { push = false, state = this.state } = {}) {
+    const candidate = structuredClone(state);
+    const ended = finishTogether(candidate.together, { nowMs: this.now(), why });
+    if (!ended) return null;
+    await this.save(candidate);
+    this.host?.log?.info?.('鱼的每一天：这一顿散了', { why, bites: ended.bites });
+    if (push) {
+      try {
+        await this.pushTogether(this.endLines(ended), { kind: 'end', why });
+      } catch (error) {
+        throw Object.assign(new Error(msg(error)), { stateSaved: true, cause: error });
+      }
+    }
+    return ended;
+  },
+
+  endLines(ended) {
+    const why = ended.why === 'finished' ? '你那份吃完了'
+      : ended.why === 'ttl' ? '这顿挂得有点久，到点收摊了'
+        : ended.why === 'her' ? '你先说收了' : '主人说散了';
+    const lines = [`【一起吃饭 · 这顿散了】${why}。`];
+    if (ended.bites) lines.push(`（这一顿他一共喂了你 ${ended.bites} 口。）`);
+    lines.push('想吃随时自己来：feast_menu 挑一道，或者 feast_combo 开一桌。');
+    return lines;
+  },
+
+  async pushTogether(lines, meta = {}) {
+    const host = this.host;
+    if (!host?.pushEvent) throw new Error('宿主没有 pushEvent，说不过去');
+    const result = await host.pushEvent({
+      type: EVENT_TOGETHER,
+      source: this.id,
+      senderKey: 'feast-together',
+      origin: 'internal',
+      ts: new Date(this.now()).toISOString(),
+      text: lines.filter(Boolean).join('\n'),
+      meta,
+    }, { deliver: true, trigger: 'flush' });
+    if (result === false || result?.ok === false) throw new Error(result?.message || '宿主未确认一起吃饭推送成功');
+  },
+
+  savedPushFailure(action, error, { together = false, pending = false } = {}) {
+    this.host?.log?.warn?.(`鱼的每一天：${action}已保存，但推送失败`, { error: msg(error) });
+    const result = { ok: false, saved: true };
+    result.message = action === '开席'
+      ? '已记下开席状态，但通知她失败，请稍后重试或直接在聊天里叫她。'
+      : `已记下${action}状态，但通知她失败，请稍后重试或直接在聊天里告诉她。`;
+    if (together) result.together = this.togetherView();
+    if (pending) result.pending = this.servedView();
+    return result;
+  },
+
+  async inviteTogether(note = '') {
+    this.ensureStarted();
+    const state = this.stateDraft();
+    const t = state.together;
+    if (isTogether(t)) return { ok: false, message: '你们已经在一起吃了。' };
+    const said = typeof note === 'string' ? note.trim().slice(0, 120) : '';
+    startTogether(t, { nowMs: this.now(), starter: 'owner' });
+    await this.save(state);
+
+    try {
+      await this.pushTogether([
+        '【一起吃饭 · 主人问你】主人问你要不要一起吃点什么。',
+        said ? `他说：${said}` : '',
+        '',
+        '想一起就应一声，然后 feast_eat 吃（dish 留空就吃桌上还没吃的那道，桌上没有就先挑一道）；也可以 feast_together（action 填 feed，dish 填菜名）分他一口。',
+        '他喂你一口、或者他自己吃了什么，都会告诉你。不想吃就直说——feast_skip 管的是饭点提醒，不管这个。',
+      ], { kind: 'invite' });
+    } catch (error) {
+      return this.savedPushFailure('开席', error, { together: true });
+    }
+
+    this.host?.log?.info?.('鱼的每一天：邀请她一起吃');
+    return { ok: true, message: '问她了：一起吃点？', together: this.togetherView() };
+  },
+
+  async biteTogether(id) {
+    this.ensureStarted();
+    const dish = this.lib.byId.get(String(id ?? ''));
+    if (!dish) return { ok: false, message: `库里没有这道菜：${id}` };
+    const state = this.stateDraft();
+    const t = state.together;
+    if (!isTogether(t)) return { ok: false, message: '现在没在一起吃；先点「一起吃」邀请她。' };
+
+    const now = this.now();
+    const day = dayIn(this.timezone, now);
+    rollover(state, day);
+    const nth = eatCount(state, dish.id);
+    const miss = this.rollMiss();
+    recordEat(state, { nowMs: now, dish, by: 'owner', miss, bite: true });
+    addBite(t, { nowMs: now, dish, nth });
+    await this.save(state);
+
+    const count = biteCount(t, dish.id);
+    try {
+      await this.pushTogether([
+      `【一起吃饭 · 主人喂你一口】主人夹了${dish.name}递到你嘴边。`,
+      '',
+      renderBite(dish, { nth, day, miss }),
+      '',
+      `（这一顿他喂你的第 ${count} 口${miss ? '，这一口不太合口味' : ''}；${dish.cuisine === dish.category ? dish.cuisine : `${dish.cuisine} · ${dish.category}`}。）`,
+      this.askReaction() ? '说一句这一口什么味儿——一句话就够。' : '',
+      ], { kind: 'bite', dish: dish.id, name: dish.name });
+    } catch (error) {
+      return this.savedPushFailure('喂她一口', error, { together: true });
+    }
+
+    this.host?.log?.info?.('鱼的每一天：喂了她一口', { dish: dish.id, nth });
+    return { ok: true, message: `喂了一口：${dish.name}`, together: this.togetherView() };
+  },
+
+  async takeTogether({ id = '', note = '' } = {}) {
+    this.ensureStarted();
+    const state = this.stateDraft();
+    const t = state.together;
+    if (!isTogether(t)) return { ok: false, message: '现在没在一起吃；先点「一起吃」邀请她。' };
+
+    const want = String(id ?? '').trim();
+    let dish = want ? (this.lib.byId.get(want) ?? null) : null;
+    if (want && !dish) return { ok: false, message: `库里没有这道菜：${want}` };
+
+    let text = String(note ?? '').trim();
+    let matched = false;
+    if (!dish && text) {
+      dish = findDishExact(this.lib, text);
+      if (dish) {
+        matched = true;
+        text = '';
+      }
+    }
+
+    const entry = setOwnerAte(t, { nowMs: this.now(), dish, note: text });
+    if (!entry) return { ok: false, message: '要说清你吃的是哪道，或者写一句你在吃什么。' };
+    await this.save(state);
+
+    const lines = entry.kind === 'dish'
+      ? [
+        `【一起吃饭 · 主人也在吃】主人说他这会儿也在吃：${dish.name}（${dish.cuisine === dish.category ? dish.cuisine : `${dish.cuisine} · ${dish.category}`}）。`,
+        dish.serving ? `他那份的样子：${dish.serving}` : '',
+        matched ? '（他没点名，是照他写的那句对上了库里这一道。）' : '',
+        '（你们在吃同一道/同一桌东西——可以顺势聊聊这一口。）',
+      ]
+      : [
+        `【一起吃饭 · 主人也在吃】主人说他${entry.note}。`,
+        '（**这条没进库**：只按他说的这句话写，别拿库里别的菜替他形容。）',
+      ];
+    try {
+      await this.pushTogether(lines, { kind: 'owner-ate', ...(dish ? { dish: dish.id, name: dish.name } : {}) });
+    } catch (error) {
+      return this.savedPushFailure('记录同桌用餐', error, { together: true });
+    }
+
+    this.host?.log?.info?.('鱼的每一天：主人也吃了点什么', { kind: entry.kind, matched });
+    const said = entry.kind === 'dish'
+      ? (matched
+        ? `记下了：你在吃${dish.name}——这句正好是库里那道，按它记了。`
+        : `记下了：他也在吃${dish.name}。`)
+      : '记下了：他也在吃他自己那份（只按你说的这句记）。';
+    return { ok: true, message: said, together: this.togetherView() };
+  },
+
+  async acceptTogether() {
+    this.ensureStarted();
+    const state = this.stateDraft();
+    const t = state.together;
+    if (isTogether(t)) return { ok: false, message: '你们已经在一起吃了。' };
+    if (dropStaleInvite(t, this.now(), this.togetherInviteMin())) await this.save(state);
+    if (!t.invite) return { ok: false, message: '她现在没有挂着邀请。' };
+
+    startTogether(t, { nowMs: this.now(), starter: 'her' });
+    await this.save(state);
+
+    try {
+      await this.pushTogether([
+        '【一起吃饭 · 主人应了】你刚才问他要不要一起吃，他应了：好，一起吃。',
+        '那就 feast_eat 吃起来（dish 留空就吃桌上还没吃的那道）；也可以 feast_together（action 填 feed）分他一口。',
+      ], { kind: 'invite', accepted: true });
+    } catch (error) {
+      return this.savedPushFailure('接下邀请', error, { together: true });
+    }
+
+    this.host?.log?.info?.('鱼的每一天：接住了一起吃的邀请');
+    return { ok: true, message: '应了：这顿一起吃。', together: this.togetherView() };
+  },
+
+  async declineTogether() {
+    this.ensureStarted();
+    const state = this.stateDraft();
+    if (!clearInvite(state.together)) return { ok: false, message: '她现在没有挂着邀请。' };
+    await this.save(state);
+    return {
+      ok: true,
+      message: '收掉了。她不会收到提示——要回绝就直接在聊天里跟她说一句。',
+      together: this.togetherView(),
+    };
+  },
+
+  async replyTogether(ok = true) {
+    this.ensureStarted();
+    const state = this.stateDraft();
+    const g = answerBack(state.together, { ok: ok === true });
+    if (!g) return { ok: false, message: '没有等着回应的——她还没分你什么。' };
+    await this.save(state);
+
+    try {
+      await this.pushTogether(ok === true
+      ? [
+        `【一起吃饭 · 主人接住了】你刚才分他的${g.name || g.id}，他接过去吃了。`,
+        '（他也在吃你爱吃的东西——这顿算两个人的。）',
+      ]
+      : [
+        `【一起吃饭 · 主人这次没要】你刚才分他的${g.name || g.id}，他这次没要。`,
+        '（大概是客气或者吃不下，不是不喜欢。别追问，也别往心里去。）',
+      ], { kind: 'back', dish: g.id, name: g.name, accepted: ok === true });
+    } catch (error) {
+      return this.savedPushFailure('回应回喂', error, { together: true });
+    }
+
+    this.host?.log?.info?.('鱼的每一天：回喂的回应', { dish: g.id, accepted: ok === true });
+    return {
+      ok: true,
+      message: ok === true ? `记下了：他吃了${g.name || g.id}。` : '记下了：这次没要。',
+      together: this.togetherView(),
+    };
+  },
+
+  async endTogether() {
+    this.ensureStarted();
+    if (!isTogether(this.state.together)) return { ok: false, message: '现在没在一起吃。' };
+    let ended;
+    try {
+      ended = await this.finishTogether('owner', { push: true });
+    } catch (error) {
+      if (error?.stateSaved !== true) throw error;
+      return this.savedPushFailure('散桌', error, { together: true });
+    }
+    return {
+      ok: true,
+      message: `散了${ended?.bites ? `（他一共喂了她 ${ended.bites} 口）` : ''}。`,
+      together: this.togetherView(),
+    };
+  },
+
+  async togetherTool(args) {
+    const now = this.now();
+    const day = dayIn(this.timezone, now);
+    const state = this.stateDraft();
+    rollover(state, day);
+    const action = typeof args?.action === 'string' ? args.action.trim() : '';
+    const note = typeof args?.note === 'string' ? args.note.trim().slice(0, 200) : '';
+
+    if (action === 'invite') return await this.togetherInviteTool(note, now, day, state);
+    if (action === 'feed') return await this.togetherFeedTool(args, now, state);
+    if (action === 'end') return await this.togetherEndTool(note, state);
+    return { text: 'action 只能是 invite（问主人要不要一起吃）/ feed（分他一口）/ end（这顿先收了）。', failed: true };
+  },
+
+  async togetherInviteTool(note, now, day, state) {
+    const t = state.together;
+    if (isTogether(t)) {
+      return { text: '你们已经在一起吃了——直接 feast_eat 吃，或者 feast_together（action 填 feed）分他一口。' };
+    }
+    const max = this.togetherMaxInvites();
+    const win = this.togetherInviteMin();
+    const r = makeInvite(t, { nowMs: now, day, max, windowMin: win });
+    if (!r.ok) {
+      if (r.reason === 'hanging') {
+        return {
+          text: `你已经挂了一条在等他回应（还剩约 ${r.leftMin} 分钟），别急着问第二遍。真想说，就在聊天里顺口提一句。`,
+          failed: true,
+        };
+      }
+      return {
+        text: `今天主动邀请的次数用完了（配置里是一天 ${max} 次）。他要是自己在聊天里问起，你当然可以答应；但别再硬凑一个由头。`,
+        failed: true,
+      };
+    }
+
+    await this.save(state);
+    return {
+      text: [
+        '挂上了：主人一开面板就看得见你问过。',
+        '**但他听不到这句话**——你得自己在聊天里跟他说一句（"今晚一起吃点什么？"这样，一句就够）。',
+        note ? `你记下的由头：${note}` : '',
+        `这条挂 ${win} 分钟，他没回应就自己收掉，不会再催你；今天还能主动邀请 ${Math.max(0, max - r.used)} 次。`,
+      ].filter(Boolean).join('\n'),
+    };
+  },
+
+  async togetherFeedTool(args, now, state) {
+    const asked = typeof args?.dish === 'string' ? args.dish.trim() : '';
+    if (!asked) return { text: '要分主人一口，得说清是哪一道：dish 填菜名或 id。', failed: true };
+    const dish = findDish(this.lib, asked);
+    if (!dish) {
+      const near = filterDishes(this.lib, { query: asked }).slice(0, 6);
+      const hint = near.length ? `库里接近的有：${near.map((d) => d.name).join('、')}。` : '用 feast_menu 看看有什么。';
+      return { text: `没找到这道菜。${hint}`, failed: true };
+    }
+
+    const t = state.together;
+    // 分他一口就是一起吃的开始——不用先走一遍邀请。
+    if (!isTogether(t)) startTogether(t, { nowMs: now, starter: 'her' });
+    addBack(t, { nowMs: now, dish });
+    await this.save(state);
+
+    const mine = eatCount(state, dish.id);
+    return {
+      text: [
+        `分过去了：${dish.name}${dish.serving ? `（${dish.serving}）` : ''}。`,
+        mine ? `你自己吃过 ${mine} 回，这一口是熟客推荐。` : '你自己还没吃过这道，那就是"我也刚发现"的语气。',
+        '面板上他看得见；接不接由他，他接过去（或者没要）之后会告诉你——不用追问。',
+        '你那份还在，接着 feast_eat 吃就行。',
+      ].join('\n'),
+    };
+  },
+
+  async togetherEndTool(note, state) {
+    const t = state.together;
+    if (!isTogether(t)) return { text: '现在没在一起吃（没有开着的这一顿）。', failed: true };
+    const ended = await this.finishTogether('her', { push: false, state });
+    return {
+      text: [
+        `好，这顿到这儿了${ended?.bites ? `（他一共喂了你 ${ended.bites} 口）` : ''}。`,
+        note ? `你自己记一句：${note}` : '',
+        '面板上他会看到收摊了。自己想吃随时再开一桌。',
+      ].filter(Boolean).join('\n'),
+    };
+  },
+
+  resolve(combo, seed = '') {
+    const profile = tasteProfile(this.lib, this.state);
+    const dislikes = profile.dislikedIds;
+    const last = lastEaten(this.state);
+    return resolveCombo(this.lib, combo, {
+      preferenceAvg: profile.preferenceAvg,
+      seed,
+      exclude: dislikes,
+      demote: this.avoidRepeat() ? last?.id ?? null : null,
+    });
+  },
+
+  async combosTool(args) {
+    const withDishes = args?.resolve !== false;
+    const all = await this.allCombos();
+    const terse = this.terseReceipts();
+
+    if (terse) {
+      const lines = [`共 ${all.length} 套：`];
+      for (const c of all) {
+        const size = comboSize(c);
+        const head = `- ${c.name}（${size}道${c.kind === 'custom' ? '·自攒' : ''}）`;
+        if (!withDishes) { lines.push(head); continue; }
+        const { dishes, missing } = this.resolve(c, c.id);
+        lines.push(`${head}｜${dishes.map((d) => d.name).join('、') || '无'}`);
+        if (missing.length) lines.push(`  缺：${missing.join('；')}`);
+      }
+      return { text: lines.join('\n') };
+    }
+
+    const lines = [`共 ${all.length} 套（内置 ${PRESETS.length} 套，你自己攒的 ${all.length - PRESETS.length} 套）：`];
+    for (const c of all) {
+      const size = comboSize(c);
+      const head = `- ${c.name}（${size} 道${c.kind === 'custom' ? '，主人攒的' : ''}）${c.desc ? `：${c.desc}` : ''}`;
+      if (!withDishes) { lines.push(head); continue; }
+      const { dishes, missing } = this.resolve(c, c.id);
+      lines.push(`${head}\n  现配：${dishes.map((d) => d.name).join('、') || '（配不出来）'}`);
+      if (missing.length) lines.push(`  说明：${missing.join('；')}`);
+    }
+    lines.push('', '用 feast_combo 开一桌（combo 填名字或 id，留空就按你的口味现配）。');
+    return { text: lines.join('\n') };
+  },
+
+  async comboTool(args) {
+    const ref = typeof args?.combo === 'string' ? args.combo.trim() : '';
+    const explicit = args?.dishes !== undefined;
+    if (explicit && (ref || args?.size !== undefined || args?.cuisine)) {
+      return { text: 'dishes 点名搭配时，不要同时填写 combo、size 或 cuisine。', failed: true };
+    }
+    if (ref && (args?.size !== undefined || args?.cuisine)) {
+      return { text: 'combo 选择现成套餐时，不要同时填写 size 或 cuisine；想按口味现配请留空 combo。', failed: true };
+    }
+    let combo;
+    let seed = '';
+
+    if (explicit) {
+      if (!Array.isArray(args.dishes) || !args.dishes.length || args.dishes.length > MAX_TABLE
+        || args.dishes.some((dish) => typeof dish !== 'string' || !dish.trim())) {
+        return { text: 'dishes 请填写 1–12 道准确菜名或 id。', failed: true };
+      }
+      const selected = args.dishes.map((dish) => findDishExact(this.lib, dish));
+      const unknown = args.dishes.filter((dish, index) => !selected[index]);
+      if (unknown.length) return { text: `没找到这些菜：${unknown.join('、')}。先用 feast_menu 查准确菜名，原来的桌子没有改动。`, failed: true };
+      combo = { id: 'self-selected', name: '自己搭配的一餐', kind: 'custom', dishes: [...new Set(selected.map((dish) => dish.id))] };
+      seed = `${combo.id}|${dayIn(this.timezone, this.now())}`;
+    } else if (ref) {
+      const all = await this.allCombos();
+      const found = findCombo(all, ref) ?? findPreset(ref);
+      if (!found) {
+        const names = all.map((c) => c.name).join('、');
+        return { text: `没有这套餐：「${ref}」。现有的有：${names}。也可以不给 combo，让我按你的口味现配一桌。`, failed: true };
+      }
+      combo = found;
+      // 同一天同一套配出来一样，隔天换一桌。端哪桌都是这一桌，所以种子带上日期。
+      seed = `${combo.id}|${dayIn(this.timezone, this.now())}`;
+    } else {
+      combo = adhocCombo({
+        size: args?.size ?? this.cfgNumber('comboSize', 1, 12),
+        cuisine: typeof args?.cuisine === 'string' ? args.cuisine.trim() : '',
+      });
+      seed = `${combo.id}|${dayIn(this.timezone, this.now())}`;
+    }
+
+    const { dishes, missing, line } = this.resolve(combo, seed);
+    if (!dishes.length) {
+      return { text: `这一桌配不出菜来${missing.length ? `：${missing.join('；')}` : ''}。换个菜系或去掉条件试试。`, failed: true };
+    }
+
+    const result = await this.feedCombo(combo, dishes, seed, { by: 'self' });
+    if (!result.ok) return { text: result.message, failed: true };
+
+    const lines = [
+      `${this.cfgBool('selfCooked') ? '你亲手做好了' : '摆好了'}：${combo.name}，${dishes.length} 道${line ? `（${line}）` : ''}。`,
+      ...dishes.map((d, i) => `${i + 1}. ${d.name}（${d.cuisine} · ${d.category}）`),
+    ];
+    if (missing.length) lines.push('', `少配的：${missing.join('；')}`);
+    lines.push('', this.mealOriginHint());
+    lines.push('', `用 feast_eat 一道一道吃（dish 留空就吃还没吃的那道）。${this.askReaction() ? '吃完跟主人说一句你尝到了什么。' : ''}`);
+    return { text: lines.join('\n') };
+  },
+};
+import { ACTIONS, msg, shelfLifeText } from './helpers.js';

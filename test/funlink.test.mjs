@@ -1,13 +1,6 @@
 /**
  * 「她自己的时间」↔ 娱乐时间（cortico-world-fun）联动测试。
  *
- * 钉住五件事（这五条任何一条松了，用户就会看到指向不存在工具的例子）：
- *   1. 娱乐时间装了并启用 → 叫醒事件的例子里多那一行；
- *   2. 没装 / 没启用 / config 读不到 / config 坏 → 那一行整段不出现；
- *   3. 地点来源设为 `off` → 装了也不加；
- *   4. 用户自己在菜单里抄过 fun_* → 不重复加；
- *   5. 读 config 全程不抛错（抛错会把 World 卸载）。
- *
  * 宿主、定时器、时钟都是假的，照 life-world.test.mjs 的做法。
  * 临时目录由 harness 登记，文件结束时只清理本次创建的独立目录。
  */
@@ -19,7 +12,9 @@ import { dirname, join } from 'node:path';
 import { tempDir, test, report } from './harness.mjs';
 import { FeastWorld } from '../src/world.js';
 import { DEFAULTS, EVENT_LIFE_FREE } from '../src/config.js';
-import { FUN_LINE, funMenuLine, readFunEnabled, withFunLine } from '../src/life/funlink.js';
+import { FUN_LINE, funMenuLine, withFunLine } from '../src/life/funlink.js';
+import { LIFE_PLACE_SOURCES, placeLinks, resolvePlaceSource } from '../src/life/places.js';
+import { linkedMenu, storyFreeHint } from '../src/life/storylink.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TMP_ROOT = join(HERE, '.tmp');
@@ -36,9 +31,7 @@ const FREE_SLOT = Date.parse(`${DAY}T21:05:00+08:00`);
 /**
  * 造一个「数据目录」：`<root>/data/home/companion`。
  *
- * 此 fixture 专门保留旧父目录布局：config 落在 `<root>/data/home/config.json`。
- * 真正宿主优先传 botDir/config.json；未传时还支持 dataDir/config.json，
- * 只有同级文件缺失才兼容这里的父目录路径，不能把这份 fixture 当作唯一部署布局。
+ * 故意在旧读取路径放入外部配置，确认它不能控制本包提示。
  */
 async function makeDataDir(configWorlds = null) {
   const root = await tempDir('funlink-', TMP_ROOT);
@@ -86,78 +79,110 @@ async function makeWorld({ now = () => FREE_SLOT, cfg = {}, dataDir } = {}) {
 // 纯函数
 // --------------------------------------------------------------------------
 
-test('funMenuLine：装了才给那一行，没装给空串', () => {
-  assert.equal(funMenuLine('a\nb', true, {}), FUN_LINE);
-  assert.equal(funMenuLine('a\nb', false, {}), '');
-  assert.equal(funMenuLine('a\nb', true, { lifePlaceSource: 'off' }), '');
+test('funMenuLine：只由本包的 story/off 控制，默认关闭', () => {
+  assert.equal(funMenuLine('a\nb', { lifePlaceSource: 'story' }), FUN_LINE);
+  assert.equal(funMenuLine('a\nb'), '');
+  assert.equal(funMenuLine('a\nb', { lifePlaceSource: 'off' }), '');
 });
 
 test('funMenuLine：菜单里已经有 fun_* 就不再叠一条', () => {
   const menu = '- 出去玩（fun_go）';
-  assert.equal(funMenuLine(menu, true, {}), '');
+  assert.equal(funMenuLine(menu, { lifePlaceSource: 'story' }), '');
 });
 
 test('withFunLine：只追加，不改写用户原有的例子', () => {
   const menu = '- 出去转转\n- 发条动态';
-  const out = withFunLine(menu, true, {});
+  const out = withFunLine(menu, { lifePlaceSource: 'story' });
   assert.ok(out.startsWith(menu), '原有内容必须原样保留在前面');
   assert.ok(out.endsWith(FUN_LINE));
   // 结尾空白会被收掉，别出现空行
   assert.ok(!/\n\n/.test(out), `不该出现空行：${JSON.stringify(out)}`);
-  // 没装时原样返回
-  assert.equal(withFunLine(menu, false, {}), menu);
+  assert.equal(withFunLine(menu), menu);
+  assert.equal(withFunLine(menu, { lifePlaceSource: 'off' }), menu);
 });
 
 test('withFunLine：空菜单也不会拼出以换行开头的东西', () => {
-  assert.equal(withFunLine('', true, {}), FUN_LINE);
+  assert.equal(withFunLine('', { lifePlaceSource: 'story' }), FUN_LINE);
 });
 
-// --------------------------------------------------------------------------
-// readFunEnabled：自动检测
-// --------------------------------------------------------------------------
-
-test('readFunEnabled：worlds.fun.enabled 是 true 才算装了', async () => {
-  assert.equal(await readFunEnabled(await makeDataDir({ fun: { enabled: true } })), true);
-  assert.equal(await readFunEnabled(await makeDataDir({ fun: { enabled: false } })), false);
-  assert.equal(await readFunEnabled(await makeDataDir({ feast: { enabled: true } })), false);
+test('地点来源兼容旧开关，明确选择优先，非法值安全关闭', () => {
+  assert.deepEqual(LIFE_PLACE_SOURCES, ['story', 'off']);
+  assert.equal(resolvePlaceSource({ ...DEFAULTS, lifeStoryOn: true }), 'story');
+  for (const lifePlaceSource of ['legacy', undefined, null]) {
+    for (const [oldCfg, expected] of [
+      [{}, 'off'],
+      [{ lifeFreeFunOn: false }, 'off'],
+      [{ lifeFreeFunOn: true }, 'off'],
+      [{ lifeFreeMapOn: false }, 'off'],
+      [{ lifeFreeFunOn: false, lifeFreeMapOn: false }, 'off'],
+      [{ lifeStoryOn: true }, 'story'],
+      [{ lifeStoryOn: false }, 'off'],
+      [{ lifeStoryOn: 'true' }, 'off'],
+      [{ lifeStoryOn: 1 }, 'off'],
+      [{ lifeFreeFunOn: false, lifeStoryOn: true }, 'story'],
+    ]) {
+      const cfg = { lifePlaceSource, ...oldCfg };
+      const before = { ...cfg };
+      assert.equal(resolvePlaceSource(cfg), expected);
+      assert.deepEqual(placeLinks(cfg), { story: expected === 'story', fun: expected === 'story' });
+      assert.deepEqual(cfg, before);
+    }
+  }
+  assert.deepEqual(placeLinks({ lifePlaceSource: 'story', lifeFreeFunOn: false }), { story: true, fun: true });
+  assert.deepEqual(placeLinks({ lifePlaceSource: 'off', lifeStoryOn: true }), { story: false, fun: false });
+  for (const lifePlaceSource of ['unknown', '', false, 0]) {
+    assert.equal(resolvePlaceSource({ lifePlaceSource, lifeStoryOn: true }), 'off');
+    assert.deepEqual(placeLinks({ lifePlaceSource, lifeStoryOn: true }), { story: false, fun: false });
+  }
 });
 
-test('readFunEnabled：没有 config.json 时返回 false，不抛错', async () => {
-  assert.equal(await readFunEnabled(await makeDataDir(null)), false);
+test('故事来源追加提示，保留旧用户手写工具且不重复地点路线', () => {
+  const menu = '  - 手写 fun_go 与 map_look\n  ';
+  const cfg = { lifePlaceSource: 'story', lifeFreeFunOn: false, lifeFreeMapOn: false };
+  const linked = linkedMenu(menu, cfg);
+  assert.equal(linked, `${menu}\n${storyFreeHint()}`);
+  assert.equal(linkedMenu(linked, cfg), linked);
+  assert.ok(!linked.includes(FUN_LINE));
+  assert.equal(linkedMenu(menu), menu);
+  assert.equal(linkedMenu(menu, { lifePlaceSource: 'off' }), menu);
 });
 
-test('readFunEnabled：config.json 是坏 JSON 也返回 false，不抛错', async () => {
-  const dataDir = await makeDataDir(null);
-  await writeFile(join(dataDir, '..', 'config.json'), '{ 这不是 json', 'utf8');
-  assert.equal(await readFunEnabled(dataDir), false);
+test('故事来源在通用菜单后追加 FUN_LINE 与故事提示，重复拼接不叠加', () => {
+  const menu = '  - 在家听歌\n  ';
+  const cfg = { lifePlaceSource: 'story' };
+  const linked = linkedMenu(menu, cfg);
+  assert.equal(linked, `${menu}\n${FUN_LINE}\n${storyFreeHint()}`);
+  assert.equal(linkedMenu(linked, cfg), linked);
 });
 
 // --------------------------------------------------------------------------
 // 接缝：叫醒事件里到底有没有那一行
 // --------------------------------------------------------------------------
 
-test('装了娱乐时间：叫醒事件的例子里有「出门去逛逛」那一行', async () => {
+test('手动选择 story：即使外部 fun 禁用也输出 FUN_LINE 与故事提示', async () => {
+  const dataDir = await makeDataDir({ fun: { enabled: false }, feast: { enabled: true } });
+  const { world, runTick, freeEvents } = await makeWorld({ dataDir, cfg: { lifePlaceSource: 'story' } });
+  await runTick();
+  const ev = freeEvents().at(-1);
+  assert.ok(ev, '这一档应该叫醒她');
+  assert.ok(ev.text.includes(storyFreeHint()), ev.text);
+  assert.ok(ev.text.includes(FUN_LINE), ev.text);
+  assert.doesNotMatch(ev.text, /\b(?:map_places|map_look)\b/);
+  await world.stop();
+});
+
+test('新用户默认：即使外部 fun 启用也不输出 fun_* 或 story_* 提示', async () => {
   const dataDir = await makeDataDir({ fun: { enabled: true }, feast: { enabled: true } });
   const { world, runTick, freeEvents } = await makeWorld({ dataDir });
   await runTick();
   const ev = freeEvents().at(-1);
   assert.ok(ev, '这一档应该叫醒她');
-  assert.ok(ev.text.includes('fun_go'), `例子里该有 fun_go：\n${ev.text}`);
-  assert.ok(ev.text.includes('fun_home'), '例子里该有 fun_home');
+  assert.equal(world.cfg.lifePlaceSource, 'off');
+  assert.doesNotMatch(ev.text, /\b(?:fun_|story_)\w*|可选故事协作/);
   await world.stop();
 });
 
-test('没装娱乐时间：叫醒事件里绝不出现 fun_*', async () => {
-  const dataDir = await makeDataDir({ feast: { enabled: true } });
-  const { world, runTick, freeEvents } = await makeWorld({ dataDir });
-  await runTick();
-  const ev = freeEvents().at(-1);
-  assert.ok(ev, '这一档应该叫醒她');
-  assert.ok(!/fun_[a-z]+/.test(ev.text), `没装就不该提 fun_*：\n${ev.text}`);
-  await world.stop();
-});
-
-test('装了但 worlds.fun.enabled 是 false：也不出现 fun_*', async () => {
+test('外部 fun 禁用且本包未选择 story：也不出现 fun_*', async () => {
   const dataDir = await makeDataDir({ fun: { enabled: false } });
   const { world, runTick, freeEvents } = await makeWorld({ dataDir });
   await runTick();
@@ -180,7 +205,7 @@ test('地点来源 off：装了娱乐时间也不加那一行', async () => {
 test('用户自己抄过 fun_*：不重复加第二条', async () => {
   const dataDir = await makeDataDir({ fun: { enabled: true } });
   const menu = '- 出去转转\n- 去逛逛（fun_go 进门）';
-  const { world, runTick, freeEvents } = await makeWorld({ dataDir, cfg: { lifeFreeMenu: menu } });
+  const { world, runTick, freeEvents } = await makeWorld({ dataDir, cfg: { lifePlaceSource: 'story', lifeFreeMenu: menu } });
   await runTick();
   const ev = freeEvents().at(-1);
   assert.ok(ev);
@@ -189,16 +214,18 @@ test('用户自己抄过 fun_*：不重复加第二条', async () => {
   await world.stop();
 });
 
-test('feast_life_start 回执也带那一行（不用等叫醒）', async () => {
-  const dataDir = await makeDataDir({ fun: { enabled: true } });
-  const { world, tools } = await makeWorld({ dataDir });
+test('feast_life_start 手动选择 story：没有外部配置也带地点与故事提示', async () => {
+  const dataDir = await makeDataDir(null);
+  const { world, tools } = await makeWorld({ dataDir, cfg: { lifePlaceSource: 'story' } });
   const r = await tools.feast_life_start({});
   assert.ok(!r.failed, r.text);
-  assert.ok(r.text.includes('fun_go'), `feast_life_start 的回执也该带：\n${r.text}`);
+  assert.ok(r.text.includes(storyFreeHint()), r.text);
+  assert.ok(r.text.includes(FUN_LINE), r.text);
+  assert.doesNotMatch(r.text, /\b(?:map_places|map_look)\b/);
   await world.stop();
 });
 
-test('feast_life_start：没装娱乐时间就不带', async () => {
+test('feast_life_start：默认不带地点与故事提示', async () => {
   const dataDir = await makeDataDir(null);
   const { world, tools } = await makeWorld({ dataDir });
   const r = await tools.feast_life_start({});

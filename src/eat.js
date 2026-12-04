@@ -244,6 +244,23 @@ export function renderBite(dish, opts = {}) {
   const kind = kindOf(dish);
 
   const compact = opts.compact === true;
+  const terse = opts.terse === true;
+  if (terse) {
+    const kindLabel = dish.cuisine === dish.category ? dish.cuisine : `${dish.cuisine}·${dish.category}`;
+    const notes = Object.entries(dish.taste)
+      .sort((a, b) => b[1] - a[1])
+      .filter(([, value]) => value > 0)
+      .slice(0, 3)
+      .map(([key, value]) => `${key}${value}`);
+    const parts = [notes.length ? `主味：${notes.join('·')}` : '', dish.texture ? `口感：${dish.texture}` : ''].filter(Boolean);
+    const here = [pick(TEMP[temp] ?? TEMP.hot, rng), pick(ANGLE[nth < 2 ? nth : 2], rng)];
+    if (opts.miss) here.push(pick(MISS, rng)(dominantNote(dish)));
+    return [
+      `【${dish.name}】${kindLabel}${dish.region ? `（${dish.region}）` : ''}`,
+      ...(parts.length ? [parts.join('｜')] : []),
+      here.join(''),
+    ].join('\n');
+  }
   const head = [`【${dish.name}】${whereLine(dish)}`];
   if (!compact && dish.serving) head.push('', dish.serving);
   if (!compact && dish.prose) head.push('', dish.prose);

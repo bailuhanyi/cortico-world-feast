@@ -147,7 +147,7 @@ test('到点请她写明天：只推一次，落一个占位；重启也不会�
   await w2.stop();
 });
 
-test('写日程和重写按当前配置独立联动小世界与娱乐时间', async () => {
+test('写日程和重写只按本包配置联动故事，外部 fun 停用不影响，off 关闭', async () => {
   const hostDir = await tempDir('plan-links-', TMP_ROOT);
   const dataDir = join(hostDir, 'data');
   const configPath = join(hostDir, 'config.json');
@@ -155,14 +155,12 @@ test('写日程和重写按当前配置独立联动小世界与娱乐时间', as
   await mkdir(dataDir);
   await writeFile(configPath, enableBoth);
   const { world, lifeEvents, tools } = await makeWorld({
-    dataDir, now: () => NIGHT, cfg: { lifeFreeEnabled: false },
+    dataDir, now: () => NIGHT, cfg: { lifeFreeEnabled: false, lifePlaceSource: 'story' },
   });
   try {
     const first = lifeEvents(EVENT_LIFE_PLAN)[0];
-    assert.match(first.text, /map_places.*map_look.*location/);
-    assert.match(first.text, /fun_places.*营业时间.*activity \/ detail/);
-    assert.match(first.text, /map_look 提到从0开始的肥鱼大冒险里相近的场所，先用 fun_places 核对/);
-    assert.match(first.text, /真要出发时再用 fun_go/);
+    assert.match(first.text, /fun_story_places.*fun_story_candidates/);
+    assert.doesNotMatch(first.text, /\b(?:map_look|map_places|fun_places|fun_go)\b/);
 
     const plan = await tools.feast_life_plan(planPayload('tomorrow'));
     assert.ok(!plan.failed, plan.text);
@@ -171,8 +169,8 @@ test('写日程和重写按当前配置独立联动小世界与娱乐时间', as
     assert.ok(rewrite.ok, rewrite.message);
     const last = lifeEvents(EVENT_LIFE_PLAN).at(-1);
     assert.equal(last.meta.rewrite, true);
-    assert.match(last.text, /map_places/);
-    assert.doesNotMatch(last.text, /fun_places|fun_go/);
+    assert.match(last.text, /fun_story_places.*fun_story_candidates/);
+    assert.doesNotMatch(last.text, /\b(?:fun_places|fun_go|map_places|map_look)\b/);
   } finally {
     await world.stop();
   }
@@ -183,13 +181,13 @@ test('写日程和重写按当前配置独立联动小世界与娱乐时间', as
     const rewrite = await optOut.world.webUi('zh').invoke('today', 'plan', []);
     assert.ok(rewrite.ok, rewrite.message);
     const last = optOut.lifeEvents(EVENT_LIFE_PLAN).at(-1);
-    assert.doesNotMatch(last.text, /fun_places|fun_go|map_places|map_look/);
+    assert.doesNotMatch(last.text, /\b(?:fun_story_\w+|fun_places|fun_go|map_places|map_look)\b/);
   } finally {
     await optOut.world.stop();
   }
 });
 
-test('D1 工厂把部署目录传给计划与自由时间联动', async () => {
+test('工厂默认关闭故事联动，部署目录及旧目录配置均不能开启', async () => {
   const root = await tempDir('d1-deployment-', TMP_ROOT);
   const botDir = join(root, 'deployment');
   const dataDir = join(root, 'legacy', 'data');
@@ -210,19 +208,17 @@ test('D1 工厂把部署目录传给计划与自由时间联动', async () => {
     const ui = world.webUi('zh');
     assert.equal((await ui.invoke('today', 'plan', [])).ok, true);
     const invite = lifeEvents(EVENT_LIFE_PLAN).at(-1);
-    assert.match(invite.text, /\bmap_places\b/);
-    assert.doesNotMatch(invite.text, /\bfun_(?:places|go|story)\b/);
+    assert.doesNotMatch(invite.text, /\b(?:fun_story_\w+|fun_places|fun_go|map_places|map_look)\b/);
     const reply = await tools.feast_life_start({});
     assert.ok(!reply.failed, reply.text);
-    assert.match(reply.text, /\bmap_places\b/);
-    assert.doesNotMatch(reply.text, /\bfun_(?:places|go|story)\b/);
+    assert.doesNotMatch(reply.text, /\b(?:fun_story_\w+|fun_places|fun_go|map_places|map_look)\b/);
   } finally {
     try { if (setup) await setup.world.stop(); }
     finally { Date.now = realNow; }
   }
 });
 
-test('D1 自由时间定时、工具和面板共用同一配置优先级', async () => {
+test('自由时间定时、工具和面板只按本包 story 提示，外部配置损坏或缺失也正常', async () => {
   const root = await tempDir('d1-compatible-', TMP_ROOT);
   const dataDir = join(root, 'data');
   await mkdir(dataDir);
@@ -230,27 +226,31 @@ test('D1 自由时间定时、工具和面板共用同一配置优先级', async
   await writeFile(join(root, 'config.json'), JSON.stringify({ worlds: { map: { enabled: true } } }));
   await writeFile(current, JSON.stringify({ worlds: { fun: { enabled: true } } }));
   const clock = { t: Date.parse(`${DAY}T21:02:00+08:00`) };
-  const { world, tools, runTick, lifeEvents } = await makeWorld({ dataDir, now: () => clock.t });
+  const { world, tools, runTick, lifeEvents } = await makeWorld({ dataDir, now: () => clock.t, cfg: { lifePlaceSource: 'story' } });
   try {
     await runTick();
     const reminder = lifeEvents(EVENT_LIFE_FREE).at(-1);
     assert.equal(reminder.meta.slot, '21:00');
-    assert.match(reminder.text, /\bfun_places\b/);
-    assert.doesNotMatch(reminder.text, /\bmap_places\b/);
+    assert.match(reminder.text, /\bfun_story_candidates\b/);
+    assert.match(reminder.text, /fun_places.*fun_go/);
+    assert.doesNotMatch(reminder.text, /\b(?:map_places|map_look)\b/);
 
     const ui = world.webUi('zh');
     await writeFile(current, '{截断');
     const reply = await tools.feast_life_start({});
     assert.ok(!reply.failed, reply.text);
-    assert.doesNotMatch(reply.text, /\b(?:fun|map)_places\b/);
+    assert.match(reply.text, /\bfun_story_candidates\b/);
+    assert.match(reply.text, /fun_places.*fun_go/);
+    assert.doesNotMatch(reply.text, /\b(?:map_places|map_look)\b/);
 
     await unlink(current);
     const before = lifeEvents(EVENT_LIFE_FREE).length;
     assert.equal((await ui.invoke('today', 'freeStart', [])).ok, true);
     assert.equal(lifeEvents(EVENT_LIFE_FREE).length, before + 1);
     const panelEvent = lifeEvents(EVENT_LIFE_FREE).at(-1);
-    assert.match(panelEvent.text, /\bmap_places\b/);
-    assert.doesNotMatch(panelEvent.text, /\bfun_places\b/);
+    assert.match(panelEvent.text, /\bfun_story_candidates\b/);
+    assert.match(panelEvent.text, /fun_places.*fun_go/);
+    assert.doesNotMatch(panelEvent.text, /\b(?:map_places|map_look)\b/);
   } finally { await world.stop(); }
 });
 
@@ -268,7 +268,7 @@ test('D1 故事候选只服务计划，显式记录保留实际游玩与中途�
   const { world, tools, runTick, lifeEvents } = await makeWorld({
     dataDir,
     now: () => clock.t,
-    cfg: { lifeDayType: 'workday', lifeDoings: `- 通用候选：整理抽屉\n上班日：\n- ${candidate}`, lifeFreeMenu: `- ${example}` },
+    cfg: { lifePlaceSource: 'story', lifeDayType: 'workday', lifeDoings: `- 通用候选：整理抽屉\n上班日：\n- ${candidate}`, lifeFreeMenu: `- ${example}` },
   });
   try {
     const ui = world.webUi('zh');
@@ -1143,6 +1143,92 @@ test('自由时间：记账落盘、回执不把清单当任务，记了几件�
   await world.stop();
 });
 
+test('自由时间：sourceRef 为可选字符串，运行时与自描述参数一致', async () => {
+  const { world } = await makeWorld();
+  try {
+    const runtime = world.tools().find(({ name }) => name === 'feast_life_play');
+    const declared = feastDefinition.describe.tools.find(({ name }) => name === runtime.name);
+    assert.deepEqual(runtime.parameters, declared.parameters);
+    assert.equal(runtime.parameters.properties.sourceRef.type, 'string');
+    assert.deepEqual(runtime.parameters.required, ['activity']);
+  } finally { await world.stop(); }
+});
+
+test('自由时间：同 sourceRef 并发重试返回原记录，不覆盖或再次写盘', async () => {
+  const clock = { t: NOON };
+  const { world, tools, dataDir } = await makeWorld({ now: () => clock.t });
+  const entry = { at: NOON, activity: '玩了故事', note: '停在桥边', sourceRef: 'run-1' };
+  const blocked = `${playPath(dataDir, DAY)}.bak`;
+  try {
+    const first = await tools.feast_life_play({ activity: entry.activity, note: entry.note, sourceRef: '  run-1  ' });
+    assert.ok(!first.failed, first.text);
+    const before = await readFile(playPath(dataDir, DAY), 'utf8');
+    clock.t += 10 * 60_000;
+    await mkdir(blocked);
+    try {
+      const duplicates = await Promise.all(['run-1', '\trun-1\n'].map((sourceRef) => tools.feast_life_play({
+        activity: '不应覆盖原活动', note: '不应覆盖原摘要', sourceRef,
+      })));
+      for (const reply of duplicates) {
+        assert.ok(!reply.failed, reply.text);
+        assert.equal(reply.deduped, true);
+        assert.deepEqual(reply.entry, entry);
+        assert.deepEqual(JSON.parse(reply.text), { ok: true, deduped: true, entry });
+      }
+      const failed = await tools.feast_life_play({ activity: '另一个行程', sourceRef: 'run-2' });
+      assert.equal(failed.failed, true);
+      assert.equal(await readFile(playPath(dataDir, DAY), 'utf8'), before);
+      assert.deepEqual((await readPlay(dataDir, DAY)).done, [entry]);
+    } finally { await rmdir(blocked); }
+    const retry = await tools.feast_life_play({ activity: '另一个行程', sourceRef: 'run-2' });
+    assert.ok(!retry.failed, retry.text);
+    assert.notEqual(retry.deduped, true);
+    assert.equal((await readPlay(dataDir, DAY)).done.length, 2);
+  } finally { await world.stop(); }
+});
+
+test('自由时间：不同来源正常记账，未传或空来源始终追加，重启后仍能防重', async () => {
+  const setup = await makeWorld();
+  const sources = ['run-1', 'run-2', undefined, undefined, '', '', ' \t\n', ' \t\n'];
+  let saved;
+  try {
+    for (const sourceRef of sources) {
+      const reply = await setup.tools.feast_life_play({ activity: '故事', note: '实际经历', sourceRef });
+      assert.ok(!reply.failed, reply.text);
+      assert.notEqual(reply.deduped, true);
+    }
+    saved = await readPlay(setup.dataDir, DAY);
+    assert.equal(saved.done.length, sources.length);
+    assert.deepEqual(saved.done.slice(0, 2).map(({ sourceRef }) => sourceRef), ['run-1', 'run-2']);
+    for (const entry of saved.done.slice(2)) assert.equal(Object.hasOwn(entry, 'sourceRef'), false);
+  } finally { await setup.world.stop(); }
+  const restarted = await makeWorld({ dataDir: setup.dataDir });
+  try {
+    const reply = await restarted.tools.feast_life_play({ activity: '故事', sourceRef: ' run-1 ' });
+    assert.equal(reply.deduped, true);
+    assert.deepEqual(reply.entry, saved.done[0]);
+    assert.deepEqual(await readPlay(setup.dataDir, DAY), saved);
+  } finally { await restarted.world.stop(); }
+});
+
+test('自由时间：来源去重仅作用于对应日期，不阻止次日记录', async () => {
+  const clock = { t: NOON };
+  const { world, tools, dataDir } = await makeWorld({ now: () => clock.t });
+  try {
+    const payload = { activity: '故事', sourceRef: 'run-1' };
+    assert.ok(!(await tools.feast_life_play(payload)).failed);
+    clock.t += 24 * 60 * 60_000;
+    const next = await tools.feast_life_play(payload);
+    assert.ok(!next.failed, next.text);
+    assert.notEqual(next.deduped, true);
+    const duplicate = await tools.feast_life_play(payload);
+    assert.equal(duplicate.deduped, true);
+    assert.equal((await readPlay(dataDir, DAY)).done.length, 1);
+    assert.equal((await readPlay(dataDir, addDays(DAY, 1))).done.length, 1);
+    assert.equal(duplicate.entry.at, clock.t);
+  } finally { await world.stop(); }
+});
+
 test('自由时间：她主动开始时照实说——上班说上班，不说「现在就是你自己的时间」', async () => {
   const clock = { t: Date.parse(`${DAY}T10:00:00+08:00`) };
   const { world, tools, runTick, lifeEvents } = await makeWorld({
@@ -1502,7 +1588,7 @@ test('联动：库读不到时静默降级，日程照常、前缀不炸', async
   await world.stop();
 });
 
-test('联动：imggen 改了 libraryRoot，feast 自动跟上（不靠默认路径）', async () => {
+test('联动：imggen 的 libraryRoot 不生效，自定义目录须在本包手填', async () => {
   clearWardrobeCache();
   // 造一个独立 parent：config.json 在 parent/，dataDir 在 parent/data，
   // 库建在 parent/自定义库/ 下（不是默认的 parent/data/imggen-library）。
@@ -1526,7 +1612,12 @@ test('联动：imggen 改了 libraryRoot，feast 自动跟上（不靠默认路�
   await mk('outfits', '睡衣', { name: '睡衣', aliases: ['居家服'], tags: ['睡衣'] });
   await mk('outfits', '女仆裙', { name: '女仆裙', aliases: ['女仆装'], tags: ['洛丽塔'] });
 
-  const { world, runTick } = await makeWorld({ dataDir });
+  const defaults = await makeWorld({ dataDir });
+  await defaults.runTick();
+  assert.ok(!defaults.world.envPromptVars().feast_life_block.includes('青'), '外部 libraryRoot 不得启用自定义库');
+  await defaults.world.stop();
+
+  const { world, runTick } = await makeWorld({ dataDir, cfg: { lifeWardrobeDir: customLib } });
   await runTick();
   const vars = world.envPromptVars();
   assert.ok(vars.feast_life_block.includes('鱼的生图包'), '库在自定义路径下也读到了 → 前缀带指向句');
@@ -2315,6 +2406,41 @@ test('手动 skip 备份失败不污染活动记录或面板；修复后成功�
     try { await rmdir(backupDir); } catch { /* 已在重试前移除 */ }
     await setup.world.stop();
   }
+});
+
+test('节律贯通工具、时段/自由事件和只读面板，查询不改写旧文件', async () => {
+  const clock = { t: Date.parse(`${DAY}T15:00:00+08:00`) };
+  const setup = await makeWorld({ now: () => clock.t, cfg: { lifeDayType: 'restday', lifeFreeMenu: '  - 我手写的吉他时间  ', lifeMomentEvents: true } });
+  const { world, tools, dataDir, lifeEvents } = setup;
+  try {
+    await setup.runTick(); // Establish the current segment before asserting the later transition.
+    await tools.feast_life_play({ activity: '画画', note: '很开心' });
+    const files = [world.stateFile(), join(dataDir, 'feast', 'life', `${DAY}.json`), playPath(dataDir, DAY), join(dataDir, 'feast', 'threads.json')];
+    const snapshot = () => Promise.all(files.map(async (file) => {
+      try { return await readFile(file, 'utf8'); }
+      catch (err) { if (err.code === 'ENOENT') return null; throw err; }
+    }));
+    const before = await snapshot();
+    const now = await tools.feast_life_now({});
+    const panel = await world.webUi().invoke('today', 'list', []);
+    assert.deepEqual(now.rhythm, panel.rhythm);
+    assert.equal(now.rhythm.actualCount, 1);
+    assert.match(now.text, /精力平稳.*开心/);
+    const start = await tools.feast_life_start({});
+    assert.deepEqual(start.rhythm, now.rhythm);
+    assert.ok(start.text.includes('  - 我手写的吉他时间  '));
+    assert.doesNotMatch(start.text, /午后可以/);
+    await world.webUi().invoke('today', 'freeStart', []);
+    assert.match(lifeEvents(EVENT_LIFE_FREE).at(-1).text, /精力平稳/);
+    assert.deepEqual(await snapshot(), before);
+    clock.t = Date.parse(`${DAY}T21:00:00+08:00`);
+    await setup.runTick();
+    assert.match(lifeEvents(EVENT_LIFE_FREE).at(-1).text, /此刻是夜间/);
+    assert.match(lifeEvents(EVENT_LIFE_MOMENT).at(-1).text, /精力/);
+    clock.t = NIGHT;
+    await setup.runTick();
+    assert.match(lifeEvents(EVENT_LIFE_PLAN).at(-1).text, /吃过 0 顿，记了 1 件事/);
+  } finally { await world.stop(); }
 });
 
 await report();
