@@ -928,14 +928,27 @@ function svgNode(tag, attributes = {}) {
   return node;
 }
 
-function historyVisuals(records, t, now = Date.now(), heatmapDays) {
-  const dayKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+function historyVisuals(records, t, now = Date.now(), heatmapDays = null, timeZone = '') {
+  let zonedDate;
+  try {
+    zonedDate = timeZone ? new Intl.DateTimeFormat('en-CA', {
+      timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+    }) : null;
+  } catch {}
+  const dayKey = (date) => {
+    if (zonedDate) {
+      const parts = Object.fromEntries(zonedDate.formatToParts(date).map((part) => [part.type, part.value]));
+      return `${parts.year}-${parts.month}-${parts.day}`;
+    }
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  };
+  const today = dayKey(new Date(now));
+  const [year, month, day] = today.split('-').map(Number);
   const days = Array.from({ length: 14 }, (_, index) => {
-    const date = new Date(now);
-    date.setHours(0, 0, 0, 0);
-    date.setDate(date.getDate() - 13 + index);
-    return { date: dayKey(date), count: 0, meals: [], notes: [] };
+    const date = new Date(Date.UTC(year, month - 1, day - 13 + index));
+    return { date: date.toISOString().slice(0, 10), count: 0, meals: [], notes: [] };
   });
+  const displayDays = Array.isArray(heatmapDays) && heatmapDays.length === 14 ? heatmapDays : days;
   const counts = new Map(days.map((day) => [day.date, day]));
   const tastes = [];
   for (const entry of Array.isArray(records) ? records : []) {
@@ -947,9 +960,8 @@ function historyVisuals(records, t, now = Date.now(), heatmapDays) {
       counts.get(key).count += 1;
       counts.get(key).meals.push(entry);
     }
-    if (key >= days[7].date && key <= days[13].date && TASTE_ORDER.every((axis) => Number.isFinite(entry.taste?.[axis]))) tastes.push(entry.taste);
+    if (key >= displayDays[7].date && key <= displayDays[13].date && TASTE_ORDER.every((axis) => Number.isFinite(entry.taste?.[axis]))) tastes.push(entry.taste);
   }
-  const displayDays = Array.isArray(heatmapDays) && heatmapDays.length === 14 ? heatmapDays : days;
   const heatmap = el('div', 'feast-heatmap');
   heatmap.setAttribute('role', 'group');
   heatmap.setAttribute('aria-label', t.historyHeatmap);
@@ -3093,8 +3105,18 @@ const historyPanel = {
     function recentWhen(at) {
       const when = new Date(at);
       if (!Number.isFinite(when.getTime())) return { key: 'unknown', label: t.historyUnknownDate, time: t.historyUnknownTime, iso: '' };
-      const key = `${when.getFullYear()}-${String(when.getMonth() + 1).padStart(2, '0')}-${String(when.getDate()).padStart(2, '0')}`;
-      const label = when.toLocaleDateString(ctx.language === 'zh' || ctx.language === 'zh-Hant' ? 'zh-CN' : 'en', { year: 'numeric', month: 'short', day: 'numeric' });
+      let key;
+      try {
+        if (data.heatmapTimezone) {
+          const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+            timeZone: data.heatmapTimezone, year: 'numeric', month: '2-digit', day: '2-digit',
+          }).formatToParts(when).map((part) => [part.type, part.value]));
+          key = `${parts.year}-${parts.month}-${parts.day}`;
+        }
+      } catch {}
+      key ??= `${when.getFullYear()}-${String(when.getMonth() + 1).padStart(2, '0')}-${String(when.getDate()).padStart(2, '0')}`;
+      const labelDate = new Date(`${key}T12:00:00Z`);
+      const label = labelDate.toLocaleDateString(ctx.language === 'zh' || ctx.language === 'zh-Hant' ? 'zh-CN' : 'en', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
       const time = `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`;
       return { key, label, time, iso: when.toISOString() };
     }
@@ -3172,7 +3194,7 @@ const historyPanel = {
         stats.appendChild(stat);
       }
       sections.push(block(t.historyOverview, stats));
-      const { heatmap, recentTaste, days } = historyVisuals(data.recent, t, Date.now(), data.heatmapDays);
+      const { heatmap, recentTaste, days } = historyVisuals(data.recent, t, Date.now(), data.heatmapDays, data.heatmapTimezone);
       const heat = el('div');
       heat.appendChild(heatmap);
       const detail = el('section', 'feast-heatmap-detail');

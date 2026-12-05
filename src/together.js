@@ -165,11 +165,6 @@ export function setOwnerAte(together, { nowMs, dish = null, note = '' }) {
   return entry;
 }
 
-/** 主人最近一次吃的是什么（面板上那一行）。 */
-export function lastOwnerAte(together) {
-  return together.ownerAte.length ? together.ownerAte[together.ownerAte.length - 1] : null;
-}
-
 /** 她分主人一口（gesture；**不进 eaten**——那不是她吃）。 */
 export function addBack(together, { nowMs, dish }) {
   const entry = { id: str(dish?.id, 80), name: str(dish?.name, 60), at: nowMs, ok: null };

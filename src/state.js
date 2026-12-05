@@ -224,7 +224,7 @@ export function rollover(state, day) {
  *
  * 0.10.0：她可以在自己的日程里定这一天的饭点（`day.mealSlots`），
  * 那个优先于配置里的 `mealSlots`——配置是兜底，她定的是这一天。
- * 她用 feast_life_meal 关掉「她自己定」时传 `own = null`，直接走配置。
+ * 当日提供非空 `day.mealSlots` 时仅保留 `HH:MM` 项；否则使用配置中的 `mealSlots` 兜底。
  */
 export function effectiveMealSlots(cfg, own = null) {
   if (Array.isArray(own) && own.length) return own.filter((hm) => /^\d{2}:\d{2}$/.test(hm));

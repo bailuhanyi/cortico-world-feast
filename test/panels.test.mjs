@@ -4340,6 +4340,50 @@ test('Together 想端清单：移出失败可重试，保存后回读失败只�
   assert.ok(!root.querySelector('[data-together-tab="recommend"]').disabled);
 });
 
+test('History aligns recent groups and recent radar window to heatmapTimezone', async () => {
+  const originalTimezone = process.env.TZ;
+  process.env.TZ = 'UTC';
+  const clock = { now: Date.parse('2026-11-05T00:00:00Z') };
+  fakeClock(clock);
+  const taste = Object.fromEntries(['辣', '麻', '咸', '鲜', '甜', '酸', '苦', '油', '香'].map((axis) => [axis, 50]));
+  const recent = [
+    { id: 'first', name: 'First', at: Date.parse('2026-10-29T15:30:00Z'), taste },
+    { id: 'second', name: 'Second', at: Date.parse('2026-10-29T16:30:00Z'), taste },
+  ];
+  const heatmapDays = Array.from({ length: 14 }, (_, index) => ({
+    date: new Date(Date.UTC(2026, 9, 23 + index)).toISOString().slice(0, 10), count: 0, meals: [], notes: [],
+  }));
+  let timezone = 'Asia/Tokyo';
+  let includeDays = true;
+  const setup = await mountPanels({ clock, invokeHook: async (call, next) => {
+    const result = await next();
+    return call.panelId === 'history' && call.method === 'list'
+      ? { ...result, recent, profile: { ...result.profile, avg: taste }, heatmapDays: includeDays ? heatmapDays : undefined, heatmapTimezone: timezone }
+      : result;
+  } });
+  try {
+    for (const useHeatmapDays of [true, false]) {
+      timezone = 'Asia/Tokyo';
+      includeDays = useHeatmapDays;
+      const root = await setup.mount('history');
+      const groups = [...root.querySelectorAll('.feast-history-date')].map((heading) => heading.querySelector('time').getAttribute('datetime'));
+      assert.deepEqual(groups, ['2026-10-30']);
+      assert.ok(root.querySelector('.feast-radar-recent'));
+    }
+    for (const fallbackTimezone of [undefined, 'Not/A_Timezone']) {
+      timezone = fallbackTimezone;
+      includeDays = true;
+      const root = await setup.mount('history');
+      const groups = [...root.querySelectorAll('.feast-history-date')].map((heading) => heading.querySelector('time').getAttribute('datetime'));
+      assert.deepEqual(groups, ['2026-10-29']);
+      assert.equal(root.querySelector('.feast-radar-recent'), null);
+    }
+  } finally {
+    if (originalTimezone === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTimezone;
+  }
+});
+
 try {
   await report();
 } finally {

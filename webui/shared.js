@@ -789,14 +789,27 @@ export function svgNode(tag, attributes = {}) {
   return node;
 }
 
-export function historyVisuals(records, t, now = Date.now(), heatmapDays) {
-  const dayKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+export function historyVisuals(records, t, now = Date.now(), heatmapDays = null, timeZone = '') {
+  let zonedDate;
+  try {
+    zonedDate = timeZone ? new Intl.DateTimeFormat('en-CA', {
+      timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+    }) : null;
+  } catch {}
+  const dayKey = (date) => {
+    if (zonedDate) {
+      const parts = Object.fromEntries(zonedDate.formatToParts(date).map((part) => [part.type, part.value]));
+      return `${parts.year}-${parts.month}-${parts.day}`;
+    }
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  };
+  const today = dayKey(new Date(now));
+  const [year, month, day] = today.split('-').map(Number);
   const days = Array.from({ length: 14 }, (_, index) => {
-    const date = new Date(now);
-    date.setHours(0, 0, 0, 0);
-    date.setDate(date.getDate() - 13 + index);
-    return { date: dayKey(date), count: 0, meals: [], notes: [] };
+    const date = new Date(Date.UTC(year, month - 1, day - 13 + index));
+    return { date: date.toISOString().slice(0, 10), count: 0, meals: [], notes: [] };
   });
+  const displayDays = Array.isArray(heatmapDays) && heatmapDays.length === 14 ? heatmapDays : days;
   const counts = new Map(days.map((day) => [day.date, day]));
   const tastes = [];
   for (const entry of Array.isArray(records) ? records : []) {
@@ -808,9 +821,8 @@ export function historyVisuals(records, t, now = Date.now(), heatmapDays) {
       counts.get(key).count += 1;
       counts.get(key).meals.push(entry);
     }
-    if (key >= days[7].date && key <= days[13].date && TASTE_ORDER.every((axis) => Number.isFinite(entry.taste?.[axis]))) tastes.push(entry.taste);
+    if (key >= displayDays[7].date && key <= displayDays[13].date && TASTE_ORDER.every((axis) => Number.isFinite(entry.taste?.[axis]))) tastes.push(entry.taste);
   }
-  const displayDays = Array.isArray(heatmapDays) && heatmapDays.length === 14 ? heatmapDays : days;
   const heatmap = el('div', 'feast-heatmap');
   heatmap.setAttribute('role', 'group');
   heatmap.setAttribute('aria-label', t.historyHeatmap);

@@ -105,8 +105,18 @@ export const historyPanel = {
     function recentWhen(at) {
       const when = new Date(at);
       if (!Number.isFinite(when.getTime())) return { key: 'unknown', label: t.historyUnknownDate, time: t.historyUnknownTime, iso: '' };
-      const key = `${when.getFullYear()}-${String(when.getMonth() + 1).padStart(2, '0')}-${String(when.getDate()).padStart(2, '0')}`;
-      const label = when.toLocaleDateString(ctx.language === 'zh' || ctx.language === 'zh-Hant' ? 'zh-CN' : 'en', { year: 'numeric', month: 'short', day: 'numeric' });
+      let key;
+      try {
+        if (data.heatmapTimezone) {
+          const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+            timeZone: data.heatmapTimezone, year: 'numeric', month: '2-digit', day: '2-digit',
+          }).formatToParts(when).map((part) => [part.type, part.value]));
+          key = `${parts.year}-${parts.month}-${parts.day}`;
+        }
+      } catch {}
+      key ??= `${when.getFullYear()}-${String(when.getMonth() + 1).padStart(2, '0')}-${String(when.getDate()).padStart(2, '0')}`;
+      const labelDate = new Date(`${key}T12:00:00Z`);
+      const label = labelDate.toLocaleDateString(ctx.language === 'zh' || ctx.language === 'zh-Hant' ? 'zh-CN' : 'en', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
       const time = `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`;
       return { key, label, time, iso: when.toISOString() };
     }
@@ -184,7 +194,7 @@ export const historyPanel = {
         stats.appendChild(stat);
       }
       sections.push(block(t.historyOverview, stats));
-      const { heatmap, recentTaste, days } = historyVisuals(data.recent, t, Date.now(), data.heatmapDays);
+      const { heatmap, recentTaste, days } = historyVisuals(data.recent, t, Date.now(), data.heatmapDays, data.heatmapTimezone);
       const heat = el('div');
       heat.appendChild(heatmap);
       const detail = el('section', 'feast-heatmap-detail');

@@ -72,8 +72,3 @@ export function categoryOf(item) {
   return 'personal';
 }
 
-/** 睡着了吗（「她自己的时间」和时段事件都用这个，别各写一份 /睡/）。 */
-export const isAsleep = (item) => classifyItem(item) === 'asleep';
-
-/** 这一段算她自己的时间吗（只有明确空着才算，none 不算）。 */
-export const isFree = (item) => classifyItem(item) === 'free';
