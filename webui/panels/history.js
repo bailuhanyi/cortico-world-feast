@@ -1,5 +1,5 @@
 import { el, option, tasteRows, tasteTags, tasteRadar, block, withPlace, line, viewMemory, viewScrollTop, setViewScrollTop, replaceViewIsland, MENU_PAGE, toast } from '../shared.js';
-import { historyInsights } from '../insights.js';
+import { historyInsights, weeklySummaryCard } from '../insights.js';
 import { INSIGHT_CSS, VISUAL_CSS } from '../styles.js';
 import { historyVisuals } from '../shared.js';
 export const historyPanel = {
@@ -19,6 +19,7 @@ export const historyPanel = {
     let data = null;
     let recentExpanded = false;
     let profileExpanded = false;
+    let selectedHeatDate = null;
     let savedScroll = Math.max(0, Number(memory.browse?.scrollTop) || 0);
     const alive = () => !disposed && !ctx.signal?.aborted;
     if (!alive()) { firstLoad.remove(); return { dispose() {} }; }
@@ -171,7 +172,9 @@ export const historyPanel = {
     }
     function render() {
       if (!alive()) return;
-      const sections = [];
+      const focusedHeatDate = wrap.contains(document.activeElement) && document.activeElement?.classList.contains('feast-heat-cell')
+        ? document.activeElement.getAttribute('data-date') : null;
+      const sections = [weeklySummaryCard(data, ctx.language)];
       const stats = el('dl', 'feast-stats feast-history-stats');
       // known is the server's full distinct count; top is capped to twelve rows.
       for (const [label, value] of [[t.statTotal, data.total], [t.statToday, data.today], [t.statKnown, data.known ?? 0]]) {
@@ -181,9 +184,77 @@ export const historyPanel = {
         stats.appendChild(stat);
       }
       sections.push(block(t.historyOverview, stats));
-      const { heatmap, recentTaste } = historyVisuals(data.recent, t);
+      const { heatmap, recentTaste, days } = historyVisuals(data.recent, t, Date.now(), data.heatmapDays);
       const heat = el('div');
       heat.appendChild(heatmap);
+      const detail = el('section', 'feast-heatmap-detail');
+      detail.setAttribute('aria-label', t.historyDayTitle);
+      detail.setAttribute('aria-live', 'polite');
+      heat.appendChild(detail);
+      if (!days.some((day) => day.date === selectedHeatDate)) selectedHeatDate = null;
+      const cells = [...heatmap.querySelectorAll('.feast-heat-cell')];
+      function detailTime(at) {
+        const when = recentWhen(at);
+        if (!when.iso || !data.heatmapTimezone) return when;
+        return { ...when, time: new Date(at).toLocaleTimeString('en-GB', {
+          timeZone: data.heatmapTimezone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+        }) };
+      }
+      function paintDay() {
+        detail.replaceChildren();
+        const day = days.find((entry) => entry.date === selectedHeatDate);
+        detail.hidden = !day;
+        for (const cell of cells) cell.setAttribute('aria-pressed', String(cell.getAttribute('data-date') === selectedHeatDate));
+        if (!day) return;
+        detail.appendChild(el('h3', 'feast-history-subtitle', `${day.date} · ${t.historyDayTitle}`));
+        const meals = Array.isArray(day.meals) ? day.meals : [];
+        const notes = Array.isArray(day.notes) ? day.notes : [];
+        if (!meals.length && !notes.length) {
+          detail.appendChild(el('p', 'feast-note', t.historyDayEmpty));
+          return;
+        }
+        if (data.heatmapTimezone) detail.appendChild(el('p', 'feast-note', `${t.historyDayTimeHint} · ${data.heatmapTimezone}`));
+        if (meals.length) {
+          detail.appendChild(el('h4', 'feast-history-subtitle', t.historyDayMeals));
+          const list = el('ul', 'feast-list feast-history-list');
+          for (const meal of meals) {
+            const row = el('li', 'feast-item');
+            const when = detailTime(meal.at);
+            const time = el('time', 'feast-item-t', when.time);
+            if (when.iso) time.setAttribute('datetime', when.iso);
+            row.append(time, el('span', 'feast-item-n', meal.name || meal.id));
+            if (meal.by === 'owner' || meal.by === 'self') row.appendChild(el('span', 'feast-flag', meal.by === 'owner' ? t.historyDayOwner : t.historyDaySelf));
+            if (meal.bite) row.appendChild(el('span', 'feast-flag is-owner', t.historyDayBite));
+            if (meal.miss) row.appendChild(el('span', 'feast-flag', t.miss));
+            list.appendChild(row);
+          }
+          detail.appendChild(list);
+        }
+        detail.appendChild(el('h4', 'feast-history-subtitle', t.historyDayNotes));
+        if (!notes.length) detail.appendChild(el('p', 'feast-note', t.historyDayNoNotes));
+        for (const note of notes) {
+          const memory = el('div', 'feast-heatmap-note');
+          const when = detailTime(note.at);
+          memory.appendChild(el('p', 'feast-note', `${when.time} · ${note.name || note.id}`));
+          memory.appendChild(el('blockquote', 'feast-memory-note', note.note));
+          detail.appendChild(memory);
+        }
+      }
+      for (const cell of cells) {
+        cell.onclick = () => {
+          if (!alive()) return;
+          const date = cell.getAttribute('data-date');
+          selectedHeatDate = selectedHeatDate === date ? null : date;
+          paintDay();
+          keepScroll();
+        };
+        cell.onkeydown = (event) => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          event.preventDefault();
+          if (!event.repeat) cell.click();
+        };
+      }
+      paintDay();
       const heatLegend = el('div', 'feast-chart-legend');
       t.historyHeatLevels.forEach((label, index) => {
         const entry = el('span');
@@ -194,7 +265,7 @@ export const historyPanel = {
         heatLegend.appendChild(entry);
       });
       heat.appendChild(heatLegend);
-      heat.appendChild(el('p', 'feast-note feast-history-note', t.historyHeatmapHint));
+      heat.appendChild(el('p', 'feast-note feast-history-note', days === data.heatmapDays ? t.historyHeatmapHint : t.historyHeatmapFallbackHint));
       sections.push(block(t.historyHeatmap, heat));
       if(ctx.language==='en')sections.push(el('p','feast-history-note',t.uiContentLanguage));
       if (data.total === 0 && !data.recent.length) {
@@ -306,6 +377,7 @@ export const historyPanel = {
         sections.push(block(t.reactions, content));
       }
       wrap.replaceChildren(...sections);
+      if (focusedHeatDate) cells.find((cell) => cell.getAttribute('data-date') === focusedHeatDate)?.focus({ preventScroll: true });
     }
     function dispose() {
       if (disposed) return;

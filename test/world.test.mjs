@@ -16,6 +16,7 @@ import { DEFAULTS } from '../src/config.js';
 import * as config from '../src/config.js';
 import { newState, normalizeState, WISHLIST_LIMIT } from '../src/state.js';
 import { panelsRpcMethods } from '../src/world/panels-rpc.js';
+import { dishInsightTags, foodContext } from '../src/insights.js';
 
 const lib = await loadDishes();
 
@@ -1630,12 +1631,72 @@ test('姿势同步引导不探测或读写其他扩展目录', async () => {
   }
 });
 
-function historyResponse(state, method = 'list') {
+function historyResponse(state, method = 'list', { timezone = TZ, now = NOON } = {}) {
   return panelsRpcMethods.invoke.call({
-    ensureStarted() {}, stateLoaded: true, state, lib, language: 'zh', timezone: TZ,
-    now: () => NOON, foodContext: () => ({}),
+    ensureStarted() {}, stateLoaded: true, state, lib, language: 'zh', timezone,
+    now: () => now, foodContext: () => ({}),
   }, 'history', method, []);
 }
+
+test('history 热力手账：全量 14 天聚合不受 recent 40 条和 reactions 12 条截断，保留旧字段', async () => {
+  const state = newState('2026-11-05');
+  const first = Date.parse('2026-10-22T16:00:00Z');
+  state.eaten = Array.from({ length: 55 }, (_, index) => ({
+    id: 'mapo-tofu', name: '麻婆豆腐', at: index < 15 ? first + index : NOON - index,
+    by: index % 2 ? 'owner' : 'self', miss: index === 0, bite: index === 1,
+  }));
+  state.counts = { 'mapo-tofu': 55 };
+  state.reactions = Array.from({ length: 20 }, (_, index) => ({
+    id: 'mapo-tofu', name: '麻婆豆腐', at: first + index, liked: index % 2 === 0, note: `感受 ${index}`,
+  }));
+  const before = structuredClone(state);
+  const result = await historyResponse(state);
+  assert.equal(result.total, 55);
+  assert.equal(result.today, 40);
+  assert.equal(result.known, 1);
+  const recentLimit = 40;
+  const heatmapWindow = 14;
+  assert.equal(result.recent.length, recentLimit);
+  assert.deepEqual(result.recent.map((entry) => entry.at), state.eaten.slice(-40).reverse().map((entry) => entry.at));
+  assert.deepEqual(result.reactions, state.reactions.slice(-12).reverse());
+  assert.ok(result.profile && result.top && result.favorites);
+  assert.ok('balance' in result && 'season' in result);
+  assert.equal(result.heatmapTimezone, TZ);
+  assert.equal(result.heatmapDays.length, heatmapWindow);
+  assert.deepEqual(result.heatmapDays.map((day) => day.date), [
+    '2026-10-23', '2026-10-24', '2026-10-25', '2026-10-26', '2026-10-27', '2026-10-28', '2026-10-29',
+    '2026-10-30', '2026-10-31', '2026-11-01', '2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05',
+  ]);
+  assert.equal(result.heatmapDays[0].count, 15);
+  assert.equal(result.heatmapDays[13].count, 40);
+  assert.equal(result.heatmapDays.reduce((sum, day) => sum + day.count, 0), 55);
+  assert.deepEqual(result.heatmapDays[0].meals, state.eaten.slice(0, 15));
+  assert.deepEqual(result.heatmapDays[0].notes, state.reactions);
+  assert.deepEqual(result.heatmapDays[1], { date: '2026-10-24', count: 0, meals: [], notes: [] });
+  assert.deepEqual(await historyResponse(state, 'summary'), result);
+  assert.deepEqual(state, before);
+});
+
+test('history 热力手账：世界时区午夜、夏令时与未来和非法时间过滤，独立感受按当日收录', async () => {
+  for (const { timezone, now, first, midnight } of [
+    { timezone: TZ, now: NOON, first: '2026-10-22T16:00:00Z', midnight: '2026-11-04T16:00:00Z' },
+    { timezone: 'America/New_York', now: Date.parse('2026-11-05T12:00:00-05:00'), first: '2026-10-23T04:00:00Z', midnight: '2026-11-05T05:00:00Z' },
+  ]) {
+    const state = newState('2026-11-05');
+    const timestamps = [Date.parse(first) - 1, Date.parse(first), Date.parse(midnight) - 1, Date.parse(midnight), now, now + 1,
+      NaN, Infinity, -Infinity, 8_640_000_000_000_001, null, undefined, '', 'invalid', String(now)];
+    state.eaten = timestamps.map((at, index) => ({ id: `meal-${index}`, name: '饭', at, by: 'self' }));
+    state.reactions = timestamps.map((at, index) => ({ id: `note-${index}`, name: '汤', at, liked: null, note: '  原话  ' }));
+    state.reactions.push({ id: 'blank', at: now, note: ' \n\t ' }, { id: 'missing', at: now });
+    const result = await historyResponse(state, 'list', { timezone, now });
+    assert.equal(result.heatmapDays[0].date, '2026-10-23');
+    assert.equal(result.heatmapDays[13].date, '2026-11-05');
+    assert.deepEqual(result.heatmapDays.map((day) => day.count), [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2]);
+    assert.deepEqual(result.heatmapDays.flatMap((day) => day.meals).map((meal) => meal.id), ['meal-1', 'meal-2', 'meal-3', 'meal-4']);
+    assert.deepEqual(result.heatmapDays.flatMap((day) => day.notes).map((note) => note.id), ['note-1', 'note-2', 'note-3', 'note-4']);
+    assert.equal(result.heatmapDays[13].notes[0].note, '  原话  ');
+  }
+});
 
 test('history 记忆留声：最新有效喜欢、真实原话与累计次数，缺库菜不伪造口味', async () => {
     const dishes = lib.dishes.slice(0, 4);
@@ -1756,6 +1817,90 @@ test('menu 心愿单：保存失败不改内存或磁盘，100 道上限可移�
     assert.equal((await ui.invoke('menu', 'wishlist', [{ dishId: state.wishlist[0], wanted: false }])).ok, true);
     assert.equal((await ui.invoke('menu', 'wishlist', [{ dishId: extra, wanted: true }])).ok, true);
     assert.equal((await ui.invoke('menu', 'list', [{}])).wishlist.length, WISHLIST_LIMIT);
+  } finally { await world.stop(); }
+});
+
+test('together 心愿单：list/suggest 保留原始顺序与失效项，菜单收藏可直接移出并持久化', async () => {
+  const { world, tools, events } = await makeWorld();
+  try {
+    const ui = world.webUi('zh');
+    assert.ok(!ui.panels.find((entry) => entry.id === 'together').getMethods.includes('wishlist'));
+    for (const method of ['list', 'suggest']) {
+      const result = await ui.invoke('together', method, []);
+      assert.deepEqual(result.wishlist, []);
+      assert.deepEqual(result.wishlistItems, []);
+    }
+    await tools.feast_eat({ dish: 'mapo-tofu' });
+    const dish = lib.byId.get('mapo-tofu');
+    await ui.invoke('menu', 'wishlist', [{ dishId: dish.id, wanted: true }]);
+    const state = JSON.parse(await readFile(world.stateFile(), 'utf8'));
+    state.wishlist = ['retired-dish', dish.id];
+    state.eaten.push({ id: 'retired-dish', name: '以前的菜', at: NOON, by: 'self', miss: false, bite: false });
+    state.counts['retired-dish'] = 1;
+    await writeFile(world.stateFile(), JSON.stringify(state), 'utf8');
+    assert.equal((await ui.invoke('today', 'recovery', [{ key: 'state', action: 'reload' }])).ok, true);
+    const beforeEvents = events.length;
+    const context = foodContext(state, lib.byId, { nowMs: NOON, tz: TZ });
+    let wishlistItems;
+    for (const [method, opts] of [['list', { query: '不存在的菜', limit: 1 }], ['suggest', { exclude: [dish.id], count: 1 }]]) {
+      const result = await ui.invoke('together', method, [opts]);
+      assert.deepEqual(result.wishlist, state.wishlist);
+      assert.equal(result.wishlistItems.length, 2);
+      assert.deepEqual(result.wishlistItems[0], {
+        id: 'retired-dish', name: 'retired-dish', cuisine: '', category: '', tasteTags: [], insightTags: [],
+        eaten: 1, unavailable: true,
+      });
+      assert.deepEqual(result.wishlistItems[1], {
+        id: dish.id, name: dish.name, cuisine: dish.cuisine, category: dish.category,
+        tasteTags: topTasteTags(dish.taste, 2), insightTags: dishInsightTags(dish, context),
+        eaten: 1, unavailable: false,
+      });
+      assert.ok(Array.isArray(result.wishlistItems[1].insightTags));
+      if (wishlistItems) assert.deepEqual(result.wishlistItems, wishlistItems);
+      wishlistItems = result.wishlistItems;
+      assert.ok(!result.items.some((entry) => entry.id === dish.id), '清单不受列表筛选和推荐排除影响');
+      result.wishlist.push('local-only');
+    }
+    for (const opts of [null, { dishId: dish.id }, { dishId: dish.id, wanted: 'false' }, { dishId: 'retired-dish', wanted: true }]) {
+      assert.equal((await ui.invoke('together', 'wishlist', [opts])).ok, false);
+    }
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      assert.deepEqual(await ui.invoke('together', 'wishlist', [{ dishId: 'retired-dish', wanted: false }]),
+        { ok: true, wishlist: [dish.id], wishlisted: false });
+    }
+    assert.deepEqual(JSON.parse(await readFile(world.stateFile(), 'utf8')), { ...state, wishlist: [dish.id] });
+    assert.deepEqual((await ui.invoke('menu', 'list', [{}])).wishlist, [dish.id]);
+    assert.deepEqual(await ui.invoke('together', 'wishlist', [{ dishId: dish.id, wanted: false }]),
+      { ok: true, wishlist: [], wishlisted: false });
+    assert.deepEqual((await ui.invoke('together', 'suggest', [])).wishlistItems, []);
+    assert.equal(events.length, beforeEvents);
+  } finally { await world.stop(); }
+});
+
+test('together 心愿单：复用菜单的添加上限、幂等与保存失败回滚契约', async () => {
+  const { world } = await makeWorld();
+  try {
+    const ui = world.webUi('zh');
+    const ids = lib.dishes.slice(0, WISHLIST_LIMIT).map((dish) => dish.id);
+    await ui.invoke('together', 'wishlist', [{ dishId: ids[0], wanted: true }]);
+    const state = JSON.parse(await readFile(world.stateFile(), 'utf8'));
+    state.wishlist = ids;
+    await writeFile(world.stateFile(), JSON.stringify(state), 'utf8');
+    await ui.invoke('today', 'recovery', [{ key: 'state', action: 'reload' }]);
+    const extra = lib.dishes[WISHLIST_LIMIT].id;
+    assert.equal((await ui.invoke('together', 'wishlist', [{ dishId: extra, wanted: true }])).ok, false);
+    assert.equal((await ui.invoke('together', 'wishlist', [{ dishId: ids[0], wanted: true }])).ok, true);
+    const disk = await readFile(world.stateFile(), 'utf8');
+    const backup = `${world.stateFile()}.bak`;
+    await rm(backup, { force: true });
+    await mkdir(backup);
+    await assert.rejects(ui.invoke('together', 'wishlist', [{ dishId: ids[0], wanted: false }]));
+    assert.deepEqual((await ui.invoke('together', 'list', [])).wishlist, ids);
+    assert.equal(await readFile(world.stateFile(), 'utf8'), disk);
+    await rmdir(backup);
+    assert.equal((await ui.invoke('together', 'wishlist', [{ dishId: ids[0], wanted: false }])).ok, true);
+    assert.equal((await ui.invoke('together', 'wishlist', [{ dishId: extra, wanted: true }])).ok, true);
+    assert.deepEqual((await ui.invoke('menu', 'list', [])).wishlist, [...ids.slice(1), extra]);
   } finally { await world.stop(); }
 });
 

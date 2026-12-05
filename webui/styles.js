@@ -11,6 +11,33 @@ export const VISUAL_CSS = `
 .feast-daylight-now{position:absolute;top:1px;margin-left:-5px;width:10px;height:10px;border-radius:50%;background:var(--fe-ink);border:2px solid var(--fe-card);box-shadow:0 0 0 1px var(--fe-ink);pointer-events:none}
 .feast-current-heading{display:flex;align-items:center;gap:8px}
 .feast-current-badge{width:24px;height:24px;flex:none;fill:none;stroke:var(--fe-title);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.feast :is(.feast-tl,.feast-actual-stream){--fe-journal-line:color-mix(in srgb,var(--fe-dim) 25%,var(--fe-line));display:flex;flex-direction:column;gap:0;min-width:0}
+.feast :is(.feast-tl-row,.feast-actual-row){position:relative;min-width:0;min-height:44px;padding:11px 10px 11px 28px;gap:6px 12px;overflow-wrap:anywhere}
+.feast .feast-actual-row{border-bottom:0}
+.feast .feast-tl-row::before,.feast .feast-actual-row::after{content:"";position:absolute;left:11px;top:0;bottom:0;width:0;border-left:1px dashed var(--fe-journal-line);background:none;pointer-events:none}
+.feast .feast-tl-row:first-child::before,.feast .feast-actual-row:first-child::after{top:21px}
+.feast .feast-tl-row:last-child::before,.feast .feast-actual-row:last-child::after{bottom:calc(100% - 21px)}
+.feast .feast-tl-row:only-child::before,.feast .feast-actual-row:only-child::after{display:none}
+.feast .feast-actual-row::before{content:"";position:absolute;left:7.5px;top:17px;width:8px;height:8px;border:1px solid color-mix(in srgb,var(--fe-accent) 55%,var(--fe-dim));border-radius:50%;background:var(--fe-card);box-shadow:0 0 0 3px var(--fe-card);pointer-events:none;z-index:1}
+.feast .feast-tl-dot{border:1.5px solid color-mix(in srgb,var(--fe-timeline-tone,var(--fe-accent)) 60%,var(--fe-dim));background:var(--fe-card);z-index:1}
+.feast .feast-tl-row.is-past .feast-tl-a{color:color-mix(in srgb,var(--fe-ink) 78%,var(--fe-dim));font-weight:400}
+.feast .feast-tl-row.is-past .feast-tl-dot{opacity:.65;border-color:var(--fe-dim)}
+.feast .feast-tl-row.is-now{background:color-mix(in srgb,var(--fe-accent) 7%,var(--fe-card))}
+.feast .feast-tl-row.is-now::before{border-color:color-mix(in srgb,var(--fe-accent) 50%,var(--fe-journal-line))}
+.feast .feast-tl-row.is-now .feast-tl-dot{border-color:var(--fe-accent);background:var(--fe-card)}
+.feast :is(.feast-tl-row,.feast-actual-row)>:is(.feast-meal,.feast-category){display:inline-flex;align-items:center;align-self:baseline;flex:0 1 auto;min-width:0;max-width:100%;min-height:24px;margin-block:2px;padding:1px 8px;line-height:1.6;overflow-wrap:anywhere}
+.feast .feast-actual-row>.feast-item-t{min-width:3.2em;font-variant-numeric:tabular-nums}
+.feast .feast-actual-row>.feast-item-n{min-width:0}
+@media(max-width:480px){
+.feast :is(.feast-tl-row,.feast-actual-row){padding:10px 6px 12px 28px;gap:5px 8px}
+.feast .feast-tl-t,.feast .feast-tl-n,.feast .feast-actual-row>.feast-item-n{flex-basis:100%;width:auto;min-width:0}
+.feast :is(.feast-tl-t,.feast-item-t,.feast-meal,.feast-category){font-size:13px}
+.feast .feast-actual-row>input[type="checkbox"]{min-width:44px;min-height:44px;width:44px;height:44px}
+}
+@media(pointer:coarse){
+.feast .feast-tl-row[role="button"]{min-height:44px}
+.feast .feast-actual-row>input[type="checkbox"]{min-width:44px;min-height:44px;width:44px;height:44px}
+}
 .feast-tl-row.is-now .feast-tl-dot::after{content:"";position:absolute;inset:-6px;border:1px solid var(--fe-accent);border-radius:50%;animation:feast-breathe 3.6s ease-in-out infinite;pointer-events:none}
 @keyframes feast-breathe{0%,100%{opacity:.12;transform:scale(.8)}50%{opacity:.4;transform:scale(1.25)}}
 .feast .feast-flavor-band{border-inline-start:2px solid var(--fe-line)}
@@ -18,11 +45,21 @@ export const VISUAL_CSS = `
 .feast .feast-flavor-band[data-flavor="甜"],.feast .feast-flavor-band[data-flavor="酸"]{border-inline-start-color:color-mix(in srgb,var(--fe-seal) 42%,var(--fe-line))}
 .feast .feast-flavor-band[data-flavor="鲜"],.feast .feast-flavor-band[data-flavor="咸"]{border-inline-start-color:color-mix(in srgb,var(--fe-seal) 35%,var(--fe-title))}
 .feast .feast-flavor-band[data-flavor="苦"],.feast .feast-flavor-band[data-flavor="油"],.feast .feast-flavor-band[data-flavor="香"]{border-inline-start-color:color-mix(in srgb,var(--fe-seal) 55%,var(--fe-dim))}
+.feast .feast-set.is-cur{border-color:var(--fe-accent);border-inline-start-color:var(--fe-accent);box-shadow:0 0 0 1px var(--fe-accent)}
 .feast-invite-reason{margin:3px 0 7px;color:var(--fe-dim);font-size:12.5px;line-height:1.7;overflow-wrap:anywhere}
-.feast-heatmap{display:block;width:100%;max-width:420px;height:auto;margin:8px 0 10px}
-.feast-heat-cell{fill:color-mix(in srgb,var(--fe-accent) 5%,var(--fe-card));stroke:var(--fe-line);stroke-width:1}
-.feast-heat-cell[data-level="1"]{fill:color-mix(in srgb,var(--fe-accent) 28%,var(--fe-card))}
-.feast-heat-cell[data-level="2"]{fill:color-mix(in srgb,var(--fe-accent) 62%,var(--fe-card))}
+.feast-heatmap{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:6px;width:100%;margin:8px 0 10px}
+.feast .feast-heat-cell{min-width:0;min-height:44px;padding:4px 0;border:1px solid var(--fe-line);border-radius:6px;background:color-mix(in srgb,var(--fe-accent) 5%,var(--fe-card));color:var(--fe-title);font-size:13px;font-variant-numeric:tabular-nums;cursor:pointer}
+.feast .feast-heat-cell[data-level="1"]{background:color-mix(in srgb,var(--fe-accent) 28%,var(--fe-card))}
+.feast .feast-heat-cell[data-level="2"]{background:color-mix(in srgb,var(--fe-accent) 62%,var(--fe-card))}
+.feast .feast-heat-cell[aria-pressed="true"]{border:3px solid var(--fe-title);font-weight:700;box-shadow:inset 0 0 0 2px var(--fe-card)}
+.feast .feast-heat-cell:focus-visible{outline:3px solid var(--fe-title);outline-offset:2px}
+.feast-heatmap-detail{margin:12px 0;padding:12px;border:1px solid var(--fe-line);border-radius:8px;background:var(--fe-card);overflow-wrap:anywhere}
+.feast-heatmap-detail[hidden]{display:none}
+.feast-heatmap-detail h4{margin-top:12px}
+.feast-heatmap-note+.feast-heatmap-note{margin-top:10px}
+@container(max-width:720px){.feast-heatmap{grid-template-columns:repeat(7,minmax(0,1fr))}}
+@media(max-width:720px){.feast-heatmap{grid-template-columns:repeat(7,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){.feast .feast-heat-cell,.feast-heatmap-detail{animation:none;transition:none}}
 .feast-chart-legend{display:flex;flex-wrap:wrap;gap:6px 16px;color:var(--fe-dim);font-size:12px;margin:6px 0 12px;overflow-wrap:anywhere}
 .feast-chart-legend>span{display:inline-flex;align-items:center;gap:6px}
 .feast-heat-key{width:12px;height:12px;border:1px solid var(--fe-line);border-radius:3px;background:color-mix(in srgb,var(--fe-accent) 5%,var(--fe-card))}
@@ -38,11 +75,30 @@ export const VISUAL_CSS = `
 .feast .feast-note-capsules button,.feast .feast-wishlist-button{min-width:44px;min-height:44px;border-radius:999px}
 .feast .feast-wishlist-button[aria-pressed="true"]{border-color:var(--fe-accent);background:color-mix(in srgb,var(--fe-accent) 8%,var(--fe-card))}
 .feast-current-label{max-width:100%;padding:2px 8px;border:1px solid var(--fe-line);border-radius:999px;color:var(--fe-dim);font-size:12px;overflow-wrap:anywhere}
-@media(prefers-reduced-motion:reduce){.feast-tl-row.is-now .feast-tl-dot::after{animation:none;opacity:.18}}
+.feast :is(.feast-today-identity,.feast-current-plan){--fe-phase-tone:var(--fe-card);--fe-phase-strength:6%;--fe-weather-tone:var(--fe-card);--fe-weather-strength:5%}
+.feast :is(.feast-today-identity,.feast-current-plan)[data-phase="dawn"]{--fe-phase-tone:var(--fe-seal);--fe-phase-strength:6%}
+.feast :is(.feast-today-identity,.feast-current-plan)[data-phase="morning"]{--fe-phase-tone:var(--fe-accent);--fe-phase-strength:6%}
+.feast :is(.feast-today-identity,.feast-current-plan)[data-phase="noon"]{--fe-phase-tone:var(--fe-seal);--fe-phase-strength:8%}
+.feast :is(.feast-today-identity,.feast-current-plan)[data-phase="afternoon"]{--fe-phase-tone:var(--fe-seal);--fe-phase-strength:5%}
+.feast :is(.feast-today-identity,.feast-current-plan)[data-phase="evening"]{--fe-phase-tone:var(--fe-seal);--fe-phase-strength:10%}
+.feast :is(.feast-today-identity,.feast-current-plan)[data-phase="night"]{--fe-phase-tone:var(--fe-title);--fe-phase-strength:7%}
+.feast :is(.feast-today-identity,.feast-current-plan)[data-phase="lateNight"]{--fe-phase-tone:var(--fe-dim);--fe-phase-strength:6%}
+.feast :is(.feast-today-identity,.feast-current-plan)[data-weather="clear"]{--fe-weather-tone:var(--fe-accent);--fe-weather-strength:7%}
+.feast :is(.feast-today-identity,.feast-current-plan)[data-weather="hot"]{--fe-weather-tone:var(--fe-seal);--fe-weather-strength:10%}
+.feast :is(.feast-today-identity,.feast-current-plan)[data-weather="cold"]{--fe-weather-tone:var(--fe-dim);--fe-weather-strength:8%}
+.feast :is(.feast-today-identity,.feast-current-plan)[data-weather="rain"]{--fe-weather-tone:var(--fe-accent);--fe-weather-strength:6%}
+.feast :is(.feast-today-identity,.feast-current-plan)[data-weather="snow"]{--fe-weather-tone:var(--fe-ink);--fe-weather-strength:5%}
+.feast :is(.feast-today-identity,.feast-current-plan)[data-weather="muggy"]{--fe-weather-tone:var(--fe-seal);--fe-weather-strength:6%}
+.feast :is(.feast-today-identity,.feast-current-plan)[data-weather="cloudy"]{--fe-weather-tone:var(--fe-dim);--fe-weather-strength:5%}
+.feast :is(.feast-today-identity,.feast-current-plan):is([data-phase],[data-weather]){color:var(--fe-ink);background:linear-gradient(125deg,color-mix(in srgb,var(--fe-phase-tone) var(--fe-phase-strength),var(--fe-card)),var(--fe-card) 55%,color-mix(in srgb,var(--fe-weather-tone) var(--fe-weather-strength),var(--fe-card)));background-size:180% 180%;box-shadow:inset 0 0 8px color-mix(in srgb,var(--fe-phase-tone) 8%,transparent),0 0 12px color-mix(in srgb,var(--fe-weather-tone) 6%,transparent);animation:feast-atmosphere 32s ease-in-out infinite alternate}
+.feast-weather-pill{max-width:100%;padding:1px 8px;border:1px solid var(--fe-line);border-radius:999px;background:color-mix(in srgb,var(--fe-accent) 5%,var(--fe-card));color:var(--fe-ink);font-size:12px;overflow-wrap:anywhere}
+@keyframes feast-atmosphere{from{background-position:0% 25%}to{background-position:100% 75%}}
+@media(prefers-reduced-motion:reduce){.feast :is(.feast-today-identity,.feast-current-plan):is([data-phase],[data-weather]){animation:none;transition:none;background-position:50% 50%}}
+@media(prefers-reduced-motion:reduce){.feast-tl-row.is-now .feast-tl-dot::after{animation:none;transition:none;transform:none;opacity:.18}}
 `;
 
 export const INSIGHT_CSS = `
-.feast-rhythm,.feast-history-insights{min-width:0;color:var(--foreground);background:color-mix(in srgb,var(--accent) 5%,var(--surface));border:1px solid color-mix(in srgb,var(--border) 85%,var(--accent));border-radius:8px;padding:9px 11px;font-size:13px;line-height:1.65;overflow-wrap:anywhere}
+.feast-rhythm,.feast-history-insights,.feast-weekly-summary{min-width:0;color:var(--foreground);background:color-mix(in srgb,var(--accent) 5%,var(--surface));border:1px solid color-mix(in srgb,var(--border) 85%,var(--accent));border-radius:8px;padding:9px 11px;font-size:13px;line-height:1.65;overflow-wrap:anywhere}
 .feast-rhythm{flex-basis:100%;display:flex;flex-wrap:wrap;gap:4px 12px}
 .feast-rhythm-context{flex:1 1 220px}
 .feast-rhythm-counts{color:color-mix(in srgb,var(--foreground) 75%,var(--surface))}
@@ -50,7 +106,7 @@ export const INSIGHT_CSS = `
 .feast-insight-tags{display:flex;flex-wrap:nowrap;gap:5px;min-width:0;max-width:100%;margin-top:4px}
 .feast-insight-tag{display:inline-block;flex:0 1 auto;min-width:0;max-width:100%;padding:1px 7px;border:1px solid color-mix(in srgb,var(--border) 85%,var(--accent));border-radius:999px;background:color-mix(in srgb,var(--accent) 6%,var(--surface));color:var(--foreground);font-size:12px;line-height:1.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
 .feast-history-insights{margin:12px 0}
-.feast-history-insights p{margin:6px 0 0}
+.feast-history-insights p,.feast-weekly-summary p{margin:6px 0 0}
 .feast .feast-scene-filters{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0;min-width:0}
 .feast .feast-scene-filters button{min-width:44px;min-height:44px;border-radius:999px;background:var(--surface);border-color:var(--border);color:var(--foreground)}
 .feast .feast-scene-filters button[aria-pressed="true"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--surface))}

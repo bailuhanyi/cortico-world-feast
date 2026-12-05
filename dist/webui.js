@@ -11,6 +11,33 @@ const VISUAL_CSS = `
 .feast-daylight-now{position:absolute;top:1px;margin-left:-5px;width:10px;height:10px;border-radius:50%;background:var(--fe-ink);border:2px solid var(--fe-card);box-shadow:0 0 0 1px var(--fe-ink);pointer-events:none}
 .feast-current-heading{display:flex;align-items:center;gap:8px}
 .feast-current-badge{width:24px;height:24px;flex:none;fill:none;stroke:var(--fe-title);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.feast :is(.feast-tl,.feast-actual-stream){--fe-journal-line:color-mix(in srgb,var(--fe-dim) 25%,var(--fe-line));display:flex;flex-direction:column;gap:0;min-width:0}
+.feast :is(.feast-tl-row,.feast-actual-row){position:relative;min-width:0;min-height:44px;padding:11px 10px 11px 28px;gap:6px 12px;overflow-wrap:anywhere}
+.feast .feast-actual-row{border-bottom:0}
+.feast .feast-tl-row::before,.feast .feast-actual-row::after{content:"";position:absolute;left:11px;top:0;bottom:0;width:0;border-left:1px dashed var(--fe-journal-line);background:none;pointer-events:none}
+.feast .feast-tl-row:first-child::before,.feast .feast-actual-row:first-child::after{top:21px}
+.feast .feast-tl-row:last-child::before,.feast .feast-actual-row:last-child::after{bottom:calc(100% - 21px)}
+.feast .feast-tl-row:only-child::before,.feast .feast-actual-row:only-child::after{display:none}
+.feast .feast-actual-row::before{content:"";position:absolute;left:7.5px;top:17px;width:8px;height:8px;border:1px solid color-mix(in srgb,var(--fe-accent) 55%,var(--fe-dim));border-radius:50%;background:var(--fe-card);box-shadow:0 0 0 3px var(--fe-card);pointer-events:none;z-index:1}
+.feast .feast-tl-dot{border:1.5px solid color-mix(in srgb,var(--fe-timeline-tone,var(--fe-accent)) 60%,var(--fe-dim));background:var(--fe-card);z-index:1}
+.feast .feast-tl-row.is-past .feast-tl-a{color:color-mix(in srgb,var(--fe-ink) 78%,var(--fe-dim));font-weight:400}
+.feast .feast-tl-row.is-past .feast-tl-dot{opacity:.65;border-color:var(--fe-dim)}
+.feast .feast-tl-row.is-now{background:color-mix(in srgb,var(--fe-accent) 7%,var(--fe-card))}
+.feast .feast-tl-row.is-now::before{border-color:color-mix(in srgb,var(--fe-accent) 50%,var(--fe-journal-line))}
+.feast .feast-tl-row.is-now .feast-tl-dot{border-color:var(--fe-accent);background:var(--fe-card)}
+.feast :is(.feast-tl-row,.feast-actual-row)>:is(.feast-meal,.feast-category){display:inline-flex;align-items:center;align-self:baseline;flex:0 1 auto;min-width:0;max-width:100%;min-height:24px;margin-block:2px;padding:1px 8px;line-height:1.6;overflow-wrap:anywhere}
+.feast .feast-actual-row>.feast-item-t{min-width:3.2em;font-variant-numeric:tabular-nums}
+.feast .feast-actual-row>.feast-item-n{min-width:0}
+@media(max-width:480px){
+.feast :is(.feast-tl-row,.feast-actual-row){padding:10px 6px 12px 28px;gap:5px 8px}
+.feast .feast-tl-t,.feast .feast-tl-n,.feast .feast-actual-row>.feast-item-n{flex-basis:100%;width:auto;min-width:0}
+.feast :is(.feast-tl-t,.feast-item-t,.feast-meal,.feast-category){font-size:13px}
+.feast .feast-actual-row>input[type="checkbox"]{min-width:44px;min-height:44px;width:44px;height:44px}
+}
+@media(pointer:coarse){
+.feast .feast-tl-row[role="button"]{min-height:44px}
+.feast .feast-actual-row>input[type="checkbox"]{min-width:44px;min-height:44px;width:44px;height:44px}
+}
 .feast-tl-row.is-now .feast-tl-dot::after{content:"";position:absolute;inset:-6px;border:1px solid var(--fe-accent);border-radius:50%;animation:feast-breathe 3.6s ease-in-out infinite;pointer-events:none}
 @keyframes feast-breathe{0%,100%{opacity:.12;transform:scale(.8)}50%{opacity:.4;transform:scale(1.25)}}
 .feast .feast-flavor-band{border-inline-start:2px solid var(--fe-line)}
@@ -18,11 +45,21 @@ const VISUAL_CSS = `
 .feast .feast-flavor-band[data-flavor="甜"],.feast .feast-flavor-band[data-flavor="酸"]{border-inline-start-color:color-mix(in srgb,var(--fe-seal) 42%,var(--fe-line))}
 .feast .feast-flavor-band[data-flavor="鲜"],.feast .feast-flavor-band[data-flavor="咸"]{border-inline-start-color:color-mix(in srgb,var(--fe-seal) 35%,var(--fe-title))}
 .feast .feast-flavor-band[data-flavor="苦"],.feast .feast-flavor-band[data-flavor="油"],.feast .feast-flavor-band[data-flavor="香"]{border-inline-start-color:color-mix(in srgb,var(--fe-seal) 55%,var(--fe-dim))}
+.feast .feast-set.is-cur{border-color:var(--fe-accent);border-inline-start-color:var(--fe-accent);box-shadow:0 0 0 1px var(--fe-accent)}
 .feast-invite-reason{margin:3px 0 7px;color:var(--fe-dim);font-size:12.5px;line-height:1.7;overflow-wrap:anywhere}
-.feast-heatmap{display:block;width:100%;max-width:420px;height:auto;margin:8px 0 10px}
-.feast-heat-cell{fill:color-mix(in srgb,var(--fe-accent) 5%,var(--fe-card));stroke:var(--fe-line);stroke-width:1}
-.feast-heat-cell[data-level="1"]{fill:color-mix(in srgb,var(--fe-accent) 28%,var(--fe-card))}
-.feast-heat-cell[data-level="2"]{fill:color-mix(in srgb,var(--fe-accent) 62%,var(--fe-card))}
+.feast-heatmap{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:6px;width:100%;margin:8px 0 10px}
+.feast .feast-heat-cell{min-width:0;min-height:44px;padding:4px 0;border:1px solid var(--fe-line);border-radius:6px;background:color-mix(in srgb,var(--fe-accent) 5%,var(--fe-card));color:var(--fe-title);font-size:13px;font-variant-numeric:tabular-nums;cursor:pointer}
+.feast .feast-heat-cell[data-level="1"]{background:color-mix(in srgb,var(--fe-accent) 28%,var(--fe-card))}
+.feast .feast-heat-cell[data-level="2"]{background:color-mix(in srgb,var(--fe-accent) 62%,var(--fe-card))}
+.feast .feast-heat-cell[aria-pressed="true"]{border:3px solid var(--fe-title);font-weight:700;box-shadow:inset 0 0 0 2px var(--fe-card)}
+.feast .feast-heat-cell:focus-visible{outline:3px solid var(--fe-title);outline-offset:2px}
+.feast-heatmap-detail{margin:12px 0;padding:12px;border:1px solid var(--fe-line);border-radius:8px;background:var(--fe-card);overflow-wrap:anywhere}
+.feast-heatmap-detail[hidden]{display:none}
+.feast-heatmap-detail h4{margin-top:12px}
+.feast-heatmap-note+.feast-heatmap-note{margin-top:10px}
+@container(max-width:720px){.feast-heatmap{grid-template-columns:repeat(7,minmax(0,1fr))}}
+@media(max-width:720px){.feast-heatmap{grid-template-columns:repeat(7,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){.feast .feast-heat-cell,.feast-heatmap-detail{animation:none;transition:none}}
 .feast-chart-legend{display:flex;flex-wrap:wrap;gap:6px 16px;color:var(--fe-dim);font-size:12px;margin:6px 0 12px;overflow-wrap:anywhere}
 .feast-chart-legend>span{display:inline-flex;align-items:center;gap:6px}
 .feast-heat-key{width:12px;height:12px;border:1px solid var(--fe-line);border-radius:3px;background:color-mix(in srgb,var(--fe-accent) 5%,var(--fe-card))}
@@ -38,11 +75,30 @@ const VISUAL_CSS = `
 .feast .feast-note-capsules button,.feast .feast-wishlist-button{min-width:44px;min-height:44px;border-radius:999px}
 .feast .feast-wishlist-button[aria-pressed="true"]{border-color:var(--fe-accent);background:color-mix(in srgb,var(--fe-accent) 8%,var(--fe-card))}
 .feast-current-label{max-width:100%;padding:2px 8px;border:1px solid var(--fe-line);border-radius:999px;color:var(--fe-dim);font-size:12px;overflow-wrap:anywhere}
-@media(prefers-reduced-motion:reduce){.feast-tl-row.is-now .feast-tl-dot::after{animation:none;opacity:.18}}
+.feast :is(.feast-today-identity,.feast-current-plan){--fe-phase-tone:var(--fe-card);--fe-phase-strength:6%;--fe-weather-tone:var(--fe-card);--fe-weather-strength:5%}
+.feast :is(.feast-today-identity,.feast-current-plan)[data-phase="dawn"]{--fe-phase-tone:var(--fe-seal);--fe-phase-strength:6%}
+.feast :is(.feast-today-identity,.feast-current-plan)[data-phase="morning"]{--fe-phase-tone:var(--fe-accent);--fe-phase-strength:6%}
+.feast :is(.feast-today-identity,.feast-current-plan)[data-phase="noon"]{--fe-phase-tone:var(--fe-seal);--fe-phase-strength:8%}
+.feast :is(.feast-today-identity,.feast-current-plan)[data-phase="afternoon"]{--fe-phase-tone:var(--fe-seal);--fe-phase-strength:5%}
+.feast :is(.feast-today-identity,.feast-current-plan)[data-phase="evening"]{--fe-phase-tone:var(--fe-seal);--fe-phase-strength:10%}
+.feast :is(.feast-today-identity,.feast-current-plan)[data-phase="night"]{--fe-phase-tone:var(--fe-title);--fe-phase-strength:7%}
+.feast :is(.feast-today-identity,.feast-current-plan)[data-phase="lateNight"]{--fe-phase-tone:var(--fe-dim);--fe-phase-strength:6%}
+.feast :is(.feast-today-identity,.feast-current-plan)[data-weather="clear"]{--fe-weather-tone:var(--fe-accent);--fe-weather-strength:7%}
+.feast :is(.feast-today-identity,.feast-current-plan)[data-weather="hot"]{--fe-weather-tone:var(--fe-seal);--fe-weather-strength:10%}
+.feast :is(.feast-today-identity,.feast-current-plan)[data-weather="cold"]{--fe-weather-tone:var(--fe-dim);--fe-weather-strength:8%}
+.feast :is(.feast-today-identity,.feast-current-plan)[data-weather="rain"]{--fe-weather-tone:var(--fe-accent);--fe-weather-strength:6%}
+.feast :is(.feast-today-identity,.feast-current-plan)[data-weather="snow"]{--fe-weather-tone:var(--fe-ink);--fe-weather-strength:5%}
+.feast :is(.feast-today-identity,.feast-current-plan)[data-weather="muggy"]{--fe-weather-tone:var(--fe-seal);--fe-weather-strength:6%}
+.feast :is(.feast-today-identity,.feast-current-plan)[data-weather="cloudy"]{--fe-weather-tone:var(--fe-dim);--fe-weather-strength:5%}
+.feast :is(.feast-today-identity,.feast-current-plan):is([data-phase],[data-weather]){color:var(--fe-ink);background:linear-gradient(125deg,color-mix(in srgb,var(--fe-phase-tone) var(--fe-phase-strength),var(--fe-card)),var(--fe-card) 55%,color-mix(in srgb,var(--fe-weather-tone) var(--fe-weather-strength),var(--fe-card)));background-size:180% 180%;box-shadow:inset 0 0 8px color-mix(in srgb,var(--fe-phase-tone) 8%,transparent),0 0 12px color-mix(in srgb,var(--fe-weather-tone) 6%,transparent);animation:feast-atmosphere 32s ease-in-out infinite alternate}
+.feast-weather-pill{max-width:100%;padding:1px 8px;border:1px solid var(--fe-line);border-radius:999px;background:color-mix(in srgb,var(--fe-accent) 5%,var(--fe-card));color:var(--fe-ink);font-size:12px;overflow-wrap:anywhere}
+@keyframes feast-atmosphere{from{background-position:0% 25%}to{background-position:100% 75%}}
+@media(prefers-reduced-motion:reduce){.feast :is(.feast-today-identity,.feast-current-plan):is([data-phase],[data-weather]){animation:none;transition:none;background-position:50% 50%}}
+@media(prefers-reduced-motion:reduce){.feast-tl-row.is-now .feast-tl-dot::after{animation:none;transition:none;transform:none;opacity:.18}}
 `;
 
 const INSIGHT_CSS = `
-.feast-rhythm,.feast-history-insights{min-width:0;color:var(--foreground);background:color-mix(in srgb,var(--accent) 5%,var(--surface));border:1px solid color-mix(in srgb,var(--border) 85%,var(--accent));border-radius:8px;padding:9px 11px;font-size:13px;line-height:1.65;overflow-wrap:anywhere}
+.feast-rhythm,.feast-history-insights,.feast-weekly-summary{min-width:0;color:var(--foreground);background:color-mix(in srgb,var(--accent) 5%,var(--surface));border:1px solid color-mix(in srgb,var(--border) 85%,var(--accent));border-radius:8px;padding:9px 11px;font-size:13px;line-height:1.65;overflow-wrap:anywhere}
 .feast-rhythm{flex-basis:100%;display:flex;flex-wrap:wrap;gap:4px 12px}
 .feast-rhythm-context{flex:1 1 220px}
 .feast-rhythm-counts{color:color-mix(in srgb,var(--foreground) 75%,var(--surface))}
@@ -50,7 +106,7 @@ const INSIGHT_CSS = `
 .feast-insight-tags{display:flex;flex-wrap:nowrap;gap:5px;min-width:0;max-width:100%;margin-top:4px}
 .feast-insight-tag{display:inline-block;flex:0 1 auto;min-width:0;max-width:100%;padding:1px 7px;border:1px solid color-mix(in srgb,var(--border) 85%,var(--accent));border-radius:999px;background:color-mix(in srgb,var(--accent) 6%,var(--surface));color:var(--foreground);font-size:12px;line-height:1.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
 .feast-history-insights{margin:12px 0}
-.feast-history-insights p{margin:6px 0 0}
+.feast-history-insights p,.feast-weekly-summary p{margin:6px 0 0}
 .feast .feast-scene-filters{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0;min-width:0}
 .feast .feast-scene-filters button{min-width:44px;min-height:44px;border-radius:999px;background:var(--surface);border-color:var(--border);color:var(--foreground)}
 .feast .feast-scene-filters button[aria-pressed="true"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--surface))}
@@ -87,7 +143,17 @@ const TABLE = {
     daylightRibbon: '24 小时日程 · 00:00–24:00',
     currentBadge: { moon: '月色 · 慢慢休息', sun: '晨光 · 新的一天', cup: '茶歇 · 从容片刻' },
     historyHeatmap: '近 14 天饮食',
-    historyHeatmapHint: '按当前可用的最近记录与设备时区统计，每条用餐记录计一次；空格不代表当天没有吃饭。',
+    historyHeatmapHint: '按世界时区汇总近 14 天留存的用餐记录，每条计一次；点选日期翻看当日食记。空格不代表当天没有吃饭。',
+    historyHeatmapFallbackHint: '按当前可用的最近记录与设备时区统计，每条计一次；点选日期翻看食记。空格不代表当天没有吃饭。',
+    historyDayTitle: '当日食记',
+    historyDayEmpty: '这一天还没有留下食记，留一页空白也很好。',
+    historyDayMeals: '吃过的菜',
+    historyDayNotes: '她的感受',
+    historyDayNoNotes: '这一天还没有留下感受。',
+    historyDayOwner: '你端的',
+    historyDaySelf: '她自己选的',
+    historyDayBite: '共餐 · 喂她一口',
+    historyDayTimeHint: '时间按世界时区显示',
     historyMealCount: (date, count) => `${date} · ${count} 顿`,
     historyHeatLevels: ['0 顿', '1–2 顿', '3+ 顿'],
     historyTasteAll: '累计口味',
@@ -430,7 +496,17 @@ const TABLE = {
     daylightRibbon: '24-hour schedule · 00:00–24:00',
     currentBadge: { moon: 'Moonlight · Time to rest', sun: 'Morning light · A new day', cup: 'Tea break · A quiet moment' },
     historyHeatmap: 'Meals over the last 14 days',
-    historyHeatmapHint: 'Based on available recent records in your device time zone, counting each meal record once; an empty square does not mean no meals were eaten.',
+    historyHeatmapHint: 'Retained meal records over 14 days in the world time zone, counting each record once. Select a date to read its food journal; an empty cell does not mean no meals were eaten.',
+    historyHeatmapFallbackHint: 'Available recent records in your device time zone, counting each record once. Select a date to read its journal; an empty cell does not mean no meals were eaten.',
+    historyDayTitle: 'Daily food journal',
+    historyDayEmpty: 'No food memories were saved for this day. It is fine to leave a little space.',
+    historyDayMeals: 'Dishes eaten',
+    historyDayNotes: 'Her thoughts',
+    historyDayNoNotes: 'No thoughts were saved for this day yet.',
+    historyDayOwner: 'Served by you',
+    historyDaySelf: 'Chosen by her',
+    historyDayBite: 'Together · a bite fed by you',
+    historyDayTimeHint: 'Times shown in the world time zone',
     historyMealCount: (date, count) => `${date} · ${count} ${count === 1 ? 'meal' : 'meals'}`,
     historyHeatLevels: ['0 meals', '1–2 meals', '3+ meals'],
     historyTasteAll: 'Overall taste',
@@ -852,13 +928,13 @@ function svgNode(tag, attributes = {}) {
   return node;
 }
 
-function historyVisuals(records, t, now = Date.now()) {
+function historyVisuals(records, t, now = Date.now(), heatmapDays) {
   const dayKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   const days = Array.from({ length: 14 }, (_, index) => {
     const date = new Date(now);
     date.setHours(0, 0, 0, 0);
     date.setDate(date.getDate() - 13 + index);
-    return { date: dayKey(date), count: 0 };
+    return { date: dayKey(date), count: 0, meals: [], notes: [] };
   });
   const counts = new Map(days.map((day) => [day.date, day]));
   const tastes = [];
@@ -867,22 +943,29 @@ function historyVisuals(records, t, now = Date.now()) {
     const date = new Date(entry.at);
     if (!Number.isFinite(date.getTime()) || date.getTime() > now) continue;
     const key = dayKey(date);
-    if (counts.has(key)) counts.get(key).count += 1;
+    if (counts.has(key)) {
+      counts.get(key).count += 1;
+      counts.get(key).meals.push(entry);
+    }
     if (key >= days[7].date && key <= days[13].date && TASTE_ORDER.every((axis) => Number.isFinite(entry.taste?.[axis]))) tastes.push(entry.taste);
   }
-  const heatmap = svgNode('svg', { class: 'feast-heatmap', viewBox: '0 0 420 32', role: 'img', 'aria-label': t.historyHeatmap });
-  const summary = svgNode('title');
-  summary.textContent = days.map((day) => t.historyMealCount(day.date, day.count)).join(' · ');
-  heatmap.appendChild(summary);
-  days.forEach((day, index) => {
-    const square = svgNode('rect', { x: index * 30 + 2, y: 3, width: 24, height: 24, rx: 5, class: 'feast-heat-cell', 'data-level': day.count >= 3 ? 2 : day.count ? 1 : 0, 'data-date': day.date, 'data-count': day.count });
-    const title = svgNode('title');
-    title.textContent = t.historyMealCount(day.date, day.count);
-    square.appendChild(title);
+  const displayDays = Array.isArray(heatmapDays) && heatmapDays.length === 14 ? heatmapDays : days;
+  const heatmap = el('div', 'feast-heatmap');
+  heatmap.setAttribute('role', 'group');
+  heatmap.setAttribute('aria-label', t.historyHeatmap);
+  displayDays.forEach((day) => {
+    const square = el('button', 'feast-heat-cell', day.date.slice(-2));
+    square.type = 'button';
+    square.setAttribute('data-level', day.count >= 3 ? 2 : day.count ? 1 : 0);
+    square.setAttribute('data-date', day.date);
+    square.setAttribute('data-count', day.count);
+    square.setAttribute('aria-pressed', 'false');
+    square.setAttribute('aria-label', t.historyMealCount(day.date, day.count));
+    square.title = t.historyMealCount(day.date, day.count);
     heatmap.appendChild(square);
   });
   const recentTaste = tastes.length >= 2 ? Object.fromEntries(TASTE_ORDER.map((axis) => [axis, tastes.reduce((sum, taste) => sum + Math.max(0, Math.min(100, taste[axis])), 0) / tastes.length])) : null;
-  return { heatmap, recentTaste };
+  return { heatmap, recentTaste, days: displayDays };
 }
 
 function tasteRadar(taste, t, recentTaste = null) {
@@ -1097,6 +1180,81 @@ function rhythmStrip(rhythm, language) {
   if (Number.isFinite(rhythm?.actualCount)) counts.push(chinese ? `${rhythm.actualCount} 件日常` : `Activities recorded: ${rhythm.actualCount}`);
   if (counts.length) strip.appendChild(el('span', 'feast-rhythm-counts', counts.join(' · ')));
   return strip;
+}
+
+function weeklyCompanionSummary(data, language, now = Date.now()) {
+  const chinese = isInsightChinese(language);
+  const traditional = language === 'zh-Hant';
+  const empty = chinese
+    ? (traditional ? '這幾天還沒記下一起吃的飯，想吃什麼隨時翻翻菜單。' : '这几天还没记下一起吃的饭，想吃什么随时翻翻菜单。')
+    : 'No meals together have been recorded these past few days; the menu is here whenever something sounds nice.';
+  const current = new Date(now);
+  if (!Number.isFinite(current.getTime())) return empty;
+  let calendar = null;
+  if (typeof data?.heatmapTimezone === 'string' && data.heatmapTimezone) {
+    try {
+      calendar = new Intl.DateTimeFormat('en', { timeZone: data.heatmapTimezone, year: 'numeric', month: '2-digit', day: '2-digit' });
+    } catch {}
+  }
+  const dayKey = (date) => {
+    if (calendar) {
+      const parts = Object.fromEntries(calendar.formatToParts(date).map(({ type, value }) => [type, value]));
+      return `${parts.year}-${parts.month}-${parts.day}`;
+    }
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  };
+  const lastDay = dayKey(current);
+  const start = new Date(`${lastDay}T00:00:00Z`);
+  start.setUTCDate(start.getUTCDate() - 6);
+  const firstDay = start.toISOString().slice(0, 10);
+  const records = Array.isArray(data?.heatmapDays)
+    ? data.heatmapDays.flatMap((day) => Array.isArray(day?.meals) ? day.meals : [])
+    : Array.isArray(data?.recent) ? data.recent : [];
+  let meals = 0;
+  let together = 0;
+  for (const entry of records) {
+    if (typeof entry?.at !== 'number' && (typeof entry?.at !== 'string' || !entry.at.trim())) continue;
+    const date = new Date(entry.at);
+    if (!Number.isFinite(date.getTime()) || date.getTime() > current.getTime()) continue;
+    const day = dayKey(date);
+    if (day < firstDay || day > lastDay) continue;
+    meals += 1;
+    if (entry.by === 'owner' || entry.bite === true) together += 1;
+  }
+  if (!meals) return empty;
+  const name = data?.favorites?.[0]?.name;
+  const favorite = typeof name === 'string' ? name.trim() : '';
+  const balance = {
+    '刚开吃': ['这几天的饭桌故事才刚开始', '這幾天的飯桌故事才剛開始', 'these days at the table are a little story just beginning'],
+    '均衡': ['几种滋味陪着日子慢慢走过', '幾種滋味陪著日子慢慢走過', 'a mix of flavours has kept these days company'],
+    '偏甜腻': ['回忆里也多了些甜甜的滋味', '回憶裡也多了些甜甜的滋味', 'a little sweetness lingers in these memories'],
+    '偏重口': ['回忆里也留着浓浓的滋味', '回憶裡也留著濃濃的滋味', 'rich flavours linger in these memories'],
+    '缺汤水': ['想喝汤时，一碗热汤也可以是小小的陪伴', '想喝湯時，一碗熱湯也可以是小小的陪伴', 'a warm bowl of soup could be a little comfort whenever it sounds nice'],
+  };
+  const status = typeof data?.balance?.status === 'string' && Object.hasOwn(balance, data.balance.status)
+    ? balance[data.balance.status][chinese ? (traditional ? 1 : 0) : 2] : '';
+  const memories = [];
+  if (favorite) memories.push(chinese
+    ? (traditional ? `「${favorite}」還在她喜歡的味道裡` : `「${favorite}」还在她喜欢的味道里`)
+    : `${favorite} is still among her favourite flavours`);
+  if (status) memories.push(status);
+  if (chinese) {
+    const counts = traditional
+      ? `這 7 天記下了 ${meals} 次用餐，其中 ${together} 次有你端來的菜或一起吃的一口。`
+      : `这 7 天记下了 ${meals} 次用餐，其中 ${together} 次有你端来的菜或一起吃的一口。`;
+    return counts + (memories.join('，') || (traditional ? '下一餐，想吃什麼再慢慢挑' : '下一餐，想吃什么再慢慢挑')) + '。';
+  }
+  return `Over the last 7 days, ${meals} ${meals === 1 ? 'meal was' : 'meals were'} recorded, including ${together} ${together === 1 ? 'time' : 'times'} you served a dish or shared a bite. `
+    + (memories.length ? `Along the way, ${memories.join(', and ')}` : 'There is time to choose whatever sounds nice for the next meal') + '.';
+}
+
+function weeklySummaryCard(data, language, now = Date.now()) {
+  const card = el('section', 'feast-weekly-summary');
+  const title = isInsightChinese(language)
+    ? (language === 'zh-Hant' ? '本週陪伴小結' : '本周陪伴小结') : 'This week together';
+  card.appendChild(el('h3', 'feast-history-subtitle', title));
+  card.appendChild(el('p', 'feast-weekly-summary-text', weeklyCompanionSummary(data, language, now)));
+  return card;
 }
 
 function historyInsights(data, language) {
@@ -1841,6 +1999,16 @@ const menuPanel = {
 const togetherPanel = {
   async mount(ctx) {
     const t = tableFor(ctx.language);
+    const wishlistText = ctx.language === 'en' ? {
+      tab: (count) => `Wishlist (${count})`,
+      empty: 'A little space for your next meal together. Save a dish in Menu, and it will be here when you feel like sharing.',
+      unavailable: 'No longer on the menu', remove: 'Remove from wishlist',
+      feed: 'Serve her', share: 'Eat together',
+    } : {
+      tab: (count) => `想端清单 (${count})`,
+      empty: '把下次想一起尝的菜，先轻轻收在这里。去菜单收藏一道，想吃时就能在这里端给她。',
+      unavailable: '已不在菜单里', remove: '移出清单', feed: '端给她', share: '一起吃',
+    };
     const quickNotes = t === TABLE.zh ? ['趁热吃', '刚做好的', '尝一口这个'] : ['Warm & fresh', 'Just made', 'Try a bite'];
     const root = ctx.root;
     if (ctx.signal?.aborted) return { dispose() {} };
@@ -1912,14 +2080,15 @@ const togetherPanel = {
       if (!data) wrap.replaceChildren(el('div', 'feast-empty', t.loading));
       const args = tab === 'recommend'
         ? [{ count: 6, exclude: opts.exclude ?? [] }]
-        : [{ ...filter, limit: PAGE, offset: opts.append ? allItems.length : 0 }];
+        : tab === 'wishlist' ? [{ limit: 1 }]
+          : [{ ...filter, limit: PAGE, offset: opts.append ? allItems.length : 0 }];
       try {
         const next = await ctx.invoke(tab === 'recommend' ? 'suggest' : 'list', args);
         if (!alive() || current !== request || tab !== activeTab) return;
         if (next?.ok === false) throw new Error(next.message || t.uiRefreshFailed);
         data = next;
         if (tab === 'recommend') recommendations = Array.isArray(next.items) ? next.items : [];
-        else {
+        else if (tab === 'all') {
           const page = Array.isArray(next.items) ? next.items : [];
           allItems = opts.append ? [...allItems, ...page] : page;
           allLoaded = true;
@@ -2034,7 +2203,13 @@ const togetherPanel = {
       }
       strip.appendChild(el('p','feast-note',t.togetherIntro));
       wrap.appendChild(strip);
-      if (!tg.active) {
+      renderTabs();
+      if (activeTab === 'wishlist') {
+        renderWishlist(tg);
+        showStatus(msg, msgBad);if(writing||readPending)lock();
+        return;
+      }
+      if (!tg.active && activeTab === 'recommend') {
         if (tg.lastEnd) wrap.appendChild(el('div', 'feast-count', t.togetherLastEnd(togetherWhy(tg.lastEnd.why))));
         const preview = block(t.togetherPreview);
         const picks = el('div', 'feast-together-picks feast-together-preview');
@@ -2060,29 +2235,86 @@ const togetherPanel = {
         return;
       }
 
-      const tabs = el('div', 'feast-together-tabs');
-      const recTab = el('button', null, t.togetherRecommendTab);
-      recTab.setAttribute('aria-pressed', String(activeTab === 'recommend'));
-      recTab.onclick = () => switchTab('recommend');
-      const allTab = el('button', null, t.togetherAllTab(data.total ?? 0));
-      allTab.setAttribute('aria-pressed', String(activeTab === 'all'));
-      allTab.onclick = () => switchTab('all');
-      tabs.append(recTab, allTab);
-      wrap.appendChild(tabs);
-
       if (activeTab === 'recommend') renderRecommendations(tg);
-      else renderMenu(data);
+      else renderMenu(data, tg);
       wrap.appendChild(el('div', 'feast-count', t.togetherHint));
       showStatus(msg, msgBad);if(writing||readPending)lock();
     }
 
+    function renderTabs() {
+      const tabs = el('div', 'feast-together-tabs');
+      const entries = [
+        ['recommend', t.togetherRecommendTab],
+        ['all', t.togetherAllTab(data.total ?? 0)],
+        ['wishlist', wishlistText.tab(data.wishlist?.length ?? 0)],
+      ];
+      entries.forEach(([tab, label], index) => {
+        const button = el('button', null, label);
+        button.type = 'button';
+        button.setAttribute('data-together-tab', tab);
+        button.setAttribute('aria-pressed', String(activeTab === tab));
+        button.onclick = () => switchTab(tab);
+        button.onkeydown = (event) => {
+          const next = event.key === 'ArrowRight' ? (index + 1) % entries.length
+            : event.key === 'ArrowLeft' ? (index + entries.length - 1) % entries.length
+              : event.key === 'Home' ? 0 : event.key === 'End' ? entries.length - 1 : -1;
+          if (next < 0) return;
+          event.preventDefault();
+          switchTab(entries[next][0]);
+        };
+        tabs.appendChild(button);
+      });
+      wrap.appendChild(tabs);
+    }
+
     function switchTab(tab) {
-      if (tab === activeTab) return;
+      if (!alive() || writing || readPending || tab === activeTab) return;
       activeTab = tab;
       ++request;
-      if (tab === 'recommend' && recommendations) render();
-      else if (tab === 'all' && allLoaded) render();
-      else void load();
+      loading = false;
+      const focusTab = () => {
+        if (alive() && tab === activeTab) wrap.querySelector(`[data-together-tab="${tab}"]`)?.focus();
+      };
+      if (tab === 'wishlist' || (tab === 'recommend' && recommendations) || (tab === 'all' && allLoaded)) {
+        render();focusTab();
+      } else void load().then(focusTab);
+    }
+
+    function renderWishlist(tg) {
+      const items = Array.isArray(data.wishlistItems) ? data.wishlistItems : [];
+      const picks = el('div', 'feast-together-picks feast-together-wishlist');
+      if (!items.length) picks.appendChild(el('div', 'feast-together-empty', wishlistText.empty));
+      for (const dish of items) {
+        const card = flavorBand(el('div', 'feast-block feast-together-dish'), dish);
+        card.setAttribute('data-wishlist-id', dish.id);
+        card.appendChild(el('div', 'feast-card-n', dish.name));
+        if (dish.unavailable) card.appendChild(el('p', 'feast-note', wishlistText.unavailable));
+        else card.appendChild(el('div', 'feast-card-m', `${dish.cuisine} · ${dish.category}`));
+        const tags = tasteTags(dish, t);
+        if (dish.eaten > 0) tags.appendChild(el('span', 'feast-tag', t.togetherEaten(dish.eaten)));
+        card.append(tags, insightTags(dish, ctx.language));
+        const actions = el('div', 'feast-together-actions');
+        const feed = el('button', 'feast-btn-primary', wishlistText.feed);
+        feed.setAttribute('aria-label', `${wishlistText.feed}: ${dish.name}`);
+        feed.disabled = dish.unavailable === true;
+        feed.onclick = () => { if (!dish.unavailable) void act('feed', [dish.id]); };
+        const share = el('button', null, wishlistText.share);
+        share.setAttribute('aria-label', `${wishlistText.share}: ${dish.name}`);
+        share.disabled = dish.unavailable === true;
+        share.onclick = () => {
+          if (dish.unavailable) return;
+          if (tg.active) void act('take', [{ id: dish.id }]);
+          else if (tg.invite) void act('accept');
+          else void act('invite', [{ note: [drafts.inviteDraft, t.inviteDish(dish.name)].filter(Boolean).join(' · ') }]);
+        };
+        const remove = el('button', null, wishlistText.remove);
+        remove.setAttribute('aria-label', `${wishlistText.remove}: ${dish.name}`);
+        remove.onclick = () => void act('wishlist', [{ dishId: dish.id, wanted: false }]);
+        actions.append(feed, share, remove);
+        card.appendChild(actions);
+        picks.appendChild(card);
+      }
+      wrap.appendChild(picks);
     }
 
     function renderRecommendations(tg) {
@@ -2123,7 +2355,7 @@ const togetherPanel = {
       wrap.appendChild(all);
     }
 
-    function renderMenu(snapshot) {
+    function renderMenu(snapshot, tg) {
       const bar = el('div', 'feast-bar');
       const search = el('input', 'feast-search');
       search.type = 'search';
@@ -2168,8 +2400,10 @@ const togetherPanel = {
         row.appendChild(el('span', 'feast-card-m', `${d.cuisine} · ${d.category}`));
         const feed = el('button', 'feast-btn-primary', t.togetherFeedThis);feed.setAttribute('aria-label',`${t.togetherFeedThis}: ${d.name}`);
         feed.onclick = () => void act('feed', [d.id]);
-        const bite = el('button', null, t.togetherBiteThis);bite.setAttribute('aria-label',`${t.togetherBiteThis}: ${d.name}`);
-        bite.onclick = () => void act('bite', [d.id]);
+        const biteLabel = tg.active ? t.togetherBiteThis : t.togetherInvite;
+        const bite = el('button', null, biteLabel);bite.setAttribute('aria-label',`${biteLabel}: ${d.name}`);
+        bite.onclick = () => tg.active ? void act('bite', [d.id])
+          : tg.invite ? void act('accept') : void act('invite', [{ note: t.inviteDish(d.name) }]);
         row.append(feed, bite);
         grid.appendChild(row);
       }
@@ -2236,7 +2470,7 @@ const comboPanel = {
     if (!alive()) return { dispose() {} };
     root.classList.add('feast');
     const style = el('style');
-    style.textContent = CSS;
+    style.textContent = INSIGHT_CSS + CSS + VISUAL_CSS;
     root.appendChild(style);
     const status = el('div', 'feast-line');
     status.setAttribute('role', 'status');
@@ -2441,6 +2675,8 @@ const comboPanel = {
     }
     function setCard(c, isCustom) {
       const card = el('div', 'feast-set');
+      const flavor = dominantTaste(c) || (c.dishes ?? []).map(dominantTaste).find(Boolean);
+      if (flavor) flavorBand(card, { flavor });
       if (data?.pending?.comboId && data.pending.comboId === c.id) card.className += ' is-cur';
       const h = el('div', 'feast-set-h');
       h.appendChild(el('span', 'feast-set-n', c.name));
@@ -2771,6 +3007,7 @@ const historyPanel = {
     let data = null;
     let recentExpanded = false;
     let profileExpanded = false;
+    let selectedHeatDate = null;
     let savedScroll = Math.max(0, Number(memory.browse?.scrollTop) || 0);
     const alive = () => !disposed && !ctx.signal?.aborted;
     if (!alive()) { firstLoad.remove(); return { dispose() {} }; }
@@ -2923,7 +3160,9 @@ const historyPanel = {
     }
     function render() {
       if (!alive()) return;
-      const sections = [];
+      const focusedHeatDate = wrap.contains(document.activeElement) && document.activeElement?.classList.contains('feast-heat-cell')
+        ? document.activeElement.getAttribute('data-date') : null;
+      const sections = [weeklySummaryCard(data, ctx.language)];
       const stats = el('dl', 'feast-stats feast-history-stats');
       // known is the server's full distinct count; top is capped to twelve rows.
       for (const [label, value] of [[t.statTotal, data.total], [t.statToday, data.today], [t.statKnown, data.known ?? 0]]) {
@@ -2933,9 +3172,77 @@ const historyPanel = {
         stats.appendChild(stat);
       }
       sections.push(block(t.historyOverview, stats));
-      const { heatmap, recentTaste } = historyVisuals(data.recent, t);
+      const { heatmap, recentTaste, days } = historyVisuals(data.recent, t, Date.now(), data.heatmapDays);
       const heat = el('div');
       heat.appendChild(heatmap);
+      const detail = el('section', 'feast-heatmap-detail');
+      detail.setAttribute('aria-label', t.historyDayTitle);
+      detail.setAttribute('aria-live', 'polite');
+      heat.appendChild(detail);
+      if (!days.some((day) => day.date === selectedHeatDate)) selectedHeatDate = null;
+      const cells = [...heatmap.querySelectorAll('.feast-heat-cell')];
+      function detailTime(at) {
+        const when = recentWhen(at);
+        if (!when.iso || !data.heatmapTimezone) return when;
+        return { ...when, time: new Date(at).toLocaleTimeString('en-GB', {
+          timeZone: data.heatmapTimezone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+        }) };
+      }
+      function paintDay() {
+        detail.replaceChildren();
+        const day = days.find((entry) => entry.date === selectedHeatDate);
+        detail.hidden = !day;
+        for (const cell of cells) cell.setAttribute('aria-pressed', String(cell.getAttribute('data-date') === selectedHeatDate));
+        if (!day) return;
+        detail.appendChild(el('h3', 'feast-history-subtitle', `${day.date} · ${t.historyDayTitle}`));
+        const meals = Array.isArray(day.meals) ? day.meals : [];
+        const notes = Array.isArray(day.notes) ? day.notes : [];
+        if (!meals.length && !notes.length) {
+          detail.appendChild(el('p', 'feast-note', t.historyDayEmpty));
+          return;
+        }
+        if (data.heatmapTimezone) detail.appendChild(el('p', 'feast-note', `${t.historyDayTimeHint} · ${data.heatmapTimezone}`));
+        if (meals.length) {
+          detail.appendChild(el('h4', 'feast-history-subtitle', t.historyDayMeals));
+          const list = el('ul', 'feast-list feast-history-list');
+          for (const meal of meals) {
+            const row = el('li', 'feast-item');
+            const when = detailTime(meal.at);
+            const time = el('time', 'feast-item-t', when.time);
+            if (when.iso) time.setAttribute('datetime', when.iso);
+            row.append(time, el('span', 'feast-item-n', meal.name || meal.id));
+            if (meal.by === 'owner' || meal.by === 'self') row.appendChild(el('span', 'feast-flag', meal.by === 'owner' ? t.historyDayOwner : t.historyDaySelf));
+            if (meal.bite) row.appendChild(el('span', 'feast-flag is-owner', t.historyDayBite));
+            if (meal.miss) row.appendChild(el('span', 'feast-flag', t.miss));
+            list.appendChild(row);
+          }
+          detail.appendChild(list);
+        }
+        detail.appendChild(el('h4', 'feast-history-subtitle', t.historyDayNotes));
+        if (!notes.length) detail.appendChild(el('p', 'feast-note', t.historyDayNoNotes));
+        for (const note of notes) {
+          const memory = el('div', 'feast-heatmap-note');
+          const when = detailTime(note.at);
+          memory.appendChild(el('p', 'feast-note', `${when.time} · ${note.name || note.id}`));
+          memory.appendChild(el('blockquote', 'feast-memory-note', note.note));
+          detail.appendChild(memory);
+        }
+      }
+      for (const cell of cells) {
+        cell.onclick = () => {
+          if (!alive()) return;
+          const date = cell.getAttribute('data-date');
+          selectedHeatDate = selectedHeatDate === date ? null : date;
+          paintDay();
+          keepScroll();
+        };
+        cell.onkeydown = (event) => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          event.preventDefault();
+          if (!event.repeat) cell.click();
+        };
+      }
+      paintDay();
       const heatLegend = el('div', 'feast-chart-legend');
       t.historyHeatLevels.forEach((label, index) => {
         const entry = el('span');
@@ -2946,7 +3253,7 @@ const historyPanel = {
         heatLegend.appendChild(entry);
       });
       heat.appendChild(heatLegend);
-      heat.appendChild(el('p', 'feast-note feast-history-note', t.historyHeatmapHint));
+      heat.appendChild(el('p', 'feast-note feast-history-note', days === data.heatmapDays ? t.historyHeatmapHint : t.historyHeatmapFallbackHint));
       sections.push(block(t.historyHeatmap, heat));
       if(ctx.language==='en')sections.push(el('p','feast-history-note',t.uiContentLanguage));
       if (data.total === 0 && !data.recent.length) {
@@ -3058,6 +3365,7 @@ const historyPanel = {
         sections.push(block(t.reactions, content));
       }
       wrap.replaceChildren(...sections);
+      if (focusedHeatDate) cells.find((cell) => cell.getAttribute('data-date') === focusedHeatDate)?.focus({ preventScroll: true });
     }
     function dispose() {
       if (disposed) return;
@@ -3130,6 +3438,14 @@ const todayPanel = {
     }
     function mark(node, key) { node.setAttribute('data-ux-island',key); return node; }
     function island(container,key) { return [...container.querySelectorAll('[data-ux-island]')].find((node)=>node.getAttribute('data-ux-island')===key) || null; }
+    function syncAtmosphere(node) {
+      const phase = data?.rhythm?.phase;
+      const weather = typeof data?.weather?.kind === 'string' ? data.weather.kind.trim() : '';
+      if (['dawn', 'morning', 'noon', 'afternoon', 'evening', 'night', 'lateNight'].includes(phase)) node.setAttribute('data-phase', phase);
+      else node.removeAttribute('data-phase');
+      if (weather) node.setAttribute('data-weather', weather);
+      else node.removeAttribute('data-weather');
+    }
 
     /** 面板数据（list 的整份回执）。 */
     let data = null;
@@ -3253,7 +3569,9 @@ const todayPanel = {
         const row = el('div', 'feast-tl-row');row.setAttribute('data-start',it.start);row.setAttribute('data-end',it.end);
         const category = ['sleep', 'work', 'commute', 'meal', 'personal'].includes(it.displayCategory) ? it.displayCategory : '';
         if (category) row.setAttribute('data-category', category);
-        row.appendChild(el('span', 'feast-tl-dot'));
+        const dot = el('span', 'feast-tl-dot');
+        dot.setAttribute('aria-hidden', 'true');
+        row.appendChild(dot);
         row.appendChild(el('span', 'feast-tl-t', `${it.start}–${it.end}`));
         const mid = el('div', 'feast-tl-n');
         const where = it.scene || it.location;
@@ -3899,13 +4217,15 @@ const todayPanel = {
       const box = mark(el('div', 'feast-journal'), 'actual-list');
       const list = Array.isArray(actual) ? actual : [];
       if (!list.length) { box.appendChild(el('div', 'feast-empty', t.actualEmpty)); return box; }
+      const stream = el('div', 'feast-actual-stream');
       for (const entry of list) {
         const row = el('div', 'feast-actual-row');
         row.appendChild(el('span', 'feast-item-t', entry.hm || ''));
         row.appendChild(el('span', 'feast-category', entry.kind === 'meal' ? t.todayActualMeal : t.todayActualActivity));
         row.appendChild(el('span', 'feast-item-n', (entry.text || '') + (entry.note ? ' · ' + entry.note : '')));
-        box.appendChild(row);
+        stream.appendChild(row);
       }
+      box.appendChild(stream);
       box.appendChild(el('div', 'feast-note', t.actualCoverage));
       return box;
     }
@@ -4022,11 +4342,14 @@ const todayPanel = {
         : !todayReady ? t.todayWorkUnknown
         : data.work ? t.todayWorking : t.todayNotWorking;
       todayTop.appendChild(el('span', `feast-work-pill${todayReady && data.work ? ' is-on' : ''}`, workLabel));
+      const weatherText = typeof data.weather?.text === 'string' ? data.weather.text.trim() : '';
+      if (weatherText) todayTop.appendChild(el('span', 'feast-weather-pill', weatherText));
       if (!data.workSchedulingError && data.workSchedulingEnabled === false && data.retainedWork?.today) {
         todayTop.appendChild(el('span', 'feast-note', t.todayWorkRetained));
       }
       if(ctx.language==='en')todayTop.appendChild(el('p','feast-note',t.uiContentLanguage));
       const identity = el('div', 'feast-today-identity');
+      syncAtmosphere(identity);
       if (!staging) identity.appendChild(navHost);
       identity.appendChild(todayTop);
       identity.appendChild(mark(rhythmStrip(data.rhythm, ctx.language), 'rhythm'));
@@ -4041,6 +4364,7 @@ const todayPanel = {
       work.classList.add('feast-today-status');
       // 工作规则和编辑器放在下方的管理折叠区，先展示她的一天。
       const planCard = mark(el('div', 'feast-stat feast-current-plan'),'current');
+      syncAtmosphere(planCard);
       const currentHeading = el('div', 'feast-current-heading');
       currentHeading.appendChild(el('h2', 'feast-block-t', t.todayPlanTitle));
       planCard.appendChild(currentHeading);
@@ -4277,8 +4601,9 @@ const todayPanel = {
       try{paintFull();}finally{wrap=live;staging=false;changeInputs=oldChange;changeInputDate=oldDate;draftNode=oldDraft;}
       const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
       const replace=(key,changed,protect=false)=>{if(!changed||protect)return;const old=island(live,key),fresh=island(detached,key);if(old&&fresh)replaceViewIsland(old,fresh);};
-      replace('header',!equal([previous.today?.title,previous.today?.mood,previous.today?.dayType,previous.work,previous.workSchedulingEnabled,previous.retainedWork,previous.storageIssues],[next.today?.title,next.today?.mood,next.today?.dayType,next.work,next.workSchedulingEnabled,next.retainedWork,next.storageIssues]));
+      replace('header',!equal([previous.today?.title,previous.today?.mood,previous.today?.dayType,previous.work,previous.workSchedulingEnabled,previous.retainedWork,previous.storageIssues,previous.weather?.text],[next.today?.title,next.today?.mood,next.today?.dayType,next.work,next.workSchedulingEnabled,next.retainedWork,next.storageIssues,next.weather?.text]));
       replace('current',!equal([previous.nowItem,previous.nowHm,previous.nowMinute,previous.today?.items],[next.nowItem,next.nowHm,next.nowMinute,next.today?.items]));
+      for (const node of live.querySelectorAll('.feast-today-identity,.feast-current-plan')) syncAtmosphere(node);
       replace('daylight',!equal([previous.today?.items,previous.nowMinute,previous.nowHm],[next.today?.items,next.nowMinute,next.nowHm]));
       replace('rhythm',!equal(previous.rhythm,next.rhythm));
       replace('next',!equal([previous.upcoming,previous.reminders,previous.pending,previous.together],[next.upcoming,next.reminders,next.pending,next.together]));

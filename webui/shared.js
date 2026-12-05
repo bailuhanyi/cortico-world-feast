@@ -4,7 +4,17 @@ export const TABLE = {
     daylightRibbon: '24 小时日程 · 00:00–24:00',
     currentBadge: { moon: '月色 · 慢慢休息', sun: '晨光 · 新的一天', cup: '茶歇 · 从容片刻' },
     historyHeatmap: '近 14 天饮食',
-    historyHeatmapHint: '按当前可用的最近记录与设备时区统计，每条用餐记录计一次；空格不代表当天没有吃饭。',
+    historyHeatmapHint: '按世界时区汇总近 14 天留存的用餐记录，每条计一次；点选日期翻看当日食记。空格不代表当天没有吃饭。',
+    historyHeatmapFallbackHint: '按当前可用的最近记录与设备时区统计，每条计一次；点选日期翻看食记。空格不代表当天没有吃饭。',
+    historyDayTitle: '当日食记',
+    historyDayEmpty: '这一天还没有留下食记，留一页空白也很好。',
+    historyDayMeals: '吃过的菜',
+    historyDayNotes: '她的感受',
+    historyDayNoNotes: '这一天还没有留下感受。',
+    historyDayOwner: '你端的',
+    historyDaySelf: '她自己选的',
+    historyDayBite: '共餐 · 喂她一口',
+    historyDayTimeHint: '时间按世界时区显示',
     historyMealCount: (date, count) => `${date} · ${count} 顿`,
     historyHeatLevels: ['0 顿', '1–2 顿', '3+ 顿'],
     historyTasteAll: '累计口味',
@@ -347,7 +357,17 @@ export const TABLE = {
     daylightRibbon: '24-hour schedule · 00:00–24:00',
     currentBadge: { moon: 'Moonlight · Time to rest', sun: 'Morning light · A new day', cup: 'Tea break · A quiet moment' },
     historyHeatmap: 'Meals over the last 14 days',
-    historyHeatmapHint: 'Based on available recent records in your device time zone, counting each meal record once; an empty square does not mean no meals were eaten.',
+    historyHeatmapHint: 'Retained meal records over 14 days in the world time zone, counting each record once. Select a date to read its food journal; an empty cell does not mean no meals were eaten.',
+    historyHeatmapFallbackHint: 'Available recent records in your device time zone, counting each record once. Select a date to read its journal; an empty cell does not mean no meals were eaten.',
+    historyDayTitle: 'Daily food journal',
+    historyDayEmpty: 'No food memories were saved for this day. It is fine to leave a little space.',
+    historyDayMeals: 'Dishes eaten',
+    historyDayNotes: 'Her thoughts',
+    historyDayNoNotes: 'No thoughts were saved for this day yet.',
+    historyDayOwner: 'Served by you',
+    historyDaySelf: 'Chosen by her',
+    historyDayBite: 'Together · a bite fed by you',
+    historyDayTimeHint: 'Times shown in the world time zone',
     historyMealCount: (date, count) => `${date} · ${count} ${count === 1 ? 'meal' : 'meals'}`,
     historyHeatLevels: ['0 meals', '1–2 meals', '3+ meals'],
     historyTasteAll: 'Overall taste',
@@ -769,13 +789,13 @@ export function svgNode(tag, attributes = {}) {
   return node;
 }
 
-export function historyVisuals(records, t, now = Date.now()) {
+export function historyVisuals(records, t, now = Date.now(), heatmapDays) {
   const dayKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   const days = Array.from({ length: 14 }, (_, index) => {
     const date = new Date(now);
     date.setHours(0, 0, 0, 0);
     date.setDate(date.getDate() - 13 + index);
-    return { date: dayKey(date), count: 0 };
+    return { date: dayKey(date), count: 0, meals: [], notes: [] };
   });
   const counts = new Map(days.map((day) => [day.date, day]));
   const tastes = [];
@@ -784,22 +804,29 @@ export function historyVisuals(records, t, now = Date.now()) {
     const date = new Date(entry.at);
     if (!Number.isFinite(date.getTime()) || date.getTime() > now) continue;
     const key = dayKey(date);
-    if (counts.has(key)) counts.get(key).count += 1;
+    if (counts.has(key)) {
+      counts.get(key).count += 1;
+      counts.get(key).meals.push(entry);
+    }
     if (key >= days[7].date && key <= days[13].date && TASTE_ORDER.every((axis) => Number.isFinite(entry.taste?.[axis]))) tastes.push(entry.taste);
   }
-  const heatmap = svgNode('svg', { class: 'feast-heatmap', viewBox: '0 0 420 32', role: 'img', 'aria-label': t.historyHeatmap });
-  const summary = svgNode('title');
-  summary.textContent = days.map((day) => t.historyMealCount(day.date, day.count)).join(' · ');
-  heatmap.appendChild(summary);
-  days.forEach((day, index) => {
-    const square = svgNode('rect', { x: index * 30 + 2, y: 3, width: 24, height: 24, rx: 5, class: 'feast-heat-cell', 'data-level': day.count >= 3 ? 2 : day.count ? 1 : 0, 'data-date': day.date, 'data-count': day.count });
-    const title = svgNode('title');
-    title.textContent = t.historyMealCount(day.date, day.count);
-    square.appendChild(title);
+  const displayDays = Array.isArray(heatmapDays) && heatmapDays.length === 14 ? heatmapDays : days;
+  const heatmap = el('div', 'feast-heatmap');
+  heatmap.setAttribute('role', 'group');
+  heatmap.setAttribute('aria-label', t.historyHeatmap);
+  displayDays.forEach((day) => {
+    const square = el('button', 'feast-heat-cell', day.date.slice(-2));
+    square.type = 'button';
+    square.setAttribute('data-level', day.count >= 3 ? 2 : day.count ? 1 : 0);
+    square.setAttribute('data-date', day.date);
+    square.setAttribute('data-count', day.count);
+    square.setAttribute('aria-pressed', 'false');
+    square.setAttribute('aria-label', t.historyMealCount(day.date, day.count));
+    square.title = t.historyMealCount(day.date, day.count);
     heatmap.appendChild(square);
   });
   const recentTaste = tastes.length >= 2 ? Object.fromEntries(TASTE_ORDER.map((axis) => [axis, tastes.reduce((sum, taste) => sum + Math.max(0, Math.min(100, taste[axis])), 0) / tastes.length])) : null;
-  return { heatmap, recentTaste };
+  return { heatmap, recentTaste, days: displayDays };
 }
 
 export function tasteRadar(taste, t, recentTaste = null) {

@@ -45,6 +45,14 @@ export const todayPanel = {
     }
     function mark(node, key) { node.setAttribute('data-ux-island',key); return node; }
     function island(container,key) { return [...container.querySelectorAll('[data-ux-island]')].find((node)=>node.getAttribute('data-ux-island')===key) || null; }
+    function syncAtmosphere(node) {
+      const phase = data?.rhythm?.phase;
+      const weather = typeof data?.weather?.kind === 'string' ? data.weather.kind.trim() : '';
+      if (['dawn', 'morning', 'noon', 'afternoon', 'evening', 'night', 'lateNight'].includes(phase)) node.setAttribute('data-phase', phase);
+      else node.removeAttribute('data-phase');
+      if (weather) node.setAttribute('data-weather', weather);
+      else node.removeAttribute('data-weather');
+    }
 
     /** 面板数据（list 的整份回执）。 */
     let data = null;
@@ -168,7 +176,9 @@ export const todayPanel = {
         const row = el('div', 'feast-tl-row');row.setAttribute('data-start',it.start);row.setAttribute('data-end',it.end);
         const category = ['sleep', 'work', 'commute', 'meal', 'personal'].includes(it.displayCategory) ? it.displayCategory : '';
         if (category) row.setAttribute('data-category', category);
-        row.appendChild(el('span', 'feast-tl-dot'));
+        const dot = el('span', 'feast-tl-dot');
+        dot.setAttribute('aria-hidden', 'true');
+        row.appendChild(dot);
         row.appendChild(el('span', 'feast-tl-t', `${it.start}–${it.end}`));
         const mid = el('div', 'feast-tl-n');
         const where = it.scene || it.location;
@@ -814,13 +824,15 @@ export const todayPanel = {
       const box = mark(el('div', 'feast-journal'), 'actual-list');
       const list = Array.isArray(actual) ? actual : [];
       if (!list.length) { box.appendChild(el('div', 'feast-empty', t.actualEmpty)); return box; }
+      const stream = el('div', 'feast-actual-stream');
       for (const entry of list) {
         const row = el('div', 'feast-actual-row');
         row.appendChild(el('span', 'feast-item-t', entry.hm || ''));
         row.appendChild(el('span', 'feast-category', entry.kind === 'meal' ? t.todayActualMeal : t.todayActualActivity));
         row.appendChild(el('span', 'feast-item-n', (entry.text || '') + (entry.note ? ' · ' + entry.note : '')));
-        box.appendChild(row);
+        stream.appendChild(row);
       }
+      box.appendChild(stream);
       box.appendChild(el('div', 'feast-note', t.actualCoverage));
       return box;
     }
@@ -937,11 +949,14 @@ export const todayPanel = {
         : !todayReady ? t.todayWorkUnknown
         : data.work ? t.todayWorking : t.todayNotWorking;
       todayTop.appendChild(el('span', `feast-work-pill${todayReady && data.work ? ' is-on' : ''}`, workLabel));
+      const weatherText = typeof data.weather?.text === 'string' ? data.weather.text.trim() : '';
+      if (weatherText) todayTop.appendChild(el('span', 'feast-weather-pill', weatherText));
       if (!data.workSchedulingError && data.workSchedulingEnabled === false && data.retainedWork?.today) {
         todayTop.appendChild(el('span', 'feast-note', t.todayWorkRetained));
       }
       if(ctx.language==='en')todayTop.appendChild(el('p','feast-note',t.uiContentLanguage));
       const identity = el('div', 'feast-today-identity');
+      syncAtmosphere(identity);
       if (!staging) identity.appendChild(navHost);
       identity.appendChild(todayTop);
       identity.appendChild(mark(rhythmStrip(data.rhythm, ctx.language), 'rhythm'));
@@ -956,6 +971,7 @@ export const todayPanel = {
       work.classList.add('feast-today-status');
       // 工作规则和编辑器放在下方的管理折叠区，先展示她的一天。
       const planCard = mark(el('div', 'feast-stat feast-current-plan'),'current');
+      syncAtmosphere(planCard);
       const currentHeading = el('div', 'feast-current-heading');
       currentHeading.appendChild(el('h2', 'feast-block-t', t.todayPlanTitle));
       planCard.appendChild(currentHeading);
@@ -1192,8 +1208,9 @@ export const todayPanel = {
       try{paintFull();}finally{wrap=live;staging=false;changeInputs=oldChange;changeInputDate=oldDate;draftNode=oldDraft;}
       const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
       const replace=(key,changed,protect=false)=>{if(!changed||protect)return;const old=island(live,key),fresh=island(detached,key);if(old&&fresh)replaceViewIsland(old,fresh);};
-      replace('header',!equal([previous.today?.title,previous.today?.mood,previous.today?.dayType,previous.work,previous.workSchedulingEnabled,previous.retainedWork,previous.storageIssues],[next.today?.title,next.today?.mood,next.today?.dayType,next.work,next.workSchedulingEnabled,next.retainedWork,next.storageIssues]));
+      replace('header',!equal([previous.today?.title,previous.today?.mood,previous.today?.dayType,previous.work,previous.workSchedulingEnabled,previous.retainedWork,previous.storageIssues,previous.weather?.text],[next.today?.title,next.today?.mood,next.today?.dayType,next.work,next.workSchedulingEnabled,next.retainedWork,next.storageIssues,next.weather?.text]));
       replace('current',!equal([previous.nowItem,previous.nowHm,previous.nowMinute,previous.today?.items],[next.nowItem,next.nowHm,next.nowMinute,next.today?.items]));
+      for (const node of live.querySelectorAll('.feast-today-identity,.feast-current-plan')) syncAtmosphere(node);
       replace('daylight',!equal([previous.today?.items,previous.nowMinute,previous.nowHm],[next.today?.items,next.nowMinute,next.nowHm]));
       replace('rhythm',!equal(previous.rhythm,next.rhythm));
       replace('next',!equal([previous.upcoming,previous.reminders,previous.pending,previous.together],[next.upcoming,next.reminders,next.pending,next.together]));

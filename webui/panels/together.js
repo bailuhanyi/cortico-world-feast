@@ -5,6 +5,16 @@ import { dominantTaste, flavorBand } from '../shared.js';
 export const togetherPanel = {
   async mount(ctx) {
     const t = tableFor(ctx.language);
+    const wishlistText = ctx.language === 'en' ? {
+      tab: (count) => `Wishlist (${count})`,
+      empty: 'A little space for your next meal together. Save a dish in Menu, and it will be here when you feel like sharing.',
+      unavailable: 'No longer on the menu', remove: 'Remove from wishlist',
+      feed: 'Serve her', share: 'Eat together',
+    } : {
+      tab: (count) => `想端清单 (${count})`,
+      empty: '把下次想一起尝的菜，先轻轻收在这里。去菜单收藏一道，想吃时就能在这里端给她。',
+      unavailable: '已不在菜单里', remove: '移出清单', feed: '端给她', share: '一起吃',
+    };
     const quickNotes = t === TABLE.zh ? ['趁热吃', '刚做好的', '尝一口这个'] : ['Warm & fresh', 'Just made', 'Try a bite'];
     const root = ctx.root;
     if (ctx.signal?.aborted) return { dispose() {} };
@@ -76,14 +86,15 @@ export const togetherPanel = {
       if (!data) wrap.replaceChildren(el('div', 'feast-empty', t.loading));
       const args = tab === 'recommend'
         ? [{ count: 6, exclude: opts.exclude ?? [] }]
-        : [{ ...filter, limit: PAGE, offset: opts.append ? allItems.length : 0 }];
+        : tab === 'wishlist' ? [{ limit: 1 }]
+          : [{ ...filter, limit: PAGE, offset: opts.append ? allItems.length : 0 }];
       try {
         const next = await ctx.invoke(tab === 'recommend' ? 'suggest' : 'list', args);
         if (!alive() || current !== request || tab !== activeTab) return;
         if (next?.ok === false) throw new Error(next.message || t.uiRefreshFailed);
         data = next;
         if (tab === 'recommend') recommendations = Array.isArray(next.items) ? next.items : [];
-        else {
+        else if (tab === 'all') {
           const page = Array.isArray(next.items) ? next.items : [];
           allItems = opts.append ? [...allItems, ...page] : page;
           allLoaded = true;
@@ -198,7 +209,13 @@ export const togetherPanel = {
       }
       strip.appendChild(el('p','feast-note',t.togetherIntro));
       wrap.appendChild(strip);
-      if (!tg.active) {
+      renderTabs();
+      if (activeTab === 'wishlist') {
+        renderWishlist(tg);
+        showStatus(msg, msgBad);if(writing||readPending)lock();
+        return;
+      }
+      if (!tg.active && activeTab === 'recommend') {
         if (tg.lastEnd) wrap.appendChild(el('div', 'feast-count', t.togetherLastEnd(togetherWhy(tg.lastEnd.why))));
         const preview = block(t.togetherPreview);
         const picks = el('div', 'feast-together-picks feast-together-preview');
@@ -224,29 +241,86 @@ export const togetherPanel = {
         return;
       }
 
-      const tabs = el('div', 'feast-together-tabs');
-      const recTab = el('button', null, t.togetherRecommendTab);
-      recTab.setAttribute('aria-pressed', String(activeTab === 'recommend'));
-      recTab.onclick = () => switchTab('recommend');
-      const allTab = el('button', null, t.togetherAllTab(data.total ?? 0));
-      allTab.setAttribute('aria-pressed', String(activeTab === 'all'));
-      allTab.onclick = () => switchTab('all');
-      tabs.append(recTab, allTab);
-      wrap.appendChild(tabs);
-
       if (activeTab === 'recommend') renderRecommendations(tg);
-      else renderMenu(data);
+      else renderMenu(data, tg);
       wrap.appendChild(el('div', 'feast-count', t.togetherHint));
       showStatus(msg, msgBad);if(writing||readPending)lock();
     }
 
+    function renderTabs() {
+      const tabs = el('div', 'feast-together-tabs');
+      const entries = [
+        ['recommend', t.togetherRecommendTab],
+        ['all', t.togetherAllTab(data.total ?? 0)],
+        ['wishlist', wishlistText.tab(data.wishlist?.length ?? 0)],
+      ];
+      entries.forEach(([tab, label], index) => {
+        const button = el('button', null, label);
+        button.type = 'button';
+        button.setAttribute('data-together-tab', tab);
+        button.setAttribute('aria-pressed', String(activeTab === tab));
+        button.onclick = () => switchTab(tab);
+        button.onkeydown = (event) => {
+          const next = event.key === 'ArrowRight' ? (index + 1) % entries.length
+            : event.key === 'ArrowLeft' ? (index + entries.length - 1) % entries.length
+              : event.key === 'Home' ? 0 : event.key === 'End' ? entries.length - 1 : -1;
+          if (next < 0) return;
+          event.preventDefault();
+          switchTab(entries[next][0]);
+        };
+        tabs.appendChild(button);
+      });
+      wrap.appendChild(tabs);
+    }
+
     function switchTab(tab) {
-      if (tab === activeTab) return;
+      if (!alive() || writing || readPending || tab === activeTab) return;
       activeTab = tab;
       ++request;
-      if (tab === 'recommend' && recommendations) render();
-      else if (tab === 'all' && allLoaded) render();
-      else void load();
+      loading = false;
+      const focusTab = () => {
+        if (alive() && tab === activeTab) wrap.querySelector(`[data-together-tab="${tab}"]`)?.focus();
+      };
+      if (tab === 'wishlist' || (tab === 'recommend' && recommendations) || (tab === 'all' && allLoaded)) {
+        render();focusTab();
+      } else void load().then(focusTab);
+    }
+
+    function renderWishlist(tg) {
+      const items = Array.isArray(data.wishlistItems) ? data.wishlistItems : [];
+      const picks = el('div', 'feast-together-picks feast-together-wishlist');
+      if (!items.length) picks.appendChild(el('div', 'feast-together-empty', wishlistText.empty));
+      for (const dish of items) {
+        const card = flavorBand(el('div', 'feast-block feast-together-dish'), dish);
+        card.setAttribute('data-wishlist-id', dish.id);
+        card.appendChild(el('div', 'feast-card-n', dish.name));
+        if (dish.unavailable) card.appendChild(el('p', 'feast-note', wishlistText.unavailable));
+        else card.appendChild(el('div', 'feast-card-m', `${dish.cuisine} · ${dish.category}`));
+        const tags = tasteTags(dish, t);
+        if (dish.eaten > 0) tags.appendChild(el('span', 'feast-tag', t.togetherEaten(dish.eaten)));
+        card.append(tags, insightTags(dish, ctx.language));
+        const actions = el('div', 'feast-together-actions');
+        const feed = el('button', 'feast-btn-primary', wishlistText.feed);
+        feed.setAttribute('aria-label', `${wishlistText.feed}: ${dish.name}`);
+        feed.disabled = dish.unavailable === true;
+        feed.onclick = () => { if (!dish.unavailable) void act('feed', [dish.id]); };
+        const share = el('button', null, wishlistText.share);
+        share.setAttribute('aria-label', `${wishlistText.share}: ${dish.name}`);
+        share.disabled = dish.unavailable === true;
+        share.onclick = () => {
+          if (dish.unavailable) return;
+          if (tg.active) void act('take', [{ id: dish.id }]);
+          else if (tg.invite) void act('accept');
+          else void act('invite', [{ note: [drafts.inviteDraft, t.inviteDish(dish.name)].filter(Boolean).join(' · ') }]);
+        };
+        const remove = el('button', null, wishlistText.remove);
+        remove.setAttribute('aria-label', `${wishlistText.remove}: ${dish.name}`);
+        remove.onclick = () => void act('wishlist', [{ dishId: dish.id, wanted: false }]);
+        actions.append(feed, share, remove);
+        card.appendChild(actions);
+        picks.appendChild(card);
+      }
+      wrap.appendChild(picks);
     }
 
     function renderRecommendations(tg) {
@@ -287,7 +361,7 @@ export const togetherPanel = {
       wrap.appendChild(all);
     }
 
-    function renderMenu(snapshot) {
+    function renderMenu(snapshot, tg) {
       const bar = el('div', 'feast-bar');
       const search = el('input', 'feast-search');
       search.type = 'search';
@@ -332,8 +406,10 @@ export const togetherPanel = {
         row.appendChild(el('span', 'feast-card-m', `${d.cuisine} · ${d.category}`));
         const feed = el('button', 'feast-btn-primary', t.togetherFeedThis);feed.setAttribute('aria-label',`${t.togetherFeedThis}: ${d.name}`);
         feed.onclick = () => void act('feed', [d.id]);
-        const bite = el('button', null, t.togetherBiteThis);bite.setAttribute('aria-label',`${t.togetherBiteThis}: ${d.name}`);
-        bite.onclick = () => void act('bite', [d.id]);
+        const biteLabel = tg.active ? t.togetherBiteThis : t.togetherInvite;
+        const bite = el('button', null, biteLabel);bite.setAttribute('aria-label',`${biteLabel}: ${d.name}`);
+        bite.onclick = () => tg.active ? void act('bite', [d.id])
+          : tg.invite ? void act('accept') : void act('invite', [{ note: t.inviteDish(d.name) }]);
         row.append(feed, bite);
         grid.appendChild(row);
       }

@@ -1,7 +1,7 @@
 # PROJECT_STATE · 鱼的每一天（cortico-world-feast）
 
-- **当前里程碑**：`v1.1.2` 🟡 **待发布验收**（修复 15°C 晴天误判为炎热提示，并彻底移除跨插件 `config.json` 读取，改由本包自身设置控制）
-- **当前版本**：`1.1.2`（本地 `.tmp/release/1.1.2-rc/cortico-world-feast-1.1.2.tgz` 打包中，待推上 npm `latest`）
+- **当前里程碑**：`v1.2.0` 🟢 **已验收结项**（已完成 Phase 1 + Phase 2 全部 6 项功能与 UI 升级、全量测试、Git 提交与 npm `1.2.0` 发布）
+- **当前版本**：`1.2.0`（npm `latest` 已发布）
 - **核心目录**：`E:\deep seek\feed-world`
 - **测试命令**：`cmd /c npm test`、`node tools/selfcheck.mjs`、`node tools/make-describe.mjs --check`、`node tools/build-webui.mjs --check`、`node tools/validate-dishes.mjs`
 
@@ -60,3 +60,18 @@
   - **本地心愿单（`menu`）**：`state.js` 新增向下兼容 `wishlist` 字段（`WISHLIST_LIMIT` 容量保护），`menu.js` 支持「想端清单」快筛与卡片/详情收藏切换（含并发竞态与回读保护）。
   - **只读穿搭与分类标签（`today`）**：`today.js` 只读展示当前安排实际填写的 `outfit` 与显式 `category` 标签，空字段及仅推断分类时自动省略，零跨插件目录探测。
   - **全量验证**：`build-webui --check`、`make-describe --check`、`validate-dishes`（824 道菜）、`selfcheck`（12/12）与 `22/22` 测试文件（`panels` 115/115、`world` 74/74）全部通过。
+
+## 📌 v1.2.0 功能与 UI 体验升级（2026-12-05，🟡 待验收）
+
+- **👤 用户已拍板方向**：
+  - Phase 1：想端清单直达一起吃饭 + 热力格点击看当日手账 + `combos` 面板视觉统一；
+  - Phase 2：此刻卡片昼夜天气氛围光影 + 今日手账时间轴 + 本周陪伴小结；
+  - 经 Codex 交叉审阅后，分 6 张独立工单推进并守住老数据兼容、柔和陪伴感与零跨插件探测红线。
+- **🔧 工人 / 实现备注（Codex 分批完成，主控独立全量集成验收通过）**：
+  - **P1-A（想端清单直达一起吃饭）**：`panels-rpc.js` 新增 `together.wishlist` 移出接口与 `list/suggest` 的 `wishlistItems`（含失效 ID 兜底）；`together.js` 新增「想端清单 (N)」Tab，支持端菜/邀约/同吃与失效项禁用保护。
+  - **P1-B（热力格点击看当日手账）**：`panels-rpc.js` 基于完整 `state.eaten` 与 `state.reactions` 按世界时区聚合 14 天 `heatmapDays`；`shared.js` 将热力格改为 14 个原生 `<button>` 网格；`history.js` 支持点击/键盘展开当日食记卡。
+  - **P1-C（`combos` 面板视觉统一）**：`combos.js` 按 `INSIGHT_CSS + CSS + VISUAL_CSS` 注入样式并渲染主味色带；`styles.js` 保护 `.feast-set.is-cur` 选中态边框不被色带覆盖。
+  - **P2-A（此刻卡片昼夜天气光影）**：`panels-rpc.js` 的 `todayData()` 补充可选 `weather` 快照；`today.js` 与 `styles.js` 同步 `data-phase`/`data-weather` 与 5%–10% `color-mix` 渐变光影及天气小标。
+  - **P2-B（今日手账时间轴）**：`today.js` 与 `styles.js` 将 `.feast-actual-stream` 升级为虚线+圆点手账流，统一计划时间轴与已发生日常的视觉层级。
+  - **P2-C（本周陪伴小结）**：`webui/insights.js` 新增纯函数 `weeklyCompanionSummary` 与 `weeklySummaryCard`，`history.js` 顶部渲染近 7 日温柔陪伴小结（中英文双语、不打分不说教）。
+  - **主控全量集成验收**：`build-webui --check`、`make-describe --check`、`validate-dishes`、`selfcheck`（12/12）与 `cmd /c npm test`（22/22 文件、`panels` 137/137、`world` 78/78）全部通过。

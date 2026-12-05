@@ -78,6 +78,81 @@ export function rhythmStrip(rhythm, language) {
   return strip;
 }
 
+export function weeklyCompanionSummary(data, language, now = Date.now()) {
+  const chinese = isInsightChinese(language);
+  const traditional = language === 'zh-Hant';
+  const empty = chinese
+    ? (traditional ? '這幾天還沒記下一起吃的飯，想吃什麼隨時翻翻菜單。' : '这几天还没记下一起吃的饭，想吃什么随时翻翻菜单。')
+    : 'No meals together have been recorded these past few days; the menu is here whenever something sounds nice.';
+  const current = new Date(now);
+  if (!Number.isFinite(current.getTime())) return empty;
+  let calendar = null;
+  if (typeof data?.heatmapTimezone === 'string' && data.heatmapTimezone) {
+    try {
+      calendar = new Intl.DateTimeFormat('en', { timeZone: data.heatmapTimezone, year: 'numeric', month: '2-digit', day: '2-digit' });
+    } catch {}
+  }
+  const dayKey = (date) => {
+    if (calendar) {
+      const parts = Object.fromEntries(calendar.formatToParts(date).map(({ type, value }) => [type, value]));
+      return `${parts.year}-${parts.month}-${parts.day}`;
+    }
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  };
+  const lastDay = dayKey(current);
+  const start = new Date(`${lastDay}T00:00:00Z`);
+  start.setUTCDate(start.getUTCDate() - 6);
+  const firstDay = start.toISOString().slice(0, 10);
+  const records = Array.isArray(data?.heatmapDays)
+    ? data.heatmapDays.flatMap((day) => Array.isArray(day?.meals) ? day.meals : [])
+    : Array.isArray(data?.recent) ? data.recent : [];
+  let meals = 0;
+  let together = 0;
+  for (const entry of records) {
+    if (typeof entry?.at !== 'number' && (typeof entry?.at !== 'string' || !entry.at.trim())) continue;
+    const date = new Date(entry.at);
+    if (!Number.isFinite(date.getTime()) || date.getTime() > current.getTime()) continue;
+    const day = dayKey(date);
+    if (day < firstDay || day > lastDay) continue;
+    meals += 1;
+    if (entry.by === 'owner' || entry.bite === true) together += 1;
+  }
+  if (!meals) return empty;
+  const name = data?.favorites?.[0]?.name;
+  const favorite = typeof name === 'string' ? name.trim() : '';
+  const balance = {
+    '刚开吃': ['这几天的饭桌故事才刚开始', '這幾天的飯桌故事才剛開始', 'these days at the table are a little story just beginning'],
+    '均衡': ['几种滋味陪着日子慢慢走过', '幾種滋味陪著日子慢慢走過', 'a mix of flavours has kept these days company'],
+    '偏甜腻': ['回忆里也多了些甜甜的滋味', '回憶裡也多了些甜甜的滋味', 'a little sweetness lingers in these memories'],
+    '偏重口': ['回忆里也留着浓浓的滋味', '回憶裡也留著濃濃的滋味', 'rich flavours linger in these memories'],
+    '缺汤水': ['想喝汤时，一碗热汤也可以是小小的陪伴', '想喝湯時，一碗熱湯也可以是小小的陪伴', 'a warm bowl of soup could be a little comfort whenever it sounds nice'],
+  };
+  const status = typeof data?.balance?.status === 'string' && Object.hasOwn(balance, data.balance.status)
+    ? balance[data.balance.status][chinese ? (traditional ? 1 : 0) : 2] : '';
+  const memories = [];
+  if (favorite) memories.push(chinese
+    ? (traditional ? `「${favorite}」還在她喜歡的味道裡` : `「${favorite}」还在她喜欢的味道里`)
+    : `${favorite} is still among her favourite flavours`);
+  if (status) memories.push(status);
+  if (chinese) {
+    const counts = traditional
+      ? `這 7 天記下了 ${meals} 次用餐，其中 ${together} 次有你端來的菜或一起吃的一口。`
+      : `这 7 天记下了 ${meals} 次用餐，其中 ${together} 次有你端来的菜或一起吃的一口。`;
+    return counts + (memories.join('，') || (traditional ? '下一餐，想吃什麼再慢慢挑' : '下一餐，想吃什么再慢慢挑')) + '。';
+  }
+  return `Over the last 7 days, ${meals} ${meals === 1 ? 'meal was' : 'meals were'} recorded, including ${together} ${together === 1 ? 'time' : 'times'} you served a dish or shared a bite. `
+    + (memories.length ? `Along the way, ${memories.join(', and ')}` : 'There is time to choose whatever sounds nice for the next meal') + '.';
+}
+
+export function weeklySummaryCard(data, language, now = Date.now()) {
+  const card = el('section', 'feast-weekly-summary');
+  const title = isInsightChinese(language)
+    ? (language === 'zh-Hant' ? '本週陪伴小結' : '本周陪伴小结') : 'This week together';
+  card.appendChild(el('h3', 'feast-history-subtitle', title));
+  card.appendChild(el('p', 'feast-weekly-summary-text', weeklyCompanionSummary(data, language, now)));
+  return card;
+}
+
 export function historyInsights(data, language) {
   const chinese = isInsightChinese(language);
   const card = el('section', 'feast-history-insights');

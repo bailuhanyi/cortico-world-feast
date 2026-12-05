@@ -1,4 +1,6 @@
 import { el, option, tasteRows, tasteTags, tasteRadar, block, withPlace, line, viewMemory, viewScrollTop, setViewScrollTop, replaceViewIsland, MENU_PAGE, toast } from '../shared.js';
+import { INSIGHT_CSS, VISUAL_CSS } from '../styles.js';
+import { flavorBand, dominantTaste } from '../shared.js';
 export const comboPanel = {
   async mount(ctx) {
     const t = tableFor(ctx.language);
@@ -41,7 +43,7 @@ export const comboPanel = {
     if (!alive()) return { dispose() {} };
     root.classList.add('feast');
     const style = el('style');
-    style.textContent = CSS;
+    style.textContent = INSIGHT_CSS + CSS + VISUAL_CSS;
     root.appendChild(style);
     const status = el('div', 'feast-line');
     status.setAttribute('role', 'status');
@@ -246,6 +248,8 @@ export const comboPanel = {
     }
     function setCard(c, isCustom) {
       const card = el('div', 'feast-set');
+      const flavor = dominantTaste(c) || (c.dishes ?? []).map(dominantTaste).find(Boolean);
+      if (flavor) flavorBand(card, { flavor });
       if (data?.pending?.comboId && data.pending.comboId === c.id) card.className += ' is-cur';
       const h = el('div', 'feast-set-h');
       h.appendChild(el('span', 'feast-set-n', c.name));

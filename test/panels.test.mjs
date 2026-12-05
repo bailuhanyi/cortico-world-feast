@@ -7,11 +7,13 @@ import { test as registerTest, report } from './harness.mjs';
 import { FeastWorld } from '../src/world.js';
 import { loadDishes } from '../src/dishes.js';
 import { DEFAULTS } from '../src/config.js';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { templateDay, writeDay, readDay, newPlay, writePlay } from '../src/life/index.js';
 import { parseSlots } from '../src/state.js';
+import { CSS, INSIGHT_CSS, VISUAL_CSS } from '../webui/styles.js';
+import { weeklyCompanionSummary, weeklySummaryCard } from '../webui/insights.js';
 
 const lib = await loadDishes();
 
@@ -347,13 +349,14 @@ function fakeClock(clock) {
   return () => { Date.now = realTime; };
 }
 
-async function mountPanels({ language = 'zh', failList = false, clock = null, cfg = {}, todayList = null, workHandler = null, workPolicyHandler = null, fillFreeHandler = null, persist = null, invokeHook = null, storage } = {}) {
+async function mountPanels({ language = 'zh', failList = false, clock = null, cfg = {}, todayList = null, workHandler = null, workPolicyHandler = null, fillFreeHandler = null, persist = null, invokeHook = null, storage, weatherFetch = null } = {}) {
   // 每个用例一个目录，整次运行还有 mkdtemp 隔离；最后统一清理。
   const dataDir = join(panelRun, String(panelSeq += 1));
   const world = new FeastWorld({
     cfg: { ...DEFAULTS, lifePlaceSource: 'legacy', enabled: true, ...cfg },
     dataDir,
     persist,
+    weatherFetch,
     timezone: 'Asia/Shanghai',
     now: clock ? () => clock.now : () => Date.parse('2026-11-05T12:05:00+08:00'),
     random: () => 0.5,
@@ -900,7 +903,8 @@ test('一起吃饭页：默认六道推荐，可换批，并能切全部菜单�
   const { mount, invocations, world, panels } = await mountPanels();
   try {
     const root = await mount('together');
-    assert.ok(!root.textContent.includes('推荐'), '未开席不展示菜单区');
+    assert.equal(root.querySelectorAll('.feast-together-preview').length, 1, '未开席保留三道邀约预览');
+    assert.equal(root.querySelectorAll('.feast-together-tabs').length, 1, '未开席也能进入想端清单');
     root.findByText('🍽 一起吃').fire('click');
     await waitFor(() => root.querySelectorAll('.feast-together-dish').length === 6, '开席后出现六道推荐');
     assert.ok(root.findByText('↻ 换一批'));
@@ -1014,6 +1018,51 @@ test('套餐面板：挂载后画出预设，每张卡带着现配出来的菜�
   await world.stop();
 });
 
+test('套餐面板：按共享顺序注入洞察和视觉样式，真实套餐按汇总主味挂色带', async () => {
+  for (const language of ['zh', 'en']) {
+    const setup = await mountPanels({ language });
+    const root = await setup.mount('combo');
+    const styles = root.querySelectorAll('style');
+    assert.equal(styles.length, 1);
+    assert.equal(styles[0].textContent, INSIGHT_CSS + CSS + VISUAL_CSS);
+    assert.match(styles[0].textContent, /\.feast-insight-tag\{/);
+    assert.match(styles[0].textContent, /\.feast \.feast-flavor-band\{border-inline-start:2px solid var\(--fe-line\)\}/);
+    assert.match(styles[0].textContent, /\.feast-card,\.feast-block,\.feast-set,\.feast-build\{padding:11px 12px\}/);
+    const presets = latestCall(setup.invocations, 'list').result.presets;
+    for (const [index, card] of root.querySelectorAll('.feast-set').entries()) {
+      assert.ok(card.classList.contains('feast-flavor-band'));
+      const [expected] = Object.entries(presets[index].taste).sort((left, right) => right[1] - left[1])[0];
+      assert.equal(card.getAttribute('data-flavor'), expected);
+    }
+    assert.ok(setup.invocations.every((call) => ['viewState', 'list'].includes(call.method)));
+  }
+});
+
+test('套餐面板：汇总 taste 优先并回退到已解析菜品，缺失或无效口味不强加色带', async () => {
+  const variants = [
+    { taste: { 咸: 80, 辣: 20 }, dishes: [{ name: '汇总优先', tasteTags: ['辣'] }] },
+    { dishes: [{ name: '数值主味', taste: { 辣: 30, 甜: 80 }, tasteTags: ['辣'] }] },
+    { dishes: [{ name: '主味标签', tasteTags: ['未知', '酸', '甜'] }] },
+    { dishes: [{ name: '无口味' }, { name: '下一道有口味', tasteTags: ['鲜'] }] },
+    { dishes: [{ name: '首道主味', tasteTags: ['麻'] }, { name: '次道主味', taste: { 甜: 100 } }] },
+    { dishes: [{ name: '无效值', taste: { 辣: NaN, 甜: -2, 酸: Infinity }, tasteTags: ['未知'] }] },
+    { dishes: [] },
+    { missing: ['missing-dish'] },
+  ];
+  const setup = await mountPanels({ invokeHook: async (call, next) => {
+    const result = await next();
+    if (call.panelId !== 'combo' || call.method !== 'list' || !call.args[0]?.seeds) return result;
+    const cards = variants.map((fields, index) => ({ id: `flavor-${index}`, name: `套餐 ${index}`, size: 2, ...fields }));
+    return { ...result, presets: cards.slice(0, 3), custom: cards.slice(3) };
+  } });
+  const root = await setup.mount('combo');
+  const cards = root.querySelectorAll('.feast-set');
+  assert.deepEqual(cards.map((card) => card.getAttribute('data-flavor')), ['咸', '甜', '酸', '鲜', '麻', null, null, null]);
+  assert.deepEqual(cards.map((card) => card.classList.contains('feast-flavor-band')), [true, true, true, true, true, false, false, false]);
+  assert.ok(cards.slice(3).every((card) => card.querySelector('[data-combo-action^="edit:"]')));
+  assert.ok(setup.invocations.every((call) => ['viewState', 'list'].includes(call.method)));
+});
+
 test('套餐面板：点「端这一桌」会真的推过去，并带上等待条', async () => {
   const { mount, invocations, world, panels } = await mountPanels();
   try {
@@ -1029,6 +1078,15 @@ test('套餐面板：点「端这一桌」会真的推过去，并带上等待�
     const strip = root.querySelector('.feast-strip').textContent;
     assert.ok(strip.includes('这一桌'), `等待条该说这是一桌：${strip}`);
     assert.ok(/还剩 \d+ \/ \d+ 道/.test(strip), `该写还剩几道：${strip}`);
+    const current = root.querySelectorAll('.feast-set').filter((node) => node.classList.contains('is-cur'));
+    assert.equal(current.length, 1);
+    assert.ok(current[0].textContent.includes('四菜一汤'));
+    assert.ok(current[0].classList.contains('feast-flavor-band'));
+    assert.equal(current[0].getAttribute('data-flavor'), card.getAttribute('data-flavor'));
+    const css = root.querySelector('style').textContent;
+    const selectedRule = '.feast .feast-set.is-cur{border-color:var(--fe-accent);border-inline-start-color:var(--fe-accent);box-shadow:0 0 0 1px var(--fe-accent)}';
+    assert.ok(css.includes(selectedRule), '选中态保护整圈及逻辑起始边框，并增加外框强调');
+    assert.ok(css.indexOf(selectedRule) > css.lastIndexOf('.feast .feast-flavor-band[data-flavor='), '同等优先级的选中态规则必须在所有主味色带之后');
   } finally {
     panels.lastHandle?.dispose?.();
   }
@@ -1861,6 +1919,8 @@ test('今天面板：往期调用 review，计划与实际记录分区展示，�
     assert.ok(seen.querySelectorAll('.feast-tl-row').some((row) => row.textContent.includes('计划去看海')));
     assert.ok(seen.querySelector('.feast-day').textContent.includes('往期计划标题'));
     assert.equal(actual.querySelectorAll('.feast-actual-row').length, 1);
+    assert.equal(actual.querySelector('.feast-actual-stream').children.length, 1);
+    assert.equal(actual.querySelector('.feast-actual-stream').children[0].className, 'feast-actual-row');
     assert.ok(actual.textContent.includes('实际在窗边读书') && actual.textContent.includes('读到第三章'));
     assert.ok(!actual.textContent.includes('计划去看海'), '不能把日程安排冒充实际记录');
     assert.ok(actual.textContent.includes('日程只是打算'));
@@ -2526,7 +2586,7 @@ test('仅浏览状态可落盘：fresh bundle 恢复同 scope 菜单筛选，不
   assert.ok(latestCall(second.invocations, 'suggest')?.result, '另一个 scope 也从推荐页开始');
   assert.equal(otherRoot.querySelector('.feast-invite-note').value, '', '不同 scope 不共享邀请草稿');
   otherRoot.findByText('🍽 一起吃').fire('click');
-  await waitFor(() => otherRoot.findByText(`全部菜单 · ${lib.dishes.length}`), '另一个 scope 开席');
+  await waitFor(() => otherRoot.findByText('散桌') && !otherRoot.findByText(`全部菜单 · ${lib.dishes.length}`)?.disabled, '另一个 scope 开席并回读完成');
   otherRoot.findByText(`全部菜单 · ${lib.dishes.length}`).fire('click');
   await waitFor(() => latestCall(second.invocations, 'list')?.result, '另一个 scope 打开全菜单');
   assert.ok(!latestCall(second.invocations, 'list').args[0]?.query, '不同 scope 不共享筛选');
@@ -3172,6 +3232,322 @@ test('Batch 4 History：均衡与季节双语呈现，部分及全部缺失安�
   }
 });
 
+test('P2-C 本周陪伴小结：固定时钟下第七个自然日计入，第八天、未来与非法时间过滤，输入不变', () => {
+  const now = new Date(2026, 10, 5, 12).getTime();
+  const firstDay = new Date(2026, 9, 30).getTime();
+  fakeClock({ now: new Date(2026, 11, 5, 12).getTime() });
+  const valid = [
+    { at: firstDay, by: 'owner' },
+    { at: now, by: 'self', bite: true },
+    { at: now - 1, by: 'owner', bite: true },
+    { at: firstDay + 1, by: 'self', bite: 'true' },
+    { at: new Date(firstDay + 2).toISOString(), by: 'self' },
+  ];
+  const invalid = [firstDay - 1, now + 1, now + 86400000, null, undefined, false, true, {}, [], '', ' ', 'not-a-date', NaN, Infinity, -Infinity, 8640000000000001]
+    .map((at) => ({ at, by: 'owner', bite: true }));
+  const records = [...valid, ...invalid, null, {}];
+  const freeze = (value) => {
+    if (value && typeof value === 'object') {
+      Object.values(value).forEach(freeze);
+      Object.freeze(value);
+    }
+    return value;
+  };
+  for (const source of ['recent', 'heatmapDays']) {
+    const data = source === 'recent' ? { recent: records } : {
+      recent: Array.from({ length: 20 }, () => ({ at: now, by: 'owner' })),
+      heatmapDays: [null, {}, { count: 999, meals: records, notes: [{ at: now }] }],
+    };
+    const before = structuredClone(data);
+    freeze(data);
+    assert.match(weeklyCompanionSummary(data, 'zh', now), /这 7 天记下了 5 次用餐，其中 3 次/);
+    assert.match(weeklyCompanionSummary(data, 'en', now), /5 meals were recorded, including 3 times/);
+    assert.equal(weeklyCompanionSummary(data, 'zh', now), weeklyCompanionSummary(data, 'zh', now));
+    assert.match(weeklyCompanionSummary(data, 'en'), /No meals together/);
+    assert.deepEqual(data, before);
+  }
+});
+
+test('P2-C 本周陪伴小结：按聚合时区跨年取自然日，非法时区退回本地日历', () => {
+  const now = Date.parse('2027-01-01T00:30:00+08:00');
+  const start = Date.parse('2026-12-26T00:00:00+08:00');
+  const data = { recent: [
+    { at: start, by: 'owner' },
+    { at: now, by: 'self' },
+    { at: start - 1, by: 'self' },
+    { at: now + 1, by: 'owner' },
+  ] };
+  assert.match(weeklyCompanionSummary({ ...data, heatmapTimezone: 'Asia/Shanghai' }, 'en', now), /2 meals were recorded, including 1 time/);
+  assert.match(weeklyCompanionSummary({ ...data, heatmapTimezone: 'UTC' }, 'en', now), /3 meals were recorded, including 1 time/);
+  assert.equal(weeklyCompanionSummary({ ...data, heatmapTimezone: 'not-a-timezone' }, 'en', now), weeklyCompanionSummary(data, 'en', now));
+});
+
+test('P2-C 本周陪伴小结：空聚合仍优先，缺聚合退回 recent，计数和感受不冒充用餐', () => {
+  const now = new Date(2026, 10, 5, 12).getTime();
+  const recent = [{ at: now, by: 'owner', bite: true }];
+  for (const heatmapDays of [undefined, null, {}]) {
+    assert.match(weeklyCompanionSummary({ heatmapDays, recent }, 'en', now), /1 meal was recorded, including 1 time/);
+  }
+  for (const heatmapDays of [[], [null, {}, { count: 100, notes: recent, meals: [] }]]) {
+    assert.match(weeklyCompanionSummary({ heatmapDays, recent }, 'en', now), /No meals together/);
+  }
+  assert.match(weeklyCompanionSummary({ recent: [{ at: now, by: 'self', bite: 'true' }] }, 'en', now), /1 meal was recorded, including 0 times/);
+});
+
+test('P2-C 本周陪伴小结：简繁中英文结合偏爱和口味，保持一至两句且不打分、不说教、不禁止', () => {
+  const now = new Date(2026, 10, 5, 12).getTime();
+  const statuses = [
+    ['刚开吃', /饭桌故事才刚开始/, /飯桌故事才剛開始/, /story just beginning/],
+    ['均衡', /几种滋味/, /幾種滋味/, /mix of flavours/],
+    ['偏甜腻', /甜甜的滋味/, /甜甜的滋味/, /sweetness/],
+    ['偏重口', /浓浓的滋味/, /濃濃的滋味/, /rich flavours/],
+    ['缺汤水', /想喝汤时/, /想喝湯時/, /warm bowl of soup/],
+  ];
+  const forbidden = /打分|评分|評分|得分|分数|分數|排名|达标|達標|不及格|必须|必須|应该|應該|务必|務必|禁止|不许|不許|不能吃|不准|少吃|忌口|建议|建議|控制|偏甜腻|偏重口|缺汤水|\b(?:scores?|ratings?|rankings?|must|should|need to|forbidden|prohibited|unhealthy|cut down|avoid|limit)\b/i;
+  for (const [index, language] of ['zh', 'zh-Hant', 'en'].entries()) {
+    const data = { recent: [{ at: now, by: 'owner' }], favorites: [{ name: 'Warm soup' }] };
+    for (const [status, ...phrases] of statuses) {
+      const summary = weeklyCompanionSummary({ ...data, balance: { status } }, language, now);
+      assert.match(summary, /Warm soup/);
+      assert.match(summary, phrases[index]);
+      assert.doesNotMatch(summary, forbidden);
+      assert.equal(summary.match(/[.!?。！？]/g).length, 2);
+      if (language === 'en') assert.doesNotMatch(summary, /[\u4e00-\u9fff]/);
+    }
+    const base = weeklyCompanionSummary(data, language, now);
+    for (const status of ['未知', 'must avoid food; score 0', '__proto__', 'constructor']) {
+      assert.equal(weeklyCompanionSummary({ ...data, balance: { status } }, language, now), base);
+    }
+    for (const missing of [undefined, null, {}, { recent: null }, { recent: [{ at: now + 1 }] }, { heatmapDays: [], ...data, balance: { status: '偏重口' } }]) {
+      const empty = weeklyCompanionSummary(missing, language, now);
+      assert.match(empty, language === 'en' ? /menu.*whenever/ : /想吃什[么麼]随时|想吃什麼隨時/);
+      assert.doesNotMatch(empty, /Warm soup|undefined|null|NaN/);
+      assert.doesNotMatch(empty, forbidden);
+      assert.equal(empty.match(/[.!?。！？]/g).length, 1);
+    }
+  }
+});
+
+test('P2-C 本周陪伴小结：卡片标题完整双语，内容使用安全文本节点和固定时钟', () => {
+  const now = new Date(2026, 10, 5, 12).getTime();
+  const data = { recent: [{ at: now }], favorites: [{ name: '<img src=x onerror=alert(1)>' }] };
+  for (const [language, title] of [['zh', '本周陪伴小结'], ['zh-Hant', '本週陪伴小結'], ['en', 'This week together']]) {
+    const card = weeklySummaryCard(data, language, now);
+    assert.equal(card.tagName, 'SECTION');
+    assert.equal(card.className, 'feast-weekly-summary');
+    assert.equal(card.querySelector('h3').textContent, title);
+    assert.equal(card.querySelector('p').textContent, weeklyCompanionSummary(data, language, now));
+    assert.match(card.querySelector('p').textContent, /<img src=x/);
+    assert.equal(card.querySelectorAll('img,script').length, 0);
+    assert.doesNotMatch(weeklySummaryCard(undefined, language, now).textContent, /undefined|null|NaN/);
+  }
+});
+
+test('P2-C 本周陪伴小结：面板顶端聚合优先，刷新兼容缺字段老响应和温和空态', async () => {
+  const clock = { now: new Date(2026, 10, 5, 12).getTime() };
+  fakeClock(clock);
+  for (const [language, title] of [['zh', '本周陪伴小结'], ['zh-Hant', '本週陪伴小結'], ['en', 'This week together']]) {
+    const meals = [{ at: clock.now, by: 'owner', bite: true }, { at: clock.now - 1, by: 'self' }];
+    let response = {
+      total: 2, today: 2, known: 1,
+      recent: Array.from({ length: 8 }, () => ({ at: clock.now, name: 'Soup', by: 'owner' })),
+      heatmapDays: [{ count: 2, meals, notes: [] }],
+      favorites: [{ id: 'soup', name: 'Warm soup', count: 2 }], balance: { status: '均衡' },
+    };
+    const setup = await mountPanels({ language, clock, invokeHook: async (call, next) => {
+      if (call.panelId === 'history' && call.method === 'list') return response;
+      return next();
+    } });
+    const root = await setup.mount('history');
+    const card = () => root.querySelector('.feast-weekly-summary');
+    assert.equal(root.querySelector('.feast-history').children[0], card());
+    assert.equal(card().querySelector('h3').textContent, title);
+    assert.match(card().textContent, language === 'en' ? /2 meals were recorded, including 1 time/ : /2 次用餐，其中 1 次/);
+    assert.match(card().textContent, /Warm soup/);
+    assert.ok(root.querySelector('style').textContent.includes(INSIGHT_CSS));
+    const refresh = root.querySelector('.feast-history-tools').querySelector('button');
+    response = { total: 1, today: 1, recent: [{ at: clock.now, name: 'Soup', bite: true }] };
+    refresh.click();
+    await waitFor(() => card().querySelector('p').textContent === weeklyCompanionSummary(response, language, clock.now) && !refresh.disabled, '老响应退回 recent');
+    assert.match(card().textContent, language === 'en' ? /1 meal was recorded, including 1 time/ : /1 次用餐，其中 1 次/);
+    response = { total: 0, today: 0, recent: [] };
+    refresh.click();
+    await waitFor(() => card().querySelector('p').textContent === weeklyCompanionSummary(response, language, clock.now) && !refresh.disabled, '老响应温和空态');
+    assert.equal(root.querySelectorAll('.feast-weekly-summary').length, 1);
+    assert.equal(root.querySelector('.feast-history-status').classList.contains('is-bad'), false);
+    assert.ok(setup.invocations.every((call) => ['list', 'viewState'].includes(call.method)));
+  }
+});
+
+test('P2-C 本周陪伴小结 CSS：沿用洞察卡主题变量、边框和自动换行', () => {
+  assert.match(INSIGHT_CSS, /\.feast-history-insights,\.feast-weekly-summary\{[^}]*color:var\(--foreground\)[^}]*background:color-mix\([^}]*var\(--surface\)[^}]*border:1px solid[^}]*var\(--border\)[^}]*overflow-wrap:anywhere/);
+  assert.match(INSIGHT_CSS, /\.feast-weekly-summary p\{margin:6px 0 0\}/);
+});
+
+test('此刻氛围 RPC：仅返回有效天气快照，缺失或失败返回 null，未知天气文案为空', async () => {
+  const cases = [
+    [{ weatherEnabled: false, weatherCity: '杭州' }, null],
+    [{ weatherEnabled: true, weatherCity: '' }, null],
+    [{ weatherEnabled: true, weatherCity: '杭州' }, null, null],
+    [{ weatherEnabled: true, weatherCity: '杭州' }, { kind: 'rain', text: '杭州 小雨 18°C' }, 61],
+    [{ weatherEnabled: true, weatherCity: '杭州' }, { kind: 'mild', text: '' }, 999],
+  ];
+  for (const [cfg, expected, code] of cases) {
+    let fetchCalls = 0;
+    const setup = await mountPanels({ cfg, weatherFetch: async (url) => {
+      fetchCalls += 1;
+      if (code === null) throw new Error('天气接口不可用');
+      assert.notEqual(code, undefined, '未启用或城市为空时不应请求天气');
+      return { ok: true, json: async () => String(url).includes('/v1/search')
+        ? { results: [{ name: '杭州', latitude: 30.25, longitude: 120.17 }] }
+        : { current: { weather_code: code, temperature_2m: 18.4, is_day: 1 } } };
+    } });
+    const result = await setup.decl.invoke('today', 'list', []);
+    assert.deepEqual(result.weather, expected);
+    assert.equal(fetchCalls, code === undefined ? 0 : code === null ? 1 : 2);
+    assert.equal(result.date, '2026-11-05');
+    assert.equal(result.nowMinute, 725);
+    assert.ok(result.rhythm.phase);
+    assert.ok(Array.isArray(result.actual));
+  }
+});
+
+test('此刻氛围 Today：双语渲染全部昼夜与天气属性，天气小标使用安全文本', async () => {
+  const phases = ['dawn', 'morning', 'noon', 'afternoon', 'evening', 'night', 'lateNight'];
+  const kinds = ['clear', 'hot', 'cold', 'rain', 'snow', 'muggy', 'cloudy'];
+  const weatherText = '<b>窗外小雨</b> 18°C';
+  for (const language of ['zh', 'en']) {
+    let phase, kind;
+    const setup = await mountPanels({ language, todayList: (base) => ({
+      ...base, rhythm: { ...base.rhythm, phase }, weather: { kind, text: weatherText },
+    }) });
+    for (const index of phases.keys()) {
+      phase = phases[index]; kind = kinds[index];
+      const root = await setup.mount('today');
+      const cards = root.querySelectorAll('.feast-today-identity,.feast-current-plan');
+      assert.equal(cards.length, 2);
+      for (const card of cards) {
+        assert.equal(card.getAttribute('data-phase'), phase);
+        assert.equal(card.getAttribute('data-weather'), kind);
+      }
+      const pill = root.querySelector('.feast-weather-pill');
+      assert.equal(pill.textContent, weatherText);
+      assert.equal(pill.tagName, 'SPAN');
+      assert.equal(pill.querySelector('b'), null);
+      assert.ok(root.querySelector('.feast-today-top').contains(pill));
+      assert.ok(root.querySelector('style').textContent.includes(VISUAL_CSS));
+    }
+  }
+});
+
+test('此刻氛围 Today：无天气、空文案及缺失或非法 phase 安全省略', async () => {
+  let rhythm, weather;
+  const setup = await mountPanels({ todayList: (base) => ({ ...base, rhythm, weather }) });
+  for (const missingWeather of [undefined, null, {}, { kind: '', text: '' }, { kind: '  ', text: '  ' }]) {
+    rhythm = undefined; weather = missingWeather;
+    const root = await setup.mount('today');
+    for (const card of root.querySelectorAll('.feast-today-identity,.feast-current-plan')) {
+      assert.equal(card.getAttribute('data-phase'), null);
+      assert.equal(card.getAttribute('data-weather'), null);
+    }
+    assert.equal(root.querySelector('.feast-weather-pill'), null);
+  }
+  for (const missingPhase of [undefined, null, '', 'invalid', {}, 0]) {
+    rhythm = { phase: missingPhase }; weather = { kind: 'rain', text: '  ' };
+    const root = await setup.mount('today');
+    for (const card of root.querySelectorAll('.feast-today-identity,.feast-current-plan')) {
+      assert.equal(card.getAttribute('data-phase'), null);
+      assert.equal(card.getAttribute('data-weather'), 'rain');
+    }
+    assert.equal(root.querySelector('.feast-weather-pill'), null);
+  }
+  rhythm = { phase: 'noon' }; weather = null;
+  const root = await setup.mount('today');
+  for (const card of root.querySelectorAll('.feast-today-identity,.feast-current-plan')) {
+    assert.equal(card.getAttribute('data-phase'), 'noon');
+    assert.equal(card.getAttribute('data-weather'), null);
+  }
+});
+
+test('此刻氛围 Today：局部刷新独立同步昼夜、天气及小标，保留草稿焦点与滚动', async () => {
+  for (const language of ['zh', 'en']) {
+    let phase = 'morning', weather = { kind: 'clear', text: '晴 20°C' }, nowMinute = 725;
+    const setup = await mountPanels({ language, todayList: (base) => ({
+      ...base, nowMinute, rhythm: { ...base.rhythm, phase }, weather,
+    }) });
+    const root = await setup.mount('today');
+    const identity = root.querySelector('.feast-today-identity');
+    const current = root.querySelector('.feast-current-plan');
+    const header = root.querySelector('.feast-today-top');
+    const navigation = root.querySelector('.feast-date-navigation');
+    const input = root.querySelector('.feast-activity');
+    setInput(input, '保留未提交的心情'); input.focus(); input.setSelectionRange(2, 5);
+    root.scrollTop = 137;
+    const ticker = setup.intervals.find((timer) => timer.ms === 60_000 && !timer.disposed);
+    const refreshUntil = async (check, description) => { ticker.fn(); await waitFor(check, description); };
+    const cardsMatch = (expectedPhase, expectedKind) => root.querySelectorAll('.feast-today-identity,.feast-current-plan')
+      .every((card) => card.getAttribute('data-phase') === expectedPhase && card.getAttribute('data-weather') === expectedKind);
+
+    phase = 'night';
+    await refreshUntil(() => cardsMatch('night', 'clear'), '仅昼夜变化同步');
+    assert.equal(root.querySelector('.feast-current-plan'), current);
+    weather = { ...weather, kind: 'rain' };
+    await refreshUntil(() => cardsMatch('night', 'rain'), '仅天气类型变化同步');
+    assert.equal(root.querySelector('.feast-current-plan'), current);
+    assert.equal(root.querySelector('.feast-today-top'), header);
+    weather = { ...weather, text: '小雨 18°C' };
+    await refreshUntil(() => root.querySelector('.feast-weather-pill')?.textContent === '小雨 18°C', '仅天气文案变化同步');
+    nowMinute += 1;
+    await refreshUntil(() => root.querySelector('.feast-current-plan') !== current, '此刻卡局部替换');
+    assert.ok(cardsMatch('night', 'rain'));
+    phase = undefined; weather = null;
+    await refreshUntil(() => cardsMatch(null, null) && !root.querySelector('.feast-weather-pill'), '移除旧天气与昼夜属性');
+    phase = 'dawn'; weather = { kind: 'snow', text: '雪 0°C' };
+    await refreshUntil(() => cardsMatch('dawn', 'snow') && root.querySelector('.feast-weather-pill')?.textContent === '雪 0°C', '恢复天气小标与属性');
+
+    assert.equal(root.querySelector('.feast-today-identity'), identity);
+    assert.equal(root.querySelector('.feast-date-navigation'), navigation);
+    assert.equal(root.querySelectorAll('.feast-weather-pill').length, 1);
+    assert.equal(root.querySelector('.feast-activity'), input);
+    assert.equal(document.activeElement, input);
+    assert.equal(input.value, '保留未提交的心情');
+    assert.equal(input.selectionStart, 2);
+    assert.equal(input.selectionEnd, 5);
+    assert.equal(root.scrollTop, 137);
+  }
+});
+
+test('此刻氛围 CSS：主题变量、5%–10% 渐变微光与静态减弱动画保护', () => {
+  const scope = '.feast :is(.feast-today-identity,.feast-current-plan)';
+  const ruleFor = (selector) => {
+    const rule = VISUAL_CSS.split(selector + '{')[1]?.split('}')[0];
+    assert.ok(rule, `缺少氛围规则：${selector}`);
+    return rule;
+  };
+  for (const [attribute, values] of [
+    ['phase', ['dawn', 'morning', 'noon', 'afternoon', 'evening', 'night', 'lateNight']],
+    ['weather', ['clear', 'hot', 'cold', 'rain', 'snow', 'muggy', 'cloudy']],
+  ]) {
+    for (const value of values) {
+      const rule = ruleFor(`${scope}[data-${attribute}="${value}"]`);
+      assert.match(rule, new RegExp(`--fe-${attribute}-tone:var\\(--fe-[a-z]+\\)`));
+      assert.match(rule, new RegExp(`--fe-${attribute}-strength:(?:[5-9]|10)%`));
+    }
+  }
+  const ambient = ruleFor(scope + ':is([data-phase],[data-weather])');
+  assert.match(ambient, /color:var\(--fe-ink\)/);
+  assert.match(ambient, /background:linear-gradient\(/);
+  assert.match(ambient, /color-mix\(in srgb,var\(--fe-phase-tone\) var\(--fe-phase-strength\),var\(--fe-card\)\)/);
+  assert.match(ambient, /color-mix\(in srgb,var\(--fe-weather-tone\) var\(--fe-weather-strength\),var\(--fe-card\)\)/);
+  assert.match(ambient, /box-shadow:inset .*color-mix\(in srgb,var\(--fe-phase-tone\) 8%,transparent\)/);
+  assert.match(ambient, /color-mix\(in srgb,var\(--fe-weather-tone\) 6%,transparent\)/);
+  assert.match(ambient, /animation:feast-atmosphere 32s/);
+  assert.doesNotMatch(ambient, /opacity:|filter:|transform:/);
+  assert.match(ruleFor('.feast-weather-pill'), /color:var\(--fe-ink\)/);
+  assert.ok(VISUAL_CSS.includes('@media(prefers-reduced-motion:reduce){' + scope + ':is([data-phase],[data-weather]){animation:none;transition:none;background-position:50% 50%}}'));
+  assert.doesNotMatch(VISUAL_CSS, /#[0-9a-f]{3,8}\b|rgba?\(/i);
+});
+
 test('视觉美化 Today：24h 分段、双语游标与状态徽章，走表保留输入及焦点', async () => {
   for (const language of ['zh', 'en']) {
     const items = [
@@ -3215,6 +3591,133 @@ test('视觉美化 Today：24h 分段、双语游标与状态徽章，走表保�
   }
 });
 
+test('手账时间轴 Today：双语实际流保留时间、分类和文本，空记录省略流且计划结构稳定', async () => {
+  for (const language of ['zh', 'en']) {
+    let actual = [
+      { hm: '08:15', kind: 'activity', text: '<窗边读书>', note: '翻到第三章' },
+      { hm: '12:00', kind: 'meal', text: '慢慢吃午饭' },
+    ];
+    const setup = await mountPanels({ language, todayList: (base) => ({ ...base, actual }) });
+    let root = await setup.mount('today');
+    const journal = root.querySelector('[data-ux-island="actual-list"]');
+    assert.ok(journal.classList.contains('feast-journal'));
+    const stream = journal.querySelector('.feast-actual-stream');
+    assert.deepEqual(stream.children.map((row) => row.className), ['feast-actual-row', 'feast-actual-row']);
+    assert.deepEqual(stream.children.map((row) => row.children.map((node) => node.className)), [
+      ['feast-item-t', 'feast-category', 'feast-item-n'],
+      ['feast-item-t', 'feast-category', 'feast-item-n'],
+    ]);
+    assert.deepEqual(stream.children.map((row) => row.querySelector('.feast-item-t').textContent), ['08:15', '12:00']);
+    assert.deepEqual(stream.children.map((row) => row.querySelector('.feast-category').textContent), language === 'zh'
+      ? ['活动', '餐食'] : ['Activity', 'Meal']);
+    assert.equal(stream.children[0].querySelector('.feast-item-n').textContent, '<窗边读书> · 翻到第三章');
+    assert.equal(stream.querySelector('input'), null);
+    assert.equal(stream.querySelector('button'), null);
+    assert.equal(stream.querySelector('b'), null);
+    assert.equal(journal.children.at(-1).className, 'feast-note');
+    assert.equal(stream.contains(journal.children.at(-1)), false);
+    const timeline = root.querySelector('[data-ux-island="timeline"]').querySelector('.feast-tl');
+    assert.ok(timeline.children.length > 0);
+    for (const row of timeline.children) {
+      assert.ok(row.classList.contains('feast-tl-row'));
+      assert.equal(row.querySelector('.feast-tl-dot').getAttribute('aria-hidden'), 'true');
+      assert.ok(row.querySelector('.feast-tl-t'));
+      assert.ok(row.querySelector('.feast-tl-n').querySelector('.feast-tl-a'));
+      assert.equal(row.getAttribute('role'), 'button');
+      assert.equal(row.tabIndex, 0);
+    }
+    actual = [];
+    root = await setup.mount('today');
+    assert.equal(root.querySelector('.feast-actual-stream'), null);
+    assert.ok(root.querySelector('[data-ux-island="actual-list"]').querySelector('.feast-empty'));
+  }
+});
+
+test('手账时间轴 Today：走表仅替换实际岛并同步时段，保留草稿、选区、滚动和键盘填表', async () => {
+  const items = [
+    { start: '00:00', end: '12:00', activity: '上午读书', displayCategory: 'personal' },
+    { start: '12:00', end: '13:00', activity: '午饭', displayCategory: 'meal' },
+    { start: '13:00', end: '24:00', activity: '下午散步', displayCategory: 'personal' },
+  ];
+  let minute = 725, actual = [{ hm: '08:15', kind: 'activity', text: '窗边读书' }];
+  const setup = await mountPanels({ todayList: (base) => ({ ...base, nowMinute: minute, actual,
+    today: { ...base.today, items }, mealSlots: ['12:00'], eatenToday: [],
+  }) });
+  const root = await setup.mount('today');
+  expandTimeline(root);
+  const timeline = root.querySelector('[data-ux-island="timeline"]');
+  const rows = timeline.querySelector('.feast-tl').children;
+  assert.ok(rows[0].classList.contains('is-past'));
+  assert.ok(rows[1].classList.contains('is-now'));
+  assert.equal(rows[1].getAttribute('data-category'), 'meal');
+  assert.match(rows[1].querySelector('.feast-meal').textContent, /12:00/);
+  for (const key of ['Enter', ' ']) {
+    rows[1].fire('keydown', { key });
+    const form = changeFormOf(root);
+    assert.deepEqual(form.querySelectorAll('input').map((input) => input.value), ['12:00', '13:00', '午饭']);
+    assert.equal(document.activeElement, form.querySelector('.feast-activity'));
+  }
+  const form = changeFormOf(root);
+  const input = form.querySelector('.feast-activity');
+  setInput(input, '保留手账草稿'); input.focus(); input.setSelectionRange(2, 5);
+  root.scrollTop = 149;
+  const journal = root.querySelector('[data-ux-island="actual-list"]');
+  const current = root.querySelector('.feast-current-plan');
+  actual = [...actual, { hm: '12:00', kind: 'meal', text: '吃过午饭' }]; minute = 790;
+  const ticker = setup.intervals.find((timer) => timer.ms === 60_000 && !timer.disposed);
+  ticker.fn();
+  await waitFor(() => root.querySelector('.feast-actual-stream')?.children.length === 2
+    && root.querySelector('.feast-current-plan') !== current, '实际流与此刻局部刷新');
+  assert.notEqual(root.querySelector('[data-ux-island="actual-list"]'), journal);
+  assert.equal(root.querySelector('[data-ux-island="timeline"]'), timeline);
+  assert.equal(timeline.querySelector('.feast-tl').children[1], rows[1]);
+  assert.ok(rows[1].classList.contains('is-past'));
+  assert.ok(!rows[1].classList.contains('is-now'));
+  assert.ok(rows[2].classList.contains('is-now'));
+  assert.equal(timeline.querySelector('.feast-timeline-toggle').getAttribute('aria-expanded'), 'true');
+  assert.equal(changeFormOf(root), form);
+  assert.equal(document.activeElement, input);
+  assert.equal(input.value, '保留手账草稿');
+  assert.deepEqual([input.selectionStart, input.selectionEnd, root.scrollTop], [2, 5, 149]);
+  assert.equal(setup.invocations.some((call) => ['adjust', 'feed', 'thread', 'journal'].includes(call.method)), false);
+  rows[2].fire('keydown', { key: 'Enter' });
+  assert.equal(input.value, '下午散步');
+  assert.equal(document.activeElement, input);
+});
+
+test('手账时间轴 CSS：共用虚线和圆印、温和层级、主题变量及原生勾选触控与静态保护', () => {
+  const ruleFor = (selector) => {
+    const rule = VISUAL_CSS.split(selector + '{')[1]?.split('}')[0];
+    assert.ok(rule, `缺少手账规则：${selector}`);
+    return rule;
+  };
+  const rail = ruleFor('.feast .feast-tl-row::before,.feast .feast-actual-row::after');
+  assert.match(rail, /position:absolute;left:11px;top:0;bottom:0;width:0/);
+  assert.match(rail, /border-left:1px dashed var\(--fe-journal-line\)/);
+  assert.match(rail, /pointer-events:none/);
+  assert.match(ruleFor('.feast .feast-tl-row:first-child::before,.feast .feast-actual-row:first-child::after'), /top:21px/);
+  assert.match(ruleFor('.feast .feast-tl-row:last-child::before,.feast .feast-actual-row:last-child::after'), /bottom:calc\(100% - 21px\)/);
+  assert.match(ruleFor('.feast .feast-tl-row:only-child::before,.feast .feast-actual-row:only-child::after'), /display:none/);
+  const stamp = ruleFor('.feast .feast-actual-row::before');
+  assert.match(stamp, /left:7.5px;top:17px;width:8px;height:8px/);
+  assert.match(stamp, /border-radius:50%;background:var\(--fe-card\)/);
+  assert.match(stamp, /pointer-events:none/);
+  assert.match(ruleFor('.feast .feast-tl-row.is-past .feast-tl-a'), /color:color-mix\(in srgb,var\(--fe-ink\) 78%,var\(--fe-dim\)\)/);
+  assert.doesNotMatch(ruleFor('.feast .feast-tl-row.is-past .feast-tl-a'), /opacity:/);
+  assert.match(ruleFor('.feast .feast-tl-row.is-now'), /var\(--fe-accent\) 7%,var\(--fe-card\)/);
+  assert.match(ruleFor('.feast :is(.feast-tl-row,.feast-actual-row)>:is(.feast-meal,.feast-category)'), /align-items:center;align-self:baseline;flex:0 1 auto;min-width:0;max-width:100%/);
+  assert.match(VISUAL_CSS, /@media\(max-width:480px\)\{[^@]*flex-basis:100%;width:auto;min-width:0/);
+  const checkbox = '.feast .feast-actual-row>input[type="checkbox"]';
+  assert.ok(CSS.includes(checkbox + '{appearance:auto;-webkit-appearance:auto;flex:none;'));
+  for (const media of ['max-width:480px', 'pointer:coarse']) {
+    const rules = VISUAL_CSS.split(`@media(${media}){`)[1]?.split('@media')[0];
+    assert.ok(rules?.includes(checkbox + '{min-width:44px;min-height:44px;width:44px;height:44px}'));
+  }
+  assert.match(CSS, /\.feast-tl-row\[role="button"\]:focus-visible[^}]*outline:2px solid var\(--fe-accent\)/);
+  assert.ok(VISUAL_CSS.includes('@media(prefers-reduced-motion:reduce){.feast-tl-row.is-now .feast-tl-dot::after{animation:none;transition:none;transform:none;opacity:.18}}'));
+  assert.doesNotMatch(VISUAL_CSS, /#[0-9a-f]{3,8}\b|rgba?\(/i);
+});
+
 test('视觉美化 Today：空日程省略昼夜条，缺当前时间不画游标，坏分段安全跳过', async () => {
   let items = [];
   const setup = await mountPanels({ todayList: (base) => ({ ...base, nowMinute: null, nowHm: '', nowItem: null, today: { ...base.today, items } }) });
@@ -3232,7 +3735,7 @@ test('视觉美化 Today：空日程省略昼夜条，缺当前时间不画游�
   assert.equal(root.querySelector('.feast-current-badge'), null);
 });
 
-test('视觉美化 History：14 个 SVG 方格、三档次数、跨月边界与空记录双语兜底', async () => {
+test('视觉美化 History：14 个原生按钮、三档次数、跨月边界与 recent 双语兜底', async () => {
   const heatmapDays = 14;
   const clock = { now: new Date(2026, 10, 5, 12).getTime() };
   fakeClock(clock);
@@ -3241,12 +3744,16 @@ test('视觉美化 History：14 个 SVG 方格、三档次数、跨月边界与�
     recent.push({ id: 'bad', at: 'invalid' }, { id: 'future', at: clock.now + 60_000 });
     const setup = await mountPanels({ language, clock, invokeHook: async (call, next) => {
       const result = await next();
-      return call.panelId === 'history' && call.method === 'list' ? { ...result, recent } : result;
+      return call.panelId === 'history' && call.method === 'list' ? { ...result, recent, heatmapDays: undefined, heatmapTimezone: undefined } : result;
     } });
     let root = await setup.mount('history');
     const heat = root.querySelector('.feast-heatmap');
-    assert.equal(heat.namespaceURI, 'http://www.w3.org/2000/svg');
-    const cells = heat.querySelectorAll('rect');
+    assert.equal(heat.tagName, 'DIV');
+    assert.equal(heat.getAttribute('role'), 'group');
+    assert.ok(heat.getAttribute('aria-label'));
+    assert.equal(heat.querySelectorAll('svg,rect').length, 0);
+    const cells = heat.querySelectorAll('button.feast-heat-cell');
+    assert.ok(cells.every((cell) => cell.type === 'button' && cell.getAttribute('aria-pressed') === 'false'));
     assert.equal(cells.length, heatmapDays);
     assert.equal(cells[0].dataset.date, '2026-10-23');
     assert.equal(cells[0].dataset.level, '1');
@@ -3254,14 +3761,84 @@ test('视觉美化 History：14 个 SVG 方格、三档次数、跨月边界与�
     assert.equal(cells[12].dataset.count, '1');
     assert.equal(cells[13].dataset.count, '3');
     assert.equal(cells[13].dataset.level, '2');
-    assert.match(cells[13].querySelector('title').textContent, language === 'zh' ? /2026-11-05 · 3 顿/ : /2026-11-05 · 3 meals/);
+    assert.match(cells[13].title, language === 'zh' ? /2026-11-05 · 3 顿/ : /2026-11-05 · 3 meals/);
+    assert.equal(cells[13].getAttribute('aria-label'), cells[13].title);
+    cells[13].click();
+    assert.equal(root.querySelector('.feast-heatmap-detail').querySelectorAll('li').length, 3);
     assert.match(root.querySelector('.feast-chart-legend').textContent, language === 'zh' ? /0 顿.*1–2 顿.*3\+ 顿/ : /0 meals.*1–2 meals.*3\+ meals/);
     recent = [];
     root = await setup.mount('history');
-    assert.equal(root.querySelector('.feast-heatmap').querySelectorAll('rect').length, heatmapDays);
+    assert.equal(root.querySelector('.feast-heatmap').querySelectorAll('button').length, heatmapDays);
     assert.ok(root.querySelectorAll('.feast-heat-cell').every((cell) => cell.dataset.level === '0'));
     assert.equal(root.querySelector('.feast-radar-recent'), null);
     assert.equal(root.querySelector('.feast-history-status').classList.contains('is-bad'), false);
+  }
+});
+
+test('History 当日食记：聚合优先、双语点击和键盘切换、原话安全显示与刷新保留或重置', async () => {
+  const clock = { now: Date.parse('2026-11-05T04:00:00Z') };
+  fakeClock(clock);
+  for (const language of ['zh', 'en']) {
+    let heatmapDays = Array.from({ length: 14 }, (_, index) => ({
+      date: new Date(Date.UTC(2026, 9, 23 + index)).toISOString().slice(0, 10), count: 0, meals: [], notes: [],
+    }));
+    const meal = { id: 'dish', name: '<img src=x onerror=alert(1)>', at: Date.parse('2026-11-04T16:30:00Z'), by: 'owner', bite: true, miss: false };
+    heatmapDays[13] = { date: '2026-11-05', count: 2, meals: [meal, { ...meal, id: 'self', name: 'Soup', by: 'self', bite: false }],
+      notes: [{ id: 'dish', name: meal.name, at: meal.at, liked: true, note: '<script>原样保留</script>\n第二行' }] };
+    heatmapDays[12].notes = [{ id: 'note-only', name: 'Tea', at: clock.now - 86400000, liked: null, note: 'A quiet moment.' }];
+    const setup = await mountPanels({ language, clock, invokeHook: async (call, next) => {
+      const result = await next();
+      return call.panelId === 'history' && call.method === 'list'
+        ? { ...result, recent: [], heatmapDays, heatmapTimezone: 'Asia/Shanghai' } : result;
+    } });
+    const root = await setup.mount('history');
+    const cell = (date) => root.querySelector(`button[data-date="${date}"]`);
+    const detail = () => root.querySelector('.feast-heatmap-detail');
+    const refresh = () => root.findByText(language === 'zh' ? '刷新记录' : 'Refresh records');
+    assert.equal(detail().hidden, true);
+    assert.equal(cell('2026-11-05').dataset.count, '2');
+    cell('2026-11-05').click();
+    assert.equal(cell('2026-11-05').getAttribute('aria-pressed'), 'true');
+    assert.equal(detail().hidden, false);
+    assert.match(detail().textContent, /2026-11-05/);
+    assert.equal(detail().querySelector('time').textContent, '00:30');
+    assert.equal(detail().querySelectorAll('li').length, 2);
+    assert.match(detail().textContent, language === 'zh' ? /你端的.*共餐.*她自己选的.*她的感受/s : /Served by you.*Together.*Chosen by her.*Her thoughts/s);
+    assert.equal(detail().querySelector('blockquote').textContent, '<script>原样保留</script>\n第二行');
+    assert.equal(detail().querySelectorAll('img,script').length, 0);
+    cell('2026-11-05').click();
+    assert.equal(detail().hidden, true);
+    assert.equal(cell('2026-11-05').getAttribute('aria-pressed'), 'false');
+    cell('2026-11-05').focus();
+    cell('2026-11-05').fire('keydown', { key: 'Enter' });
+    assert.equal(detail().hidden, false);
+    assert.equal(document.activeElement, cell('2026-11-05'));
+    cell('2026-11-05').fire('keydown', { key: 'Enter', repeat: true });
+    assert.equal(detail().hidden, false);
+    cell('2026-11-05').fire('keydown', { key: ' ' });
+    assert.equal(detail().hidden, true);
+    cell('2026-10-23').focus();
+    cell('2026-10-23').fire('keydown', { key: ' ' });
+    assert.equal(detail().hidden, false);
+    assert.equal(cell('2026-10-23').getAttribute('aria-pressed'), 'true');
+    assert.match(detail().textContent, language === 'zh' ? /留一页空白也很好/ : /fine to leave a little space/);
+    if (language === 'en') assert.doesNotMatch(detail().textContent, /[\u4e00-\u9fff]/);
+    cell('2026-11-04').click();
+    assert.equal(cell('2026-10-23').getAttribute('aria-pressed'), 'false');
+    assert.match(detail().textContent, /A quiet moment/);
+    assert.equal(detail().querySelectorAll('li').length, 0);
+    cell('2026-11-05').click();
+    heatmapDays[13].notes[0].note = 'Updated memory';
+    refresh().click();
+    await waitFor(() => detail().textContent.includes('Updated memory') && !refresh().disabled, '刷新仍展开同一天且显示新感受');
+    assert.equal(cell('2026-11-05').getAttribute('aria-pressed'), 'true');
+    cell('2026-10-23').click();
+    heatmapDays = [...heatmapDays.slice(1), { date: '2026-11-06', count: 0, meals: [], notes: [] }];
+    refresh().click();
+    await waitFor(() => cell('2026-11-06') && !refresh().disabled, '跨日刷新移出窗口');
+    assert.equal(detail().hidden, true);
+    assert.ok(root.querySelectorAll('.feast-heat-cell').every((button) => button.getAttribute('aria-pressed') === 'false'));
+    assert.ok(setup.invocations.filter((call) => call.panelId === 'history').every((call) => ['list', 'viewState'].includes(call.method)));
   }
 });
 
@@ -3623,6 +4200,144 @@ test('陪伴增强 Today：只读穿搭和显式分类双语展示，空字段�
     await waitFor(() => tags() === null, '无当前安排省略标签');
     assert.doesNotMatch(current().textContent, /不取全天穿搭|undefined|NaN/);
   }
+});
+
+test('Together 想端清单：中英文数量、空态与键盘切换，未开席也能打开', async () => {
+  for (const language of ['zh', 'en']) {
+    const setup = await mountPanels({ language });
+    const root = await setup.mount('together');
+    const tab = (name) => root.querySelector(`[data-together-tab="${name}"]`);
+    assert.equal(root.querySelector('.feast-together-tabs').querySelectorAll('button').length, 3);
+    assert.equal(tab('wishlist').textContent, language === 'zh' ? '想端清单 (0)' : 'Wishlist (0)');
+    assert.equal(tab('recommend').getAttribute('aria-pressed'), 'true');
+    tab('recommend').focus();
+    tab('recommend').fire('keydown', { key: 'End' });
+    assert.equal(tab('wishlist').getAttribute('aria-pressed'), 'true');
+    assert.equal(document.activeElement, tab('wishlist'));
+    const empty = root.querySelector('.feast-together-wishlist');
+    assert.match(empty.textContent, language === 'zh' ? /去菜单收藏一道/ : /Save a dish in Menu/);
+    assert.equal(empty.querySelectorAll('button').length, 0);
+    if (language === 'en') assert.doesNotMatch(empty.textContent, /[\u4e00-\u9fff]/);
+    tab('wishlist').fire('keydown', { key: 'ArrowRight' });
+    assert.equal(tab('recommend').getAttribute('aria-pressed'), 'true');
+    assert.ok(root.querySelector('.feast-together-preview'));
+    tab('recommend').fire('keydown', { key: 'ArrowRight' });
+    await waitFor(() => root.querySelectorAll('.feast-together-menu-item').length > 0, '键盘切换全部菜单');
+    assert.equal(tab('all').getAttribute('aria-pressed'), 'true');
+    assert.equal(document.activeElement, tab('all'));
+    tab('all').fire('keydown', { key: 'End' });
+    assert.equal(tab('wishlist').getAttribute('aria-pressed'), 'true');
+    tab('wishlist').fire('keydown', { key: 'Home' });
+    assert.equal(document.activeElement, tab('recommend'));
+    tab('recommend').fire('keydown', { key: 'ArrowLeft' });
+    assert.equal(tab('wishlist').getAttribute('aria-pressed'), 'true');
+    assert.ok(!setup.invocations.some((call) => ['wishlist', 'feed', 'invite', 'take'].includes(call.method)));
+  }
+});
+
+test('Together 想端清单：菜单收藏直达，双语色带洞察、端给她、邀约和同吃沿用原流程', async () => {
+  for (const language of ['zh', 'en']) {
+    const setup = await mountPanels({ language });
+    let root = await setup.mount('menu');
+    const entry = root.querySelector('.feast-menu-entry');
+    const toggle = entry.querySelector('.feast-wishlist-button');
+    const id = toggle.getAttribute('data-menu-wishlist');
+    toggle.click();
+    await waitFor(() => root.querySelector('.feast-menu-entry').querySelector('.feast-wishlist-button').getAttribute('aria-pressed') === 'true'
+      && !root.querySelector('.feast-menu-entry').querySelector('.feast-wishlist-button').disabled, '菜单收藏完成');
+    root = await setup.mount('together');
+    const wishlistTab = () => root.querySelector('[data-together-tab="wishlist"]');
+    assert.equal(wishlistTab().textContent, language === 'zh' ? '想端清单 (1)' : 'Wishlist (1)');
+    wishlistTab().click();
+    const card = () => root.querySelector(`[data-wishlist-id="${id}"]`);
+    const feedLabel = language === 'zh' ? '端给她' : 'Serve her';
+    const shareLabel = language === 'zh' ? '一起吃' : 'Eat together';
+    const removeLabel = language === 'zh' ? '移出清单' : 'Remove from wishlist';
+    assert.ok(card().classList.contains('feast-flavor-band'));
+    const snapshot = latestCall(setup.invocations, 'suggest').result.wishlistItems[0];
+    assert.equal(card().getAttribute('data-flavor'), snapshot.tasteTags[0] ?? '');
+    assert.equal(card().querySelectorAll('.feast-insight-tag').length, snapshot.insightTags.length);
+    if (language === 'en') {
+      assert.ok(card().querySelectorAll('.feast-insight-tag').every((tag) => !/[\u4e00-\u9fff]/.test(tag.textContent)));
+    }
+    card().findByText(feedLabel).click();
+    await waitFor(() => latestCall(setup.invocations, 'feed')?.result && !card().findByText(feedLabel).disabled, '未开席也能直接端菜并刷新');
+    assert.deepEqual(latestCall(setup.invocations, 'feed').args, [id]);
+    assert.equal(latestCall(setup.invocations, 'feed').panelId, 'together');
+    assert.deepEqual((await setup.decl.invoke('menu', 'list', [])).wishlist, [id], '端菜保留收藏');
+    card().findByText(shareLabel).click();
+    await waitFor(() => latestCall(setup.invocations, 'invite')?.result && !card().findByText(shareLabel).disabled, '清单菜品发起一起吃');
+    assert.ok(latestCall(setup.invocations, 'invite').args[0].note.includes(snapshot.name));
+    assert.equal(wishlistTab().getAttribute('aria-pressed'), 'true');
+    card().findByText(shareLabel).click();
+    await waitFor(() => latestCall(setup.invocations, 'take')?.result && !card().findByText(shareLabel).disabled, '开席后记录同吃一道');
+    assert.deepEqual(latestCall(setup.invocations, 'take').args, [{ id }]);
+    card().findByText(removeLabel).click();
+    await waitFor(() => wishlistTab().textContent.endsWith('(0)'), '移出后同步数量与空态');
+    assert.equal(card(), null);
+    assert.deepEqual(latestCall(setup.invocations, 'wishlist').args, [{ dishId: id, wanted: false }]);
+    assert.equal(latestCall(setup.invocations, 'wishlist').panelId, 'together');
+    assert.deepEqual((await setup.decl.invoke('menu', 'list', [])).wishlist, []);
+    assert.equal(wishlistTab().getAttribute('aria-pressed'), 'true');
+  }
+});
+
+test('Together 想端清单：失效项双语提示、禁用端菜与同吃，仍可移出且不影响有效菜品', async () => {
+  for (const language of ['zh', 'en']) {
+    const setup = await mountPanels({ language });
+    await setup.decl.invoke('menu', 'wishlist', [{ dishId: 'mapo-tofu', wanted: true }]);
+    const state = JSON.parse(await readFile(setup.world.stateFile(), 'utf8'));
+    state.wishlist.unshift('retired-dish');
+    await writeFile(setup.world.stateFile(), JSON.stringify(state), 'utf8');
+    await setup.decl.invoke('today', 'recovery', [{ key: 'state', action: 'reload' }]);
+    const root = await setup.mount('together');
+    root.querySelector('[data-together-tab="wishlist"]').click();
+    const retired = root.querySelector('[data-wishlist-id="retired-dish"]');
+    assert.match(retired.textContent, language === 'zh' ? /已不在菜单里/ : /No longer on the menu/);
+    const buttons = retired.querySelectorAll('button');
+    assert.deepEqual(buttons.map((button) => button.disabled), [true, true, false]);
+    const before = setup.invocations.length;
+    buttons[0].click();buttons[1].click();
+    assert.equal(setup.invocations.length, before);
+    assert.ok(root.querySelector('[data-wishlist-id="mapo-tofu"]').querySelectorAll('button').every((button) => !button.disabled));
+    buttons[2].click();
+    await waitFor(() => !root.querySelector('[data-wishlist-id="retired-dish"]'), '失效项成功移出');
+    assert.deepEqual(latestCall(setup.invocations, 'wishlist').args, [{ dishId: 'retired-dish', wanted: false }]);
+    assert.deepEqual((await setup.decl.invoke('together', 'suggest', [])).wishlist, ['mapo-tofu']);
+    const valid = root.querySelector('[data-wishlist-id="mapo-tofu"]');
+    assert.ok(valid.querySelectorAll('button').every((button) => !button.disabled));
+    valid.querySelector('button').click();
+    await waitFor(() => latestCall(setup.invocations, 'feed')?.result, '剩余有效菜品仍可正常端出');
+    assert.deepEqual(latestCall(setup.invocations, 'feed').args, ['mapo-tofu']);
+  }
+});
+
+test('Together 想端清单：移出失败可重试，保存后回读失败只重读且不重复写入', async () => {
+  let phase = 'reject';
+  const setup = await mountPanels({ invokeHook: async (call, next) => {
+    if (call.panelId === 'together' && call.method === 'wishlist' && phase === 'reject') return { ok: false, message: '这次没存下，再试试就好。' };
+    if (call.panelId === 'together' && call.method === 'list' && phase === 'read') throw Error('回读失败');
+    const result = await next();
+    if (call.panelId === 'together' && call.method === 'wishlist' && result.ok) phase = 'read';
+    return result;
+  } });
+  await setup.decl.invoke('menu', 'wishlist', [{ dishId: 'mapo-tofu', wanted: true }]);
+  const root = await setup.mount('together');
+  root.querySelector('[data-together-tab="wishlist"]').click();
+  const remove = () => root.querySelector('[data-wishlist-id="mapo-tofu"]').findByText('移出清单');
+  const status = root.querySelector('.feast-view-status');
+  remove().click();
+  await waitFor(() => /这次没存下/.test(status.textContent) && !remove().disabled, '明确失败恢复按钮');
+  assert.deepEqual((await setup.decl.invoke('menu', 'list', [])).wishlist, ['mapo-tofu']);
+  phase = 'save';remove().click();
+  await waitFor(() => /暂未更新/.test(status.textContent), '移出已保存但回读失败');
+  assert.ok(remove().disabled);
+  assert.deepEqual((await setup.decl.invoke('menu', 'list', [])).wishlist, []);
+  assert.equal(setup.invocations.filter((call) => call.method === 'wishlist').length, 2);
+  phase = 'recovered';status.querySelector('button').click();
+  await waitFor(() => root.querySelector('[data-together-tab="wishlist"]').textContent === '想端清单 (0)', '重试只刷新清单');
+  assert.equal(setup.invocations.filter((call) => call.method === 'wishlist').length, 2);
+  assert.ok(!root.querySelector('[data-together-tab="recommend"]').disabled);
 });
 
 try {

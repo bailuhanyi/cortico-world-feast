@@ -74,6 +74,37 @@ export const panelsRpcMethods = {
     return { ...this.lib, dishes: this.lib.dishes.filter((dish) => wanted.has(dish.id)) };
   },
 
+  panelWishlist(context) {
+    return (this.state.wishlist ?? []).map((id) => {
+      const dish = this.lib.byId.get(id);
+      return dish ? {
+        id, name: dish.name, cuisine: dish.cuisine, category: dish.category,
+        tasteTags: topTasteTags(dish.taste, 2), insightTags: dishInsightTags(dish, context),
+        eaten: eatCount(this.state, dish.id), unavailable: false,
+      } : {
+        id, name: id, cuisine: '', category: '', tasteTags: [], insightTags: [],
+        eaten: eatCount(this.state, id), unavailable: true,
+      };
+    });
+  },
+
+  async writeWishlist(opts) {
+    const id = typeof opts?.dishId === 'string' ? opts.dishId : '';
+    if (!id || typeof opts?.wanted !== 'boolean' || (opts.wanted && !this.lib.byId.has(id))) {
+      return { ok: false, message: '请选择菜单里的菜，并说明是否放进想端清单。' };
+    }
+    const state = this.stateDraft();
+    const wishlist = new Set(state.wishlist ?? []);
+    if (opts.wanted && !wishlist.has(id) && wishlist.size >= WISHLIST_LIMIT) {
+      return { ok: false, message: '想端清单已经留了 100 道，可以先挪出一道，再添新的。' };
+    }
+    if (opts.wanted) wishlist.add(id);
+    else wishlist.delete(id);
+    state.wishlist = [...wishlist];
+    await this.save(state);
+    return { ok: true, wishlist: [...state.wishlist], wishlisted: wishlist.has(id) };
+  },
+
   async calendarState() {
     try {
       const raw = await readStoredJson(this.stateFile());
@@ -365,6 +396,7 @@ export const panelsRpcMethods = {
     return {
       enabled: this.lifeOn(), date: z.date, tomorrowDate: addDays(z.date, 1), nowMinute: z.minute, nowHm: z.hm,
       timezone: this.timezone,
+      weather: this.weather?.ok && this.weather.kind ? { kind: this.weather.kind, text: weatherShort(this.weather) || '' } : null,
       nowItem: i >= 0 ? { ...today.items[i], displayCategory: categoryOf(today.items[i]) } : null,
       nowKind: classifyItem(i >= 0 ? today.items[i] : null),
       today: this.presentDay(today), tomorrow: this.presentDay(tomorrow), recent,
@@ -553,6 +585,8 @@ export const panelsRpcMethods = {
             offset,
             cuisines: this.lib.cuisines,
             categories: this.lib.categories,
+            wishlist: [...(this.state.wishlist ?? [])],
+            wishlistItems: this.panelWishlist(context),
             items: items.slice(offset, offset + cap).map((d) => ({
               id: d.id, name: d.name, cuisine: d.cuisine, category: d.category,
               tasteTags: topTasteTags(d.taste, 2),
@@ -589,9 +623,12 @@ export const panelsRpcMethods = {
             together: this.togetherView(),
             pending: this.servedView(),
             total: this.lib.dishes.length,
+            wishlist: [...(this.state.wishlist ?? [])],
+            wishlistItems: this.panelWishlist(context),
             items,
           };
         }
+        case 'wishlist': return await this.writeWishlist(args[0]);
         case 'feed': {
           const [id] = args;
           return await this.feedDish(id);
@@ -660,23 +697,7 @@ export const panelsRpcMethods = {
           if (!d) return { ok: false, message: `没有这道菜：${id}` };
           return { ok: true, dish: this.panelDish(d), wishlist: [...(this.state.wishlist ?? [])], pending: this.servedView() };
         }
-        case 'wishlist': {
-          const [opts] = args;
-          const id = typeof opts?.dishId === 'string' ? opts.dishId : '';
-          if (!id || typeof opts?.wanted !== 'boolean' || (opts.wanted && !this.lib.byId.has(id))) {
-            return { ok: false, message: '请选择菜单里的菜，并说明是否放进想端清单。' };
-          }
-          const state = this.stateDraft();
-          const wishlist = new Set(state.wishlist ?? []);
-          if (opts.wanted && !wishlist.has(id) && wishlist.size >= WISHLIST_LIMIT) {
-            return { ok: false, message: '想端清单已经留了 100 道，可以先挪出一道，再添新的。' };
-          }
-          if (opts.wanted) wishlist.add(id);
-          else wishlist.delete(id);
-          state.wishlist = [...wishlist];
-          await this.save(state);
-          return { ok: true, wishlist: [...state.wishlist], wishlisted: wishlist.has(id) };
-        }
+        case 'wishlist': return await this.writeWishlist(args[0]);
         case 'recommend': {
           const [filter] = args;
           const f = filter && typeof filter === 'object' ? filter : {};
@@ -902,6 +923,28 @@ export const panelsRpcMethods = {
         case 'summary':
         case 'list': {
           const state = this.state;
+          const now = this.now();
+          const today = dayIn(this.timezone, now);
+          const validAt = (at) => Number.isSafeInteger(at) && Math.abs(at) <= 8_640_000_000_000_000;
+          const heatmapDays = Array.from({ length: 14 }, (_, index) => ({
+            date: addDays(today, index - 13), count: 0, meals: [], notes: [],
+          }));
+          const daysByDate = new Map(heatmapDays.map((day) => [day.date, day]));
+          for (const entry of state.eaten) {
+            if (!validAt(entry.at) || entry.at > now) continue;
+            const day = daysByDate.get(dayIn(this.timezone, entry.at));
+            if (!day) continue;
+            day.meals.push({ id: entry.id, name: entry.name || entry.id, at: entry.at,
+              by: entry.by, miss: entry.miss === true, bite: entry.bite === true });
+            day.count += 1;
+          }
+          for (const reaction of state.reactions) {
+            if (!validAt(reaction.at) || reaction.at > now || typeof reaction.note !== 'string' || !reaction.note.trim()) continue;
+            const day = daysByDate.get(dayIn(this.timezone, reaction.at));
+            if (!day) continue;
+            day.notes.push({ id: reaction.id, name: reaction.name || this.lib.byId.get(reaction.id)?.name || reaction.id,
+              at: reaction.at, liked: reaction.liked, note: reaction.note });
+          }
           const profile = tasteProfile(this.lib, state);
           const { balance, season } = this.foodContext();
           // 「尝过的菜」要的是**认识多少道**，不是「吃得最多的前 12 道」。
@@ -936,8 +979,10 @@ export const panelsRpcMethods = {
             });
           return {
             total: state.eaten.length,
-            today: state.eaten.filter((e) => dayIn(this.timezone, e.at) === dayIn(this.timezone, this.now())).length,
+            today: state.eaten.filter((e) => validAt(e.at) && dayIn(this.timezone, e.at) === today).length,
             known,
+            heatmapDays,
+            heatmapTimezone: this.timezone,
             recent: recentEaten(state, 40).map((e) => ({
               id: e.id, name: e.name || e.id, at: e.at, by: e.by, miss: e.miss === true,
               bite: e.bite === true,
