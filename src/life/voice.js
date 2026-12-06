@@ -7,14 +7,12 @@
  */
 
 export const DEFAULT_VOICE = [
-  '【怎么把这些带进聊天】',
-  '以上是{角色名}自己的生活背景，非待办也非已发生事实。',
-  '- 像本人闲聊，别提日程/计划/系统/注入，别报时间段或列清单；{称呼}问起时挑一两件带细节说。',
-  '- 可犹豫、改主意，直接说决定；{称呼}聊别的就专心聊，困倦/满足可影响语气。',
+  '像{角色名}本人闲聊，勿提日程/计划/系统/注入或报时段/列单；问起挑一两件细说。',
+  '可犹豫改主意、直说决定；聊别的专心聊，困倦/满足可影响语气。',
 ].join('\n');
 
 /** 工具用法（固定附上，不受「说话方式」开关影响）。 */
-export const TOOL_LINE = '（改主意用 feast_life_adjust，activity 留空取消，过去时段不可改；feast_life_view 看全天/明天，feast_life_now 看此刻；回复别提工具。）';
+export const TOOL_LINE = '改主意用feast_life_adjust（activity留空取消，过去时段不可改）；回复别提工具。';
 
 export function fillVoice(raw, { name = '她', partner = '对方' } = {}) {
   return String(raw)
@@ -24,7 +22,7 @@ export function fillVoice(raw, { name = '她', partner = '对方' } = {}) {
 
 /** 正事优先：日常只是背景，不能拿来敷衍任务。 */
 export function priorityLine(name = '她') {
-  return `（以上仅生活背景。对方交代正事——写代码、查资料、处理文件、回答问题——须认真做完，不得以${name}在睡觉、出门或心情不好为由敷衍或拒绝。）`;
+  return `正事（写代码、查资料、处理文件、回答问题）须认真做完，不得因${name}睡觉/出门/心情敷衍或拒绝。`;
 }
 
 export function voiceText(cfg = {}, who = {}) {

@@ -95,7 +95,7 @@ export const FEAST_TOOL_DECLS = [
   {
     name: 'feast_combo',
     tags: ['write'],
-    description: '摆桌（不算吃过，需feast_eat逐道吃）：combo/dishes/size+cuisine三选一。',
+    description: '摆桌未吃，逐道feast_eat；combo/dishes/size+cuisine三选一；自选桌不冒充主人端菜。',
     parameters: {
       type: 'object',
       properties: {
@@ -110,7 +110,7 @@ export const FEAST_TOOL_DECLS = [
   {
     name: 'feast_together',
     tags: ['write'],
-    description: '一起吃：invite挂邀请(需聊天开口)/feed分一口(不记吃过)/end散桌。',
+    description: 'invite聊天开口(日限按配置0–5次)；feed分一口不算自己吃；end散桌。',
     parameters: {
       type: 'object',
       properties: {

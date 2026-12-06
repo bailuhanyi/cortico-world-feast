@@ -472,11 +472,11 @@ test('nowText 不重复系统前缀里已有的说话方式（省上下文）', 
   const receipt = nowText({ today: day, cfg: CFG, tz: TZ, nowMs: MORNING });
   const prefix = envBlock({ today: day, cfg: CFG, tz: TZ, nowMs: MORNING });
   // 说话方式 / 正事优先 / 工具用法这三段都在系统前缀里；回执再贴一遍是纯重复。
-  assert.ok(!receipt.includes('【怎么把这些带进聊天】'), '回执里重复了说话方式');
+  assert.ok(!receipt.includes('本人闲聊'), '回执里重复了说话方式');
   assert.ok(!receipt.includes('这些只是'), '回执里重复了「正事优先」那句');
   assert.ok(!receipt.includes('她给自己记事用的'), '回执里重复了工具用法那句');
   // 但那三段在前缀里必须还在——省的是回执，不是前缀。
-  assert.ok(prefix.includes('【怎么把这些带进聊天】'), '前缀里把说话方式弄丢了');
+  assert.ok(prefix.includes('本人闲聊'), '前缀里把说话方式弄丢了');
   assert.ok(prefix.includes('feast_life_adjust'), '前缀里把工具用法弄丢了');
   // 回执本身要短：只讲事实，不夹带说明。
   assert.ok(receipt.length < 260, `回执太长了（${receipt.length} 字），夹带了说明`);
@@ -534,7 +534,8 @@ test('normalizePlan：偷懒的交回会被拦，正常的会补齐空档', () =
 
 test('envBlock：说清今天是自己写的、可以改、不做了也行（做决定时看得到）', () => {
   const text = envBlock({ today: day, tomorrow, cfg: CFG, tz: TZ, nowMs: MORNING });
-  assert.match(text, /随时可以变/, '没告诉她自己可以改');
+  assert.match(text, /自拟：/, '没告诉她是自己写的打算');
+  assert.match(text, /可犹豫改主意/, '没告诉她自己可以改');
   assert.match(text, /feast_life_adjust/, '没给出改的办法');
   assert.match(text, /留空/, '没说「不做了」怎么写');
   // 这几句是低频常量：不能因为它出现就把整段变成随时刻变化。
@@ -546,15 +547,19 @@ test('envBlock：说清今天是自己写的、可以改、不做了也行（做
 
 test('说话方式与工具提示指向融合后的工具名，不再提 schedule_*', () => {
   assert.match(TOOL_LINE, /feast_life_adjust/);
-  assert.match(TOOL_LINE, /feast_life_view/);
-  assert.match(TOOL_LINE, /feast_life_now/);
+  assert.doesNotMatch(TOOL_LINE, /feast_life_view|feast_life_now/);
   // 「不做了」这条路要在工具提示里说清，否则她只会「改成别的事」。
   assert.match(TOOL_LINE, /留空/);
   // 也得说清过去改不了，不然她会一直试。
   assert.match(TOOL_LINE, /过去/);
-  assert.match(voiceText({ lifeVoiceOn: true }), /怎么把这些带进聊天/);
+  assert.match(voiceText({ lifeVoiceOn: true }), /本人闲聊/);
   assert.ok(!`${DEFAULT_VOICE}${TOOL_LINE}`.includes('schedule_'));
   assert.equal(voiceText({ lifeVoiceOn: false }), '');
+  const quiet = envBlock({ today: day, cfg: { ...CFG, lifeVoiceOn: false }, tz: TZ, nowMs: MORNING });
+  assert.match(quiet, /仅生活背景非待办\/事实/);
+  assert.match(quiet, /feast_life_adjust（activity留空取消，过去时段不可改）；回复别提工具/);
+  assert.match(quiet, /正事（写代码、查资料、处理文件、回答问题）须认真做完/);
+  assert.match(quiet, /不得因她睡觉\/出门\/心情敷衍或拒绝/);
 });
 
 // --------------------------------------------------------------------------

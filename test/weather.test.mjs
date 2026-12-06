@@ -82,12 +82,16 @@ test('weatherLine / weatherShort：没数据一律空串（宁可不说也不编
   assert.equal(weatherLine(null), '');
   assert.equal(weatherLine(EMPTY_WEATHER), '');
   assert.equal(weatherLine({ ok: false }), '');
+  assert.equal(weatherLine({ ok: true, code: 0, tempC: 18 }), '', '无城市不提天气');
   assert.equal(weatherLine({ ok: true, code: 999 }), '', '未知码不提天气');
   assert.equal(weatherShort(null), '');
   const snap = { ok: true, city: '上海', code: 0, tempC: 18.3, isDay: 1 };
   assert.match(weatherLine(snap), /上海.*晴.*18°C/);
   assert.equal(weatherShort(snap), '上海 晴 18°C');
-  assert.match(weatherLine({ ok: true, code: 61, tempC: 12, isDay: 0 }), /夜里/);
+  assert.match(weatherLine({ ...snap, code: 61, tempC: 12, isDay: 0 }), /夜里/);
+  assert.match(weatherLine({ ...snap, city: '{{城市}}' }), /外面：\{城市\}晴/);
+  assert.doesNotMatch(weatherLine({ ...snap, city: '{{城市}}' }), /\{\{|\}\}/);
+  assert.match(weatherLine(snap), /聊到自然说，别报天气预报/);
 });
 
 test('weatherDishFilter：热偏清爽、雨偏热乎、温和不过滤', () => {

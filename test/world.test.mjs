@@ -16,6 +16,9 @@ import { DEFAULTS } from '../src/config.js';
 import * as config from '../src/config.js';
 import { newState, normalizeState, WISHLIST_LIMIT } from '../src/state.js';
 import { panelsRpcMethods } from '../src/world/panels-rpc.js';
+import { toolsFoodMethods } from '../src/world/tools-food.js';
+import { runtimeMethods } from '../src/world/runtime.js';
+import { foodToolFailure } from '../src/world/tool-errors.js';
 import { dishInsightTags, foodContext } from '../src/insights.js';
 
 const lib = await loadDishes();
@@ -405,21 +408,21 @@ test('feast_combo：限了菜系，一桌都在那个菜系里', async () => {
 test('自己做饭：默认关闭，日程关掉也保留来源说明，热改时立即切换', async () => {
   const { world, tools } = await makeWorld({ cfg: { lifeEnabled: false } });
   assert.equal(DEFAULTS.selfCooked, false);
-  assert.ok(world.envPromptVars().feast_meal_origin_block.includes('自己选菜只表示自己选来吃'));
+  assert.ok(world.envPromptVars().feast_meal_origin_block.includes('自选仅表示选来吃，不指定谁做，别说亲手做'));
   const selected = await tools.feast_combo({ dishes: ['麻婆豆腐', '东坡肉'] });
   assert.ok(selected.text.startsWith('摆好了：'), selected.text);
   assert.ok(!selected.text.includes('你亲手做好了'));
 
   // 同一桌不用重摆：开关热改后，下一道回执采用当前设置。
   world.cfg.selfCooked = true;
-  assert.ok(world.envPromptVars().feast_meal_origin_block.includes('都视为你亲手做的'));
+  assert.ok(world.envPromptVars().feast_meal_origin_block.includes('自选单菜/套餐/搭配均视为亲手做'));
   const first = await tools.feast_eat({});
   assert.ok(first.text.includes('你亲手做的：麻婆豆腐'), first.text);
   world.cfg.selfCooked = false;
   const second = await tools.feast_eat({});
   assert.ok(second.text.includes('自己选的：东坡肉'), second.text);
   assert.ok(!second.text.includes('你亲手做的：'), second.text);
-  assert.ok(second.text.includes('自己选菜只表示自己选来吃'), second.text);
+  assert.ok(second.text.includes('自选仅表示选来吃，不指定谁做，别说亲手做'), second.text);
   const history = await world.webUi('zh').invoke('history', 'list', []);
   assert.deepEqual(history.recent.map((entry) => entry.by), ['self', 'self']);
   await world.stop();
@@ -506,13 +509,13 @@ test('自己做饭：饭点提醒及催饭按当前开关说明来源', async ()
   let t = MEAL_TIME;
   const { world, events, runTick } = await makeWorld({ now: () => t, cfg: { selfCooked: true, mealMaxRetries: 1 } });
   await runTick();
-  assert.ok(events.find((event) => event.type === 'feast.meal').text.includes('都视为你亲手做的'));
+  assert.ok(events.find((event) => event.type === 'feast.meal').text.includes('自选单菜/套餐/搭配均视为亲手做'));
   world.cfg.selfCooked = false;
   t += 41 * 60_000;
   await runTick();
   const retry = events.filter((event) => event.type === 'feast.meal').at(-1);
   assert.equal(retry.meta.retry, true);
-  assert.ok(retry.text.includes('自己选菜只表示自己选来吃'), retry.text);
+  assert.ok(retry.text.includes('自选仅表示选来吃，不指定谁做，别说亲手做'), retry.text);
   await world.stop();
 });
 
@@ -1592,13 +1595,14 @@ test('feastTerseReceipts 默认关闭；开启后 feast_eat/menu/combos/life_vie
   }
 });
 
-test('ENV 提示为 fun_home_room 提供可选姿势同步与 activity 映射', async () => {
+test('ENV 提示为 fun_home_room 保留可选同步时机与约束，activity 依赖会话 schema', async () => {
   const prompt = await readFile(join(HERE, '..', 'src', 'ENV_PROMPT.md'), 'utf8');
   assert.match(prompt, /fun_home_room/);
-  assert.match(prompt, /没有该工具则自然跳过/);
+  assert.match(prompt, /会话有fun_home_room时，主对话开启\/切换日常活动或回应feast.life.moment时同步姿势与短备注/);
+  assert.match(prompt, /无工具跳过/);
   assert.match(prompt, /同一活动延续不重复调/);
   for (const activity of ['sleeping', 'reading', 'watching', 'gaming', 'painting', 'cooking', 'cards', 'chatting', 'looking_outside', 'idle']) {
-    assert.ok(prompt.includes(`\`${activity}\``), `缺少 activity: ${activity}`);
+    assert.ok(!prompt.includes(`\`${activity}\``), `不应复读 activity: ${activity}`);
   }
 });
 
@@ -1901,6 +1905,161 @@ test('together 心愿单：复用菜单的添加上限、幂等与保存失败�
     assert.equal((await ui.invoke('together', 'wishlist', [{ dishId: ids[0], wanted: false }])).ok, true);
     assert.equal((await ui.invoke('together', 'wishlist', [{ dishId: extra, wanted: true }])).ok, true);
     assert.deepEqual((await ui.invoke('menu', 'list', [])).wishlist, [...ids.slice(1), extra]);
+  } finally { await world.stop(); }
+});
+
+test('饮食失败自包含候选、餐桌和可执行参数，未知 reaction 不回落且不写盘', async () => {
+  const { world, tools, events } = await makeWorld();
+  try {
+    await tools.feast_eat({ dish: '麻婆豆腐' });
+    await tools.feast_combo({ dishes: ['东坡肉', '焦糖布丁'] });
+    const before = await readFile(world.stateFile(), 'utf8');
+    const backup = await readFile(`${world.stateFile()}.bak`, 'utf8');
+    const count = events.length;
+    for (const [name, args] of [
+      ['feast_reaction', { action: 'like', dish: '不存在的菜名' }],
+      ['feast_reaction', { action: 'like', dish: '' }],
+      ['feast_reaction', { action: 'wrong' }],
+      ['feast_eat', { dish: '不存在的菜名' }],
+      ['feast_taste', { dish: '不存在的菜名' }],
+      ['feast_combo', { dishes: ['不存在的菜名'] }],
+      ['feast_combo', { dishes: '麻婆豆腐' }],
+      ['feast_combo', { dishes: [] }],
+      ['feast_combo', { dishes: Array(13).fill('麻婆豆腐') }],
+      ['feast_combo', { dishes: ['麻婆豆腐'], size: 2 }],
+      ['feast_combo', { combo: '不存在的套餐' }],
+      ['feast_combo', { cuisine: '不存在的菜系' }],
+      ['feast_together', { action: 'feed' }],
+      ['feast_together', { action: 'feed', dish: '不存在的菜名' }],
+    ]) {
+      const out = await tools[name](args);
+      assert.equal(out.failed, true, name);
+      assert.match(out.text, /失败原因：.*\n当前最新状态：.*\n下一步：/);
+      assert.doesNotMatch(out.text, /feast_menu|重新查询|重新查看/);
+      assert.ok(out.current.candidates.length > 0 && out.current.candidates.length <= 3);
+      assert.deepEqual(out.current.table.map((dish) => dish.name), ['东坡肉', '焦糖布丁']);
+      assert.equal(out.current.recentEaten.name, '麻婆豆腐');
+      assert.ok(out.nextActions.length >= 1 && out.nextActions.length <= 2);
+      for (const candidate of out.current.candidates) assert.equal(lib.byId.get(candidate.id).name, candidate.name);
+      assert.equal(await readFile(world.stateFile(), 'utf8'), before);
+      assert.equal(await readFile(`${world.stateFile()}.bak`, 'utf8'), backup);
+    }
+    assert.equal(events.length, count);
+    const next = (await tools.feast_reaction({ action: 'like', dish: '不存在' })).nextActions[0];
+    assert.ok(!(await tools[next.tool](next.args)).failed);
+  } finally { await world.stop(); }
+  const empty = await makeWorld();
+  try {
+    const out = await empty.tools.feast_reaction({ action: 'like' });
+    assert.equal(out.failed, true);
+    assert.equal(out.current.recentEaten, null);
+    assert.equal(out.nextActions[0].tool, 'feast_eat');
+    assert.ok(!(await empty.tools.feast_eat(out.nextActions[0].args)).failed);
+    const filter = await empty.tools.feast_eat({ cuisine: '不存在的菜系' });
+    assert.equal(filter.failed, true);
+    assert.ok(!(await empty.tools.feast_eat(filter.nextActions[0].args)).failed);
+  } finally { await empty.world.stop(); }
+});
+
+test('同吃冲突纯读且不建议撤邀请或绕过限额，失效邀请摘要不结算', async () => {
+  const clock = { now: NOON };
+  const { world, tools, events } = await makeWorld({ now: () => clock.now, cfg: { togetherMaxInvites: 1 } });
+  try {
+    await tools.feast_combo({ dishes: ['麻婆豆腐'] });
+    await tools.feast_together({ action: 'invite' });
+    const before = await readFile(world.stateFile(), 'utf8');
+    const memory = JSON.parse(before);
+    const count = events.length;
+    const runtime = Object.assign({}, toolsFoodMethods, runtimeMethods, {
+      state: structuredClone(memory), stateLoaded: true, lib, cfg: world.cfg, timezone: TZ,
+      now: () => clock.now, random: () => 0.5,
+      stateDraft() { return structuredClone(this.state); },
+      save() { throw new Error('失败摘要禁止写盘'); },
+      togetherSettle() { throw new Error('摘要禁止结算'); },
+    });
+    for (const action of ['invite', 'end', 'wrong']) {
+      const out = await tools.feast_together({ action });
+      assert.equal(out.failed, true);
+      assert.match(out.current.together.status, /挂着邀请/);
+      assert.equal(out.current.together.inviteLeftMin, world.cfg.togetherInviteMin);
+      assert.equal(out.current.table[0].name, '麻婆豆腐');
+      assert.equal(out.nextActions[0].action, 'chat');
+      assert.ok(out.nextActions.every((next) => !next.tool));
+      const direct = await runtime.togetherTool({ action });
+      assert.equal(direct.failed, true);
+      assert.equal(direct.nextActions[0].action, 'chat');
+    }
+    assert.equal(await readFile(world.stateFile(), 'utf8'), before);
+    assert.deepEqual(runtime.state, memory);
+    clock.now += (world.cfg.togetherInviteMin + 1) * 60_000;
+    const capped = await tools.feast_together({ action: 'invite' });
+    assert.equal(capped.failed, true);
+    assert.equal(capped.current.together.invitedToday, 1);
+    assert.equal(capped.current.together.maxInvites, 1);
+    assert.equal(capped.current.together.status, '未开席');
+    assert.match(capped.text, /今日不再主动发起，可等待或由主人问起/);
+    assert.equal(capped.nextActions[0].action, 'wait');
+    assert.equal(await readFile(world.stateFile(), 'utf8'), before);
+    assert.equal((await runtime.togetherTool({ action: 'invite' })).nextActions[0].action, 'wait');
+    assert.deepEqual(runtime.state, memory);
+    assert.equal(events.length, count);
+  } finally { await world.stop(); }
+});
+
+test('饮食读档失败不伪造空桌，saved 回执不提供普通重试', async () => {
+  const dataDir = await tempDir('self-contained-broken-', TMP_ROOT);
+  await mkdir(join(dataDir, 'feast'));
+  const file = join(dataDir, 'feast', 'state.json');
+  await writeFile(file, '{broken');
+  const { world, tools } = await makeWorld({ dataDir });
+  try {
+    for (const name of ['feast_eat', 'feast_reaction', 'feast_together', 'feast_taste']) {
+      const out = await tools[name]({ dish: '不存在', action: 'feed' });
+      assert.equal(out.failed, true);
+      assert.equal(out.current.available, false);
+      assert.equal(out.current.table, undefined);
+      assert.equal(out.current.recentEaten, undefined);
+      assert.match(out.text, /读取失败/);
+      if (name !== 'feast_taste') assert.equal(out.nextActions[0].action, 'recover');
+    }
+    assert.equal(await readFile(file, 'utf8'), '{broken');
+  } finally { await world.stop(); }
+  const healthy = await makeWorld();
+  try {
+    const { world, tools } = healthy;
+    world.feedCombo = async () => ({ ok: false, saved: true, message: '推送失败，请稍后重试' });
+    const saved = await tools.feast_combo({ dishes: ['麻婆豆腐'] });
+    assert.equal(saved.failed, true);
+    assert.equal(saved.saved, true);
+    assert.equal(saved.ok, false);
+    assert.equal(saved.current.saved, true);
+    assert.equal(saved.nextActions[0].action, 'chat');
+    assert.doesNotMatch(saved.text, /稍后重试/);
+  } finally { await healthy.world.stop(); }
+});
+
+test('套餐修复候选遵守不喜欢过滤，空库和全排除时不伪造可调用菜品', async () => {
+  const { world, tools } = await makeWorld();
+  try {
+    await tools.feast_combo({ dishes: ['麻婆豆腐'] });
+    await tools.feast_reaction({ action: 'dislike', dish: '麻婆豆腐' });
+    const out = await tools.feast_combo({ dishes: ['不存在'] });
+    assert.ok(out.current.candidates.every((dish) => dish.id !== 'mapo-tofu'));
+    assert.ok(!out.nextActions[0].args.dishes.includes('麻婆豆腐'));
+    assert.ok(!(await tools.feast_combo(out.nextActions[0].args)).failed);
+    const state = newState('2026-11-05');
+    state.reactions.push({ id: 'mapo-tofu', liked: false, at: NOON, name: '麻婆豆腐' });
+    const runtime = Object.assign({}, runtimeMethods, {
+      state, stateLoaded: true, cfg: world.cfg, timezone: TZ, now: () => NOON, random: () => 0.5,
+      lib: { ...lib, dishes: [lib.byId.get('mapo-tofu')] },
+    });
+    const excluded = foodToolFailure(runtime, 'feast_combo', {}, '配不出菜');
+    assert.deepEqual(excluded.current.candidates, []);
+    assert.equal(excluded.nextActions[0].action, 'wait');
+    runtime.lib = { ...lib, dishes: [], byId: new Map() };
+    const empty = foodToolFailure(runtime, 'feast_eat', {}, '菜品库是空的');
+    assert.deepEqual(empty.current.candidates, []);
+    assert.equal(empty.nextActions[0].action, 'wait');
   } finally { await world.stop(); }
 });
 

@@ -1,7 +1,7 @@
 # PROJECT_STATE · 鱼的每一天（cortico-world-feast）
 
-- **当前里程碑**：`v1.2.0` 🟢 **已验收结项**（已完成 Phase 1 + Phase 2 全部 6 项功能与 UI 升级、全量测试、Git 提交与 npm `1.2.0` 发布）
-- **当前版本**：`1.2.0`（npm `latest` 已发布）
+- **当前里程碑**：`v1.3.0` 🟡 **待验收**（`envPrompt` 瘦身 + 全量自包含报错改造已完成，全量自检 22/22 通过，等待用户验收拍板）
+- **当前版本**：`1.2.0`（开发中目标 `1.3.0`）
 - **核心目录**：`E:\deep seek\feed-world`
 - **测试命令**：`cmd /c npm test`、`node tools/selfcheck.mjs`、`node tools/make-describe.mjs --check`、`node tools/build-webui.mjs --check`、`node tools/validate-dishes.mjs`
 
@@ -61,7 +61,7 @@
   - **只读穿搭与分类标签（`today`）**：`today.js` 只读展示当前安排实际填写的 `outfit` 与显式 `category` 标签，空字段及仅推断分类时自动省略，零跨插件目录探测。
   - **全量验证**：`build-webui --check`、`make-describe --check`、`validate-dishes`（824 道菜）、`selfcheck`（12/12）与 `22/22` 测试文件（`panels` 115/115、`world` 74/74）全部通过。
 
-## 📌 v1.2.0 功能与 UI 体验升级（2026-12-05，🟡 待验收）
+## 📌 v1.2.0 功能与 UI 体验升级（2026-12-05，🟢 已验收结项）
 
 - **👤 用户已拍板方向**：
   - Phase 1：想端清单直达一起吃饭 + 热力格点击看当日手账 + `combos` 面板视觉统一；
@@ -74,4 +74,16 @@
   - **P2-A（此刻卡片昼夜天气光影）**：`panels-rpc.js` 的 `todayData()` 补充可选 `weather` 快照；`today.js` 与 `styles.js` 同步 `data-phase`/`data-weather` 与 5%–10% `color-mix` 渐变光影及天气小标。
   - **P2-B（今日手账时间轴）**：`today.js` 与 `styles.js` 将 `.feast-actual-stream` 升级为虚线+圆点手账流，统一计划时间轴与已发生日常的视觉层级。
   - **P2-C（本周陪伴小结）**：`webui/insights.js` 新增纯函数 `weeklyCompanionSummary` 与 `weeklySummaryCard`，`history.js` 顶部渲染近 7 日温柔陪伴小结（中英文双语、不打分不说教）。
-  - **主控全量集成验收**：`build-webui --check`、`make-describe --check`、`validate-dishes`、`selfcheck`（12/12）与 `cmd /c npm test`（22/22 文件、`panels` 137/137、`world` 78/78）全部通过。
+  - **主控全量集成验收**：`build-webui --check`、`make-describe --check`、`validate-dishes`、`selfcheck`（12/12）、`publish-check --online`（18/18）与 `cmd /c npm test`（22/22 文件、`panels` 138/138、`world` 78/78）全部通过；已完成 `0af0fb8`（跨时区对齐与死代码清理）并发布至 npm `1.2.0`。
+
+
+## 📌 v1.3.0 性能与工具体验迭代（2026-12-06，🔵 进行中）
+
+- **👤 用户已拍板方向（2026-12-06）**：
+  1. **`envPrompt` 瘦身（目标压缩 30%~40%）**：细碎参数下沉到各工具 schema（补缺不整段搬运）；`fun_home_room` 采用 **A 方案**（从 `ENV_PROMPT.md` 移除 10 项 `activity` 枚举，依赖其自身 schema，只保留触发时机与不重复调约束）；底线规则（计划非事实/非任务、正事优先、回复别提工具、`selfCooked` 双分支、空衣柜/无天气静默）必须完整保留。
+  2. **全量自包含报错改造**：不破坏 `panels-rpc.js` 与共用层返回契约/异常类型，由工具适配层在失败时统一返回「失败原因 + 当前最新状态摘要 + 下一步可直接调用的合法动作/参数」，杜绝“请重新查询/查看日程”；`feast_reaction` 显式传未知菜名改为报错（不再静默回落上一口）。
+  3. **串行拆单**：工单 1（`envPrompt` 瘦身 + `tool-decls` 补缺）→ 工单 2（工具适配层自包含报错改造 + 单列 `reaction` 未知菜名修复）。
+- **🔧 工人 / 实现备注（Codex 分批完成，主控独立全量集成验收通过）**：
+  - **工单 1（`envPrompt` 瘦身 + `tool-decls` 补缺）**：精简 `src/ENV_PROMPT.md`（`rev=1.1.0`，419 字符，移除 `fun_home_room` 10 项枚举依赖会话 schema）、`src/life/inject.js`、`src/life/voice.js`、`src/life/wardrobe.js`、`src/weather.js`、`src/world/tools-food.js`（`mealOriginHint`），并在 `src/world/tool-decls.js` 与 `describe.json` 极简补缺；典型渲染态 `envPrompt` 从 1,702 字符压缩至 779 字符（降幅 54.2%），`tool-decls.js` 仅增 5 字符。
+  - **工单 2（全量自包含报错改造）**：`panels-rpc.js`、`tools-life.js`、`presets.js`、`threads.js` 与 9 个面板共用饮食方法逐字未改；新增纯读摘要模块 `src/world/tool-errors.js`，并在 `src/world/runtime.js` 与 `src/world/tools-food.js` 工具方法统一输出「失败原因 + 最新状态摘要 + 下一步合法参数」，同时修复 `feast_reaction` 显式未知菜名静默回落上一口的问题。
+  - **主控全量集成验收（2026-12-06）**：`build-webui --check`、`make-describe --check`（19 工具 / 7 事件）、`validate-dishes`（28 组 / 824 道菜）、`selfcheck`（12/12，0 警告）与 `cmd /c npm test`（22/22 文件通过）全部通过。

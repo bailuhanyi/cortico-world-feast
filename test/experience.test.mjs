@@ -10,6 +10,7 @@ import { tempDir, test, report } from './harness.mjs';
 import { FeastWorld, FEAST_TOOL_DECLS } from '../src/world.js';
 import { DEFAULTS } from '../src/config.js';
 import { readDay, readPlay, templateDay, writeDay, writePlay } from '../src/life/index.js';
+import { toolsLifeMethods } from '../src/world/tools-life.js';
 
 const DAY = '2026-11-05';
 const PAST = '2026-11-04';
@@ -413,6 +414,80 @@ test('工具声明公开style和menu快捷推荐参数，运行时handler真实�
     }
     assert.ok(s.ui.panels.find((panel) => panel.id === 'today').getMethods.includes('review'));
     assert.ok(s.ui.panels.find((panel) => panel.id === 'menu').getMethods.includes('recommend'));
+  });
+});
+
+test('过期预设工具回执自包含新 revision，面板失败形状不变且确认前不保存', async () => {
+  const calls = [];
+  await usingWorld({ persist: async (patch) => { calls.push(copy(patch)); return true; } }, async (s) => {
+    const old = await toolJson(s, 'feast_life_style', { action: 'preview', preset: 'lively' });
+    s.world.cfg.mealMaxRetries = 3;
+    const args = { action: 'apply', preset: 'lively', revision: old.revision };
+    const before = copy(s.world.cfg);
+    const panel = await s.today('style', args);
+    assert.deepEqual(Object.keys(panel).sort(), ['message', 'ok', 'stale']);
+    const failed = await s.tools.feast_life_style(args);
+    assert.equal(failed.failed, true);
+    const result = JSON.parse(failed.text);
+    assert.equal(result.ok, false);
+    assert.equal(result.stale, true);
+    assert.deepEqual(Object.keys(result.current), STYLE_KEYS);
+    assert.equal(result.current.mealMaxRetries, 3);
+    assert.match(result.message, /未应用/);
+    assert.match(result.latestPreview.revision, /^[a-f0-9]{64}$/);
+    assert.notEqual(result.latestPreview.revision, old.revision);
+    assert.deepEqual(result.latestPreview.changes.find((change) => change.key === 'mealMaxRetries'), { key: 'mealMaxRetries', from: 3, to: 0 });
+    assert.deepEqual(result.nextAction, { tool: 'feast_life_style', args: { action: 'apply', preset: 'lively', revision: result.latestPreview.revision } });
+    assert.deepEqual(calls, []);
+    assert.deepEqual(s.world.cfg, before);
+    toolOk(await s.tools[result.nextAction.tool](result.nextAction.args));
+    assert.equal(calls.length, 1);
+    for (const invalid of [{ action: 'wrong', preset: 'daily' }, { action: 'preview', preset: 'wrong' }]) {
+      const rejected = JSON.parse((await s.tools.feast_life_style(invalid)).text);
+      assert.deepEqual(rejected.allowed, { actions: ['list', 'preview', 'apply'], presets: ['quiet', 'daily', 'lively'] });
+      assert.deepEqual(Object.keys(rejected.current), STYLE_KEYS);
+      toolOk(await s.tools[rejected.nextAction.tool](rejected.nextAction.args));
+    }
+  });
+});
+
+test('小事所有校验失败附真实 id 和最多八项，底层仍抛错且摘要不写盘', async () => {
+  await usingWorld({}, async (s) => {
+    for (let index = 0; index < 8; index++) toolOk(await s.tools.feast_life_thread({ action: 'add', text: `小事 ${index} ${'正文'.repeat(45)}` }));
+    const file = join(s.dataDir, 'feast', 'threads.json');
+    const before = await bytes(file);
+    const backup = await bytes(`${file}.bak`);
+    const active = JSON.parse(before).items;
+    await assert.rejects(() => toolsLifeMethods.threadAction.call({ dataDir: s.dataDir, now: () => s.clock.t },
+      { id: 'missing', status: 'done' }), /unknown thread id/);
+    for (const args of [{ action: 'bad' }, { action: 'done' }, { action: 'drop', id: 'missing' },
+      { action: 'add', text: '' }, { action: 'add', text: '字'.repeat(121) }, { action: 'add', text: '第九件' }]) {
+      const out = await s.tools.feast_life_thread(args);
+      assert.equal(out.failed, true);
+      assert.equal(out.current.active.length, 8);
+      assert.equal(out.nextActions.length, 2);
+      for (const item of active) assert.ok(out.current.active.some((line) => line.startsWith(`[${item.id}] `)));
+      assert.ok(out.current.active.every((line) => line.length < 100));
+      for (const next of out.nextActions) assert.ok(active.some((item) => item.id === next.args.id));
+      assert.equal(await bytes(file), before);
+      assert.equal(await bytes(`${file}.bak`), backup);
+    }
+    const repair = (await s.tools.feast_life_thread({ action: 'done' })).nextActions[0];
+    toolOk(await s.tools[repair.tool](repair.args));
+    const damaged = '{broken';
+    await writeFile(file, damaged);
+    const unreadable = await s.tools.feast_life_thread({ action: 'done', id: active[1].id });
+    assert.equal(unreadable.failed, true);
+    assert.equal(unreadable.current.available, false);
+    assert.equal(unreadable.current.active, undefined);
+    assert.equal(unreadable.nextActions[0].action, 'recover');
+    assert.equal(await bytes(file), damaged);
+  });
+  await usingWorld({}, async (s) => {
+    const out = await s.tools.feast_life_thread({ action: 'done' });
+    assert.deepEqual(out.current.active, []);
+    const next = out.nextActions[0];
+    toolOk(await s.tools[next.tool](next.args));
   });
 });
 

@@ -33,19 +33,16 @@ export function envBlock({ today, tomorrow = null, cfg = {}, tz = 'Asia/Shanghai
   if (cfg.lifeEnabled === false) return '';
   const z = zonedNow(tz, nowMs);
   const lines = [
-    '## 她的一天',
-    `今天 ${dateLabel(z.date)}（${tz}），仅生活背景，回复勿提说明本身或当成任务。`,
+    `${dateLabel(z.date)}（${tz}）；仅生活背景非待办/事实，勿提说明。`,
   ];
   if (today && Array.isArray(today.items) && today.items.length) {
-    lines.push(`今天：${today.dayType?.name || '普通的一天'}${today.title ? `——${today.title}` : ''}${today.mood ? `（${today.mood}）` : ''}`);
-    const main = today.items.filter((it) => !isSleep(it)).slice(0, 12).map((it) => it.activity).join(' → ');
-    if (main) lines.push(`打算：${main}。`);
-    // 做决定的时刻就在这一行旁边：说清这是她自己早上写的、可以变，比只在工具提示里写一句管用。
-    lines.push('（这是你写的打算，随时可以变：用 feast_life_adjust 改段，activity 留空取消。）');
+    lines.push(`${today.dayType?.name || '普通的一天'}${today.title ? `·${today.title}` : ''}${today.mood ? `·${today.mood}` : ''}`);
+    const main = today.items.filter((it) => !isSleep(it)).slice(0, 12).map((it) => it.activity).join('→');
+    if (main) lines.push(`自拟：${main}。`);
     const after = parseClock(cfg.lifeTomorrowAfter ?? '18:00');
     if (after !== null && z.minute >= after && tomorrow && Array.isArray(tomorrow.items) && tomorrow.items.length) {
       const tmain = tomorrow.items.filter((it) => !isSleep(it)).slice(0, 6).map((it) => it.activity).join('、');
-      lines.push(`明天（${dateLabel(tomorrow.date)}，${tomorrow.dayType?.name || ''}）：${tomorrow.title || ''}${tmain ? `；想做：${tmain}` : ''}`);
+      lines.push(`明天（${dateLabel(tomorrow.date)}，${tomorrow.dayType?.name || ''}）：${tomorrow.title || ''}${tmain ? `；${tmain}` : ''}`);
     }
   } else {
     lines.push('今天还没想好，按常理推断此刻在做什么。');

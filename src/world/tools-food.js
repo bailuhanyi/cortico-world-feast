@@ -5,6 +5,7 @@ import { MAX_TABLE, PRESETS, adhocCombo, comboSize, findCombo, findPreset, resol
 import { renderBite, renderProfile } from '../eat.js';
 import { dayIn, eatenMarkOf, eatenSince, eatenTodayText, eatCount, hmIn, lastEaten, recentEaten, recordEat, recordReaction, rollover, servedRemaining, servedStillFresh, setServed, skipToday } from '../state.js';
 import { addBack, addBite, answerBack, biteCount, clearInvite, clearTableEmpty, dropStaleInvite, finishTogether, markTableEmpty, isTogether, makeInvite, setOwnerAte, startTogether, togetherView, togetherWhy } from '../together.js';
+import { foodToolFailure } from './tool-errors.js';
 
 export const toolsFoodMethods = {
   menuSize() {
@@ -17,8 +18,8 @@ export const toolsFoodMethods = {
 
   mealOriginHint() {
     return this.cfgBool('selfCooked')
-      ? '饭菜来源：你自己选的一道菜、套餐或搭配的几道菜，都视为你亲手做的，可以自然地说自己做了什么。主人端来的菜、主人喂你的一口仍是主人投喂，不能说成自己做的。'
-      : '饭菜来源：自己选菜只表示自己选来吃，不指定是谁做的，不要仅凭自选就说成自己亲手做的。主人端来的菜、主人喂你的一口仍是主人投喂。';
+      ? '来源：自选单菜/套餐/搭配均视为亲手做，可自然说做了什么；主人端菜/喂一口仍是主人投喂，不算自己做。'
+      : '来源：自选仅表示选来吃，不指定谁做，别说亲手做；主人端菜/喂一口仍是主人投喂。';
   },
 
   avoidRepeat() {
@@ -79,7 +80,7 @@ export const toolsFoodMethods = {
 
   async eatTool(args) {
     const lib = this.lib;
-    if (!lib.dishes.length) return { text: '菜品库是空的，没什么可吃。', failed: true };
+    if (!lib.dishes.length) return foodToolFailure(this, 'feast_eat', args, '菜品库是空的，没什么可吃。');
 
     const now = this.now();
     const day = dayIn(this.timezone, now);
@@ -96,11 +97,7 @@ export const toolsFoodMethods = {
     if (asked) {
       dish = findDish(lib, asked);
       if (!dish) {
-        const near = filterDishes(lib, { query: asked }).slice(0, 6);
-        const hint = near.length
-          ? `库里接近的有：${near.map((d) => d.name).join('、')}。`
-          : `库里没有叫「${asked}」的菜。用 feast_menu 看看有什么。`;
-        return { text: `没找到这道菜。${hint}`, failed: true };
+        return foodToolFailure(this, 'feast_eat', args, `没找到这道菜：${asked}。`);
       }
     } else {
       servedTtlMin = this.cfgNumber('ownerFeedTTL', 1, 240);
@@ -114,7 +111,7 @@ export const toolsFoodMethods = {
     if (!dish && (args.cuisine || args.keyword)) {
       const pool = filterDishes(lib, { cuisine: args.cuisine, keyword: args.keyword });
       if (!pool.length) {
-        return { text: `这个筛选下没有菜（${args.cuisine ?? ''}${args.keyword ?? ''}）。` , failed: true };
+        return foodToolFailure(this, 'feast_eat', args, `这个筛选下没有菜（${args.cuisine ?? ''}${args.keyword ?? ''}）。`);
       }
       dish = pickOne(lib, { rng: this.random, pool });
     }
@@ -126,7 +123,7 @@ export const toolsFoodMethods = {
         avoidId: this.avoidRepeat() ? last?.id : undefined,
       });
     }
-    if (!dish) return { text: '挑不出菜来。', failed: true };
+    if (!dish) return foodToolFailure(this, 'feast_eat', args, '挑不出菜来。');
 
     const miss = this.rollMiss();
     const nth = eatCount(state, dish.id);
@@ -194,9 +191,7 @@ export const toolsFoodMethods = {
   tasteTool(args) {
     const dish = findDish(this.lib, args.dish);
     if (!dish) {
-      const near = filterDishes(this.lib, { query: args.dish }).slice(0, 6);
-      const hint = near.length ? `库里接近的有：${near.map((d) => d.name).join('、')}。` : '用 feast_menu 看看有什么。';
-      return { text: `没找到这道菜。${hint}`, failed: true };
+      return foodToolFailure(this, 'feast_taste', args, '没找到这道菜。');
     }
     return { text: renderProfile(dish) };
   },
@@ -256,14 +251,15 @@ export const toolsFoodMethods = {
     rollover(state, day);
 
     const action = typeof args.action === 'string' ? args.action.trim() : '';
-    if (!ACTIONS.includes(action)) return { text: `action 只能是 ${ACTIONS.join(' / ')}。`, failed: true };
+    if (!ACTIONS.includes(action)) return foodToolFailure(this, 'feast_reaction', args, `action 只能是 ${ACTIONS.join(' / ')}。`);
 
     const asked = typeof args.dish === 'string' ? args.dish.trim() : '';
     const dish = asked ? findDish(this.lib, asked) : null;
+    if (args.dish !== undefined && !dish) return foodToolFailure(this, 'feast_reaction', args, `没找到这道菜：${asked || 'dish 需填写菜名或 id'}。`);
     const fallback = lastEaten(state);
     const id = dish?.id ?? fallback?.id;
     const name = dish?.name ?? fallback?.name ?? '';
-    if (!id) return { text: '还没吃过什么，没什么可记的。先 feast_eat 吃一道。', failed: true };
+    if (!id) return foodToolFailure(this, 'feast_reaction', args, '还没吃过什么，没什么可记的。先 feast_eat 吃一道。');
 
     const entry = recordReaction(state, {
       nowMs: now,
@@ -743,28 +739,22 @@ export const toolsFoodMethods = {
     if (action === 'invite') return await this.togetherInviteTool(note, now, day, state);
     if (action === 'feed') return await this.togetherFeedTool(args, now, state);
     if (action === 'end') return await this.togetherEndTool(note, state);
-    return { text: 'action 只能是 invite（问主人要不要一起吃）/ feed（分他一口）/ end（这顿先收了）。', failed: true };
+    return foodToolFailure(this, 'feast_together', args, 'action 只能是 invite（问主人要不要一起吃）/ feed（分他一口）/ end（这顿先收了）。');
   },
 
   async togetherInviteTool(note, now, day, state) {
     const t = state.together;
     if (isTogether(t)) {
-      return { text: '你们已经在一起吃了——直接 feast_eat 吃，或者 feast_together（action 填 feed）分他一口。' };
+      return foodToolFailure(this, 'feast_together', { action: 'invite' }, '你们已经在一起吃了，无需再次邀请。');
     }
     const max = this.togetherMaxInvites();
     const win = this.togetherInviteMin();
     const r = makeInvite(t, { nowMs: now, day, max, windowMin: win });
     if (!r.ok) {
       if (r.reason === 'hanging') {
-        return {
-          text: `你已经挂了一条在等他回应（还剩约 ${r.leftMin} 分钟），别急着问第二遍。真想说，就在聊天里顺口提一句。`,
-          failed: true,
-        };
+        return foodToolFailure(this, 'feast_together', { action: 'invite' }, `你已经挂了一条在等他回应（还剩约 ${r.leftMin} 分钟），别急着问第二遍。真想说，就在聊天里顺口提一句。`);
       }
-      return {
-        text: `今天主动邀请的次数用完了（配置里是一天 ${max} 次）。他要是自己在聊天里问起，你当然可以答应；但别再硬凑一个由头。`,
-        failed: true,
-      };
+      return foodToolFailure(this, 'feast_together', { action: 'invite' }, `今天主动邀请的次数用完了，今日已邀 ${r.used}/${max} 次；今日不再主动发起，可等待或由主人问起。`);
     }
 
     await this.save(state);
@@ -780,12 +770,10 @@ export const toolsFoodMethods = {
 
   async togetherFeedTool(args, now, state) {
     const asked = typeof args?.dish === 'string' ? args.dish.trim() : '';
-    if (!asked) return { text: '要分主人一口，得说清是哪一道：dish 填菜名或 id。', failed: true };
+    if (!asked) return foodToolFailure(this, 'feast_together', { ...args, action: 'feed' }, '要分主人一口，得说清是哪一道：dish 填菜名或 id。');
     const dish = findDish(this.lib, asked);
     if (!dish) {
-      const near = filterDishes(this.lib, { query: asked }).slice(0, 6);
-      const hint = near.length ? `库里接近的有：${near.map((d) => d.name).join('、')}。` : '用 feast_menu 看看有什么。';
-      return { text: `没找到这道菜。${hint}`, failed: true };
+      return foodToolFailure(this, 'feast_together', { ...args, action: 'feed' }, '没找到这道菜。');
     }
 
     const t = state.together;
@@ -807,7 +795,7 @@ export const toolsFoodMethods = {
 
   async togetherEndTool(note, state) {
     const t = state.together;
-    if (!isTogether(t)) return { text: '现在没在一起吃（没有开着的这一顿）。', failed: true };
+    if (!isTogether(t)) return foodToolFailure(this, 'feast_together', { action: 'end' }, '现在没在一起吃（没有开着的这一顿）。');
     const ended = await this.finishTogether('her', { push: false, state });
     return {
       text: [
@@ -865,10 +853,10 @@ export const toolsFoodMethods = {
     const ref = typeof args?.combo === 'string' ? args.combo.trim() : '';
     const explicit = args?.dishes !== undefined;
     if (explicit && (ref || args?.size !== undefined || args?.cuisine)) {
-      return { text: 'dishes 点名搭配时，不要同时填写 combo、size 或 cuisine。', failed: true };
+      return foodToolFailure(this, 'feast_combo', args, 'dishes 点名搭配时，不要同时填写 combo、size 或 cuisine。');
     }
     if (ref && (args?.size !== undefined || args?.cuisine)) {
-      return { text: 'combo 选择现成套餐时，不要同时填写 size 或 cuisine；想按口味现配请留空 combo。', failed: true };
+      return foodToolFailure(this, 'feast_combo', args, 'combo 选择现成套餐时，不要同时填写 size 或 cuisine；想按口味现配请留空 combo。');
     }
     let combo;
     let seed = '';
@@ -876,19 +864,18 @@ export const toolsFoodMethods = {
     if (explicit) {
       if (!Array.isArray(args.dishes) || !args.dishes.length || args.dishes.length > MAX_TABLE
         || args.dishes.some((dish) => typeof dish !== 'string' || !dish.trim())) {
-        return { text: 'dishes 请填写 1–12 道准确菜名或 id。', failed: true };
+        return foodToolFailure(this, 'feast_combo', args, 'dishes 请填写 1–12 道准确菜名或 id。');
       }
       const selected = args.dishes.map((dish) => findDishExact(this.lib, dish));
       const unknown = args.dishes.filter((dish, index) => !selected[index]);
-      if (unknown.length) return { text: `没找到这些菜：${unknown.join('、')}。先用 feast_menu 查准确菜名，原来的桌子没有改动。`, failed: true };
+      if (unknown.length) return foodToolFailure(this, 'feast_combo', args, `没找到这些菜：${unknown.join('、')}，原来的桌子没有改动。`);
       combo = { id: 'self-selected', name: '自己搭配的一餐', kind: 'custom', dishes: [...new Set(selected.map((dish) => dish.id))] };
       seed = `${combo.id}|${dayIn(this.timezone, this.now())}`;
     } else if (ref) {
       const all = await this.allCombos();
       const found = findCombo(all, ref) ?? findPreset(ref);
       if (!found) {
-        const names = all.map((c) => c.name).join('、');
-        return { text: `没有这套餐：「${ref}」。现有的有：${names}。也可以不给 combo，让我按你的口味现配一桌。`, failed: true };
+        return foodToolFailure(this, 'feast_combo', args, `没有这套餐：「${ref}」。`);
       }
       combo = found;
       // 同一天同一套配出来一样，隔天换一桌。端哪桌都是这一桌，所以种子带上日期。
@@ -903,11 +890,11 @@ export const toolsFoodMethods = {
 
     const { dishes, missing, line } = this.resolve(combo, seed);
     if (!dishes.length) {
-      return { text: `这一桌配不出菜来${missing.length ? `：${missing.join('；')}` : ''}。换个菜系或去掉条件试试。`, failed: true };
+      return foodToolFailure(this, 'feast_combo', args, `这一桌配不出菜来${missing.length ? `：${missing.join('；')}` : ''}。`);
     }
 
     const result = await this.feedCombo(combo, dishes, seed, { by: 'self' });
-    if (!result.ok) return { text: result.message, failed: true };
+    if (!result.ok) return foodToolFailure(this, 'feast_combo', args, result.message, { ...result, failed: true });
 
     const lines = [
       `${this.cfgBool('selfCooked') ? '你亲手做好了' : '摆好了'}：${combo.name}，${dishes.length} 道${line ? `（${line}）` : ''}。`,

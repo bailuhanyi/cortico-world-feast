@@ -4,6 +4,7 @@ import { loadDishes } from '../dishes.js';
 import { foodContext } from '../insights.js';
 import { dayIn, newState } from '../state.js';
 import { FEAST_TOOL_DECLS } from './tool-decls.js';
+import { modelToolFailure } from './tool-errors.js';
 
 export const runtimeMethods = {
   foodContext(nowMs = this.now()) {
@@ -61,6 +62,17 @@ export const runtimeMethods = {
   },
 
   async tool(name, args) {
+    let out;
+    try {
+      out = await this.dispatchTool(name, args);
+    } catch (err) {
+      out = { text: `[${name} 失败] ${msg(err)}`, failed: true,
+        ...(err?.stateSaved === true ? { saved: true } : {}) };
+    }
+    return out.failed ? modelToolFailure(this, name, args, out) : out;
+  },
+
+  async dispatchTool(name, args) {
     this.ensureStarted();
     if (!this.stateLoaded && !name.startsWith('feast_life_') && name !== 'feast_taste') {
       throw new Error('吃过的记录读取失败，原档已保留；请在今天面板重新读取或从备份恢复后再操作。');

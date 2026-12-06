@@ -81,16 +81,13 @@ export function weatherWord(code) {
  * @param {object|null} snap fetchWeather() 的快照，或内存里的旧快照
  */
 export function weatherLine(snap, { who = '你' } = {}) {
-  if (!snap || !snap.ok) return '';
+  if (!snap || !snap.ok || !snap.city) return '';
   const word = weatherWord(snap.code);
   if (!word) return '';
-  const bits = [];
-  if (snap.city) bits.push(`${safeCity(snap.city)}这边`);
-  bits.push(word);
-  if (Number.isFinite(snap.tempC)) bits.push(`${Math.round(snap.tempC)}°C`);
-  if (snap.isDay === 0) bits.push('这会儿是夜里');
+  const temp = Number.isFinite(snap.tempC) ? ` ${Math.round(snap.tempC)}°C` : '';
+  const night = snap.isDay === 0 ? '夜里' : '';
   // 「你」是模型自己：别写成任务/天气报告，写成她抬眼能看到的背景。
-  return `外面${bits.join('，')}。${who}聊到的时候，照眼睛看到的说就好，别报成天气预报。`;
+  return `外面：${safeCity(snap.city)}${word}${temp}${night}；${who}聊到自然说，别报天气预报。`;
 }
 
 /**

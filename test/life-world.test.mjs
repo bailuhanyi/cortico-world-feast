@@ -470,7 +470,7 @@ test('envPromptVars：同一天里低频（不同时刻完全一致），且永�
   // 傍晚之前不提明天，但今天那部分还在（说明它按 lifeTomorrowAfter 分段，不是整个空掉）。
   clock.t = Date.parse(`${DAY}T09:30:00+08:00`);
   const morning = world.envPromptVars().feast_life_block;
-  assert.ok(morning.includes('她的一天'), morning.slice(0, 60));
+  assert.ok(morning.includes('自拟：'), morning.slice(0, 60));
   assert.ok(!morning.includes('去趟旧书店'), '没到傍晚就把明天说出来了');
   await world.stop();
 });
@@ -481,7 +481,7 @@ test('envPromptVars：关掉就是一整段空字符串，而不是 null / 抛�
   // 0.7.3 加了天气块：默认关（没填城市）时它也是空串，和 feast_life_block 同构。
   // 日程和天气关掉仍要提供变量；独立的饭菜来源说明继续保留。
   assert.equal(typeof vars.feast_meal_origin_block, 'string');
-  assert.ok(vars.feast_meal_origin_block.includes('自己选菜只表示自己选来吃'));
+  assert.ok(vars.feast_meal_origin_block.includes('自选仅表示选来吃，不指定谁做，别说亲手做'));
   assert.deepEqual(vars, { feast_life_block: '', feast_weather_block: '', feast_meal_origin_block: vars.feast_meal_origin_block, feast_meal_slots: '11:30 / 18:00' },
     '关掉时该给空字符串（返回 null 会把整份 ENV_PROMPT 一起省略）');
   await world.stop();
@@ -1494,7 +1494,7 @@ test('联动：库非空时 envPromptVars 带指向鱼的生图包的一句', as
   await makeImggenLib(world.dataDir);
   await runTick(); // 拨一拍让 #lifeEnsure 刷新 wardrobe 快照（envPromptVars 同步读它）
   const vars = world.envPromptVars();
-  assert.ok(vars.feast_life_block.includes('鱼的生图包'), '前缀里要有指向句');
+  assert.ok(vars.feast_life_block.includes('imggen_draw outfits/scene/props/situation 填日程名'), '前缀里要有指向句');
   assert.ok(vars.feast_life_block.includes('青'), '指向句带人物名');
   await world.stop();
 });
@@ -1620,7 +1620,7 @@ test('联动：imggen 的 libraryRoot 不生效，自定义目录须在本包手
   const { world, runTick } = await makeWorld({ dataDir, cfg: { lifeWardrobeDir: customLib } });
   await runTick();
   const vars = world.envPromptVars();
-  assert.ok(vars.feast_life_block.includes('鱼的生图包'), '库在自定义路径下也读到了 → 前缀带指向句');
+  assert.ok(vars.feast_life_block.includes('imggen_draw outfits/scene/props/situation 填日程名'), '库在自定义路径下也读到了 → 前缀带指向句');
   assert.ok(vars.feast_life_block.includes('青'), '指向句带人物名');
   await world.stop();
 });
@@ -2440,6 +2440,155 @@ test('节律贯通工具、时段/自由事件和只读面板，查询不改写�
     clock.t = NIGHT;
     await setup.runTick();
     assert.match(lifeEvents(EVENT_LIFE_PLAN).at(-1).text, /吃过 0 顿，记了 1 件事/);
+  } finally { await world.stop(); }
+});
+
+test('生活校验失败附最新状态和可执行示例，不改日程或备份', async () => {
+  const { world, tools, dataDir, events } = await makeWorld({ cfg: { mealSlotsByHer: false, mealSlots: '11:30,18:00' } });
+  try {
+    await tools.feast_life_day({ mealSlots: ['13:10'] });
+    const file = join(dataDir, 'feast', 'life', `${DAY}.json`);
+    const before = await readFile(file, 'utf8');
+    const backup = await readFile(`${file}.bak`, 'utf8');
+    const count = events.length;
+    const base = { date: DAY, start: '13:00', end: '14:00', activity: '读书' };
+    for (const [name, args, reason] of [
+      ['feast_life_adjust', { ...base, date: '2026-02-30' }, /date/],
+      ['feast_life_adjust', { ...base, category: 'wrong' }, /category/],
+      ['feast_life_adjust', { ...base, scene: '景'.repeat(41) }, /scene/],
+      ['feast_life_adjust', { ...base, start: 'bad' }, /HH:MM/],
+      ['feast_life_day', {}, /没说要改什么/],
+      ['feast_life_day', { mealSlots: ['bad'] }, /mealSlots/],
+      ['feast_life_play', {}, /activity/],
+      ['feast_life_view', { date: 'bad' }, /today.*tomorrow.*YYYY-MM-DD/],
+      ['feast_life_plan', { date: DAY, items: [] }, /至少.*两段/],
+      ['feast_life_plan', { date: DAY, items: [{ start: '00:00', end: '08:00' }, { start: '08:00', end: '24:00' }] }, /activity/],
+      ['feast_life_plan', { ...planPayload(DAY), items: planPayload(DAY).items.map((item) => ({ ...item, category: 'wrong' })) }, /category/],
+      ['feast_life_plan', { ...planPayload(DAY), items: planPayload(DAY).items.map((item) => ({ ...item, scene: {} })) }, /scene/],
+      ['feast_life_plan', { ...planPayload(DAY), mealSlots: ['bad'] }, /mealSlots/],
+    ]) {
+      const out = await tools[name](args);
+      assert.equal(out.failed, true, name);
+      assert.match(out.text, reason);
+      assert.equal(out.current.date, DAY);
+      assert.equal(out.current.hasSchedule, true);
+      assert.deepEqual(out.current['day.mealSlots'], ['13:10']);
+      assert.deepEqual(out.current.effectiveMealSlots, ['11:30', '18:00']);
+      assert.equal(out.current.mealSlotsByHer, false);
+      assert.ok(out.current.futureSlots.length <= 3);
+      assert.ok(out.current.futureSlots.every((slot) => slot.start >= '12:05'));
+      assert.ok(out.nextActions.length > 0 && out.nextActions.length <= 2);
+      assert.doesNotMatch(out.text, /请重新查看|请重新查询/);
+      assert.equal(await readFile(file, 'utf8'), before);
+      assert.equal(await readFile(`${file}.bak`, 'utf8'), backup);
+    }
+    assert.equal(events.length, count);
+    const locked = await tools.feast_life_adjust({ start: '11:00', end: '12:05', activity: '读完书' });
+    assert.equal(locked.failed, true);
+    assert.equal(locked.current.now, `${DAY} 12:05`);
+    assert.ok(locked.current.currentActivity);
+    assert.equal(locked.nextActions[0].tool, 'feast_life_play');
+    assert.ok(!(await tools.feast_life_play(locked.nextActions[0].args)).failed);
+    assert.equal(await readFile(file, 'utf8'), before);
+    const missing = '2026-11-08';
+    for (const name of ['feast_life_day', 'feast_life_adjust']) {
+      const out = await tools[name]({ date: missing, work: false, start: '13:00', end: '14:00', activity: '读书' });
+      assert.equal(out.failed, true);
+      assert.equal(out.current.hasSchedule, false);
+      assert.equal(out.current.work, null);
+      assert.equal(out.current['day.mealSlots'], null);
+      assert.match(out.current.message, /当前无日程/);
+      assert.equal(out.nextActions[0].tool, 'feast_life_plan');
+      assert.equal(await readDay(dataDir, missing), null);
+    }
+    const next = (await tools.feast_life_day({ date: missing, work: false })).nextActions[0];
+    assert.ok(!(await tools[next.tool](next.args)).failed);
+  } finally { await world.stop(); }
+});
+
+test('补空闲失败摘要取原请求与剩余空闲交集，保留时效、范围、非取消和非工作校验', async () => {
+  const clock = { now: NOON };
+  const { world, tools, dataDir } = await makeWorld({ now: () => clock.now });
+  try {
+    const ui = world.webUi();
+    await ui.invoke('today', 'work', [{ work: false }]);
+    assert.equal((await ui.invoke('today', 'fillFree', [])).ok, true);
+    const day = await readDay(dataDir, DAY);
+    const request = day.freePlanRequest;
+    const file = join(dataDir, 'feast', 'life', `${DAY}.json`);
+    const before = await readFile(file, 'utf8');
+    const backup = await readFile(`${file}.bak`, 'utf8');
+    const base = { date: DAY, fillRequest: request.id, start: '13:00', end: '14:00', activity: '读书' };
+    for (const args of [
+      { ...base, fillRequest: 'old-request' }, { ...base, activity: '' },
+      { ...base, activity: '继续上班', category: 'personal' }, { ...base, start: 'bad' },
+      { ...base, start: '08:00', end: '09:00' }, { ...base, start: '20:00', end: '21:00' },
+    ]) {
+      const out = await tools.feast_life_adjust(args);
+      assert.equal(out.failed, true);
+      assert.equal(out.current.fillRequest, request.id);
+      assert.ok(out.current.fillSlots.length > 0 && out.current.fillSlots.length <= 3);
+      assert.equal(out.nextActions[0].args.fillRequest, request.id);
+      for (const slot of out.current.fillSlots) {
+        assert.ok(slot.start >= '12:05');
+        assert.ok(request.slots.some((original) => original.start <= slot.start && slot.end <= original.end));
+      }
+      assert.equal(await readFile(file, 'utf8'), before);
+      assert.equal(await readFile(`${file}.bak`, 'utf8'), backup);
+    }
+    const repair = (await tools.feast_life_adjust({ ...base, activity: '' })).nextActions[0];
+    assert.ok(!(await tools[repair.tool](repair.args)).failed);
+    const consumed = await tools.feast_life_adjust(repair.args);
+    assert.equal(consumed.failed, true);
+    assert.ok(consumed.current.fillSlots.every((slot) => slot.end <= repair.args.start || slot.start >= repair.args.end));
+    const changed = await readDay(dataDir, DAY);
+    await writeDay(dataDir, { ...changed, freePlanRequest: { ...request, at: clock.now - 86_400_001 } });
+    const expired = await tools.feast_life_adjust(base);
+    assert.equal(expired.failed, true);
+    assert.match(expired.text, /当前无有效补充请求/);
+    assert.equal(expired.current.fillRequest, null);
+    assert.equal(expired.nextActions[0].action, 'wait');
+    await writeDay(dataDir, { ...day, freePlanRequest: { ...request, at: clock.now - 86_400_000 } });
+    assert.ok(!(await tools.feast_life_adjust(base)).failed, '24h 边界仍有效');
+    clock.now += 86_400_000;
+    const wrongDay = await tools.feast_life_adjust(base);
+    assert.equal(wrongDay.failed, true);
+    assert.match(wrongDay.text, /当前无有效补充请求/);
+  } finally { await world.stop(); }
+});
+
+test('关闭工作与段数超限的修复示例可执行，生活读档失败不给覆盖建议', async () => {
+  const { world, tools, dataDir } = await makeWorld({ cfg: { lifeMaxItems: 8 } });
+  try {
+    const target = addDays(DAY, 1);
+    const over = { date: target, items: Array.from({ length: 8 }, (_, index) => ({
+      start: `${String(index + 1).padStart(2, '0')}:00`, end: `${String(index + 2).padStart(2, '0')}:00`, activity: `读书 ${index}`,
+    })) };
+    const limit = await tools.feast_life_plan(over);
+    assert.equal(limit.failed, true);
+    assert.match(limit.text, /补齐全天.*超过上限/);
+    assert.ok(!(await tools[limit.nextActions[0].tool](limit.nextActions[0].args)).failed);
+    await world.webUi().invoke('today', 'workPolicy', [{ enabled: false }]);
+    for (const [name, args] of [
+      ['feast_life_plan', { ...planPayload(target), dayType: 'workday', work: true }],
+      ['feast_life_adjust', { date: target, start: '13:00', end: '14:00', activity: '上班' }],
+      ['feast_life_day', { date: target, work: true }],
+    ]) {
+      const out = await tools[name](args);
+      assert.equal(out.failed, true);
+      assert.match(out.text, /主人已关闭工作排程/);
+      assert.deepEqual(out.current.allowedDayTypes.map((type) => type.id), ['restday', 'outing', 'homebody']);
+      const next = out.nextActions[0];
+      assert.ok(!(await tools[next.tool](next.args)).failed);
+    }
+    const file = join(dataDir, 'feast', 'life', `${target}.json`);
+    await writeFile(file, '{broken');
+    const out = await tools.feast_life_adjust({ date: target, start: '13:00', end: '14:00', activity: '读书' });
+    assert.equal(out.failed, true);
+    assert.equal(out.current.available, false);
+    assert.equal(out.current.hasSchedule, undefined);
+    assert.equal(out.nextActions[0].action, 'recover');
+    assert.equal(await readFile(file, 'utf8'), '{broken');
   } finally { await world.stop(); }
 });
 

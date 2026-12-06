@@ -443,13 +443,14 @@ test('wardrobeText：库非空列出人物/衣柜/场景/道具 + 情境穿搭',
   assert.ok(t.includes('平时穿：女仆裙'), '列出默认服饰');
 });
 
-test('wardrobeHintLine：指向鱼的生图包 + 人物名', async () => {
+test('wardrobeHintLine：保留人物名与生图日程约束', async () => {
   clearWardrobeCache();
   const lib = await libFor(await makeLib());
   const line = wardrobeHintLine(lib);
-  assert.ok(line.includes('鱼的生图包'));
+  assert.ok(line.includes('发图穿着/地点/情境按日程'));
   assert.ok(line.includes('青'));
   assert.ok(line.includes('imggen_draw'));
+  assert.ok(line.includes('outfits/scene/props/situation 填日程名'));
 });
 
 try {
