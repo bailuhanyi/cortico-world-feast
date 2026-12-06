@@ -1,7 +1,7 @@
 # PROJECT_STATE · 鱼的每一天（cortico-world-feast）
 
-- **当前里程碑**：`v1.3.0` 🟡 **待验收**（`envPrompt` 瘦身 + 全量自包含报错改造已完成，全量自检 22/22 通过，等待用户验收拍板）
-- **当前版本**：`1.2.0`（开发中目标 `1.3.0`）
+- **当前里程碑**：`v1.3.1` 🟢 **已验收结项**（`v1.3.0` 瘦身与自包含报错改造 + `v1.3.1` 市场简介精简与 Markdown 斜体修复）
+- **当前版本**：`1.3.1`
 - **核心目录**：`E:\deep seek\feed-world`
 - **测试命令**：`cmd /c npm test`、`node tools/selfcheck.mjs`、`node tools/make-describe.mjs --check`、`node tools/build-webui.mjs --check`、`node tools/validate-dishes.mjs`
 
@@ -77,7 +77,7 @@
   - **主控全量集成验收**：`build-webui --check`、`make-describe --check`、`validate-dishes`、`selfcheck`（12/12）、`publish-check --online`（18/18）与 `cmd /c npm test`（22/22 文件、`panels` 138/138、`world` 78/78）全部通过；已完成 `0af0fb8`（跨时区对齐与死代码清理）并发布至 npm `1.2.0`。
 
 
-## 📌 v1.3.0 性能与工具体验迭代（2026-12-06，🔵 进行中）
+## 📌 v1.3.0 性能与工具体验迭代（2026-12-06，🟢 已验收结项）
 
 - **👤 用户已拍板方向（2026-12-06）**：
   1. **`envPrompt` 瘦身（目标压缩 30%~40%）**：细碎参数下沉到各工具 schema（补缺不整段搬运）；`fun_home_room` 采用 **A 方案**（从 `ENV_PROMPT.md` 移除 10 项 `activity` 枚举，依赖其自身 schema，只保留触发时机与不重复调约束）；底线规则（计划非事实/非任务、正事优先、回复别提工具、`selfCooked` 双分支、空衣柜/无天气静默）必须完整保留。
