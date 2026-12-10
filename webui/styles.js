@@ -1,4 +1,8 @@
 export const VISUAL_CSS = `
+.feast .feast-meal-group{min-width:0;flex:1 1 160px}
+.feast .feast-meal-group-title{color:var(--fe-title);font-size:13px;margin-bottom:6px;overflow-wrap:anywhere}
+.feast .feast-meal-dishes{display:flex;flex-wrap:wrap;gap:6px}
+.feast .feast-meal-dish{display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px;max-width:100%;padding:3px 8px;border:1px solid var(--fe-line);border-radius:8px;background:var(--fe-card);color:var(--fe-ink);overflow-wrap:anywhere}
 .feast-daylight{min-width:0;margin:0 0 14px;overflow-wrap:anywhere}
 .feast-daylight-labels{display:flex;justify-content:space-between;gap:8px;color:var(--fe-dim);font-size:11.5px;font-variant-numeric:tabular-nums}
 .feast-daylight-track{position:relative;height:12px;margin:7px 5px;background:var(--fe-line);border-radius:999px}

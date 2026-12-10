@@ -1,4 +1,8 @@
 const VISUAL_CSS = `
+.feast .feast-meal-group{min-width:0;flex:1 1 160px}
+.feast .feast-meal-group-title{color:var(--fe-title);font-size:13px;margin-bottom:6px;overflow-wrap:anywhere}
+.feast .feast-meal-dishes{display:flex;flex-wrap:wrap;gap:6px}
+.feast .feast-meal-dish{display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px;max-width:100%;padding:3px 8px;border:1px solid var(--fe-line);border-radius:8px;background:var(--fe-card);color:var(--fe-ink);overflow-wrap:anywhere}
 .feast-daylight{min-width:0;margin:0 0 14px;overflow-wrap:anywhere}
 .feast-daylight-labels{display:flex;justify-content:space-between;gap:8px;color:var(--fe-dim);font-size:11.5px;font-variant-numeric:tabular-nums}
 .feast-daylight-track{position:relative;height:12px;margin:7px 5px;background:var(--fe-line);border-radius:999px}
@@ -140,6 +144,7 @@ const CSS = ".feast{--fe-line:color-mix(in srgb,var(--border,#e3e4e3) 88%,#a0805
 
 const TABLE = {
   zh: {
+    mealTableCount: (count) => `一桌 ${count} 道`,
     daylightRibbon: '24 小时日程 · 00:00–24:00',
     currentBadge: { moon: '月色 · 慢慢休息', sun: '晨光 · 新的一天', cup: '茶歇 · 从容片刻' },
     historyHeatmap: '近 14 天饮食',
@@ -493,6 +498,7 @@ const TABLE = {
     freeStartDone: '行，这会儿就由她自己安排。',
   },
   en: {
+    mealTableCount: (count) => `Meal · ${count} dishes`,
     daylightRibbon: '24-hour schedule · 00:00–24:00',
     currentBadge: { moon: 'Moonlight · Time to rest', sun: 'Morning light · A new day', cup: 'Tea break · A quiet moment' },
     historyHeatmap: 'Meals over the last 14 days',
@@ -849,6 +855,46 @@ const TABLE = {
 
 function tableFor(language) {
   return language === 'zh' || language === 'zh-Hant' ? TABLE.zh : TABLE.en;
+}
+
+function groupMealEntries(entries, dayKey = (at) => {
+  const date = new Date(at);
+  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+}) {
+  const groups = [];
+  const tableOf = (entry) => typeof entry.table === 'string' ? entry.table.trim() : '';
+  const isMeal = (entry) => (!entry.kind || entry.kind === 'meal') && entry.bite !== true;
+  for (const entry of entries) {
+    const previous = groups[groups.length - 1];
+    const at = entry.at;
+    const valid = typeof at === 'number' && Number.isFinite(new Date(at).getTime());
+    const matches = valid && isMeal(entry) && previous?.every((other) => {
+      if (!isMeal(other) || typeof other.at !== 'number' || !Number.isFinite(new Date(other.at).getTime()) || dayKey(at) !== dayKey(other.at)) return false;
+      const table = tableOf(entry), otherTable = tableOf(other);
+      if (table && otherTable && table !== otherTable) return false;
+      return at === other.at || (table && table === otherTable && Math.abs(at - other.at) <= 15 * 60_000);
+    });
+    if (matches) previous.push(entry);
+    else groups.push([entry]);
+  }
+  return groups;
+}
+
+function mealGroupContent(entries, t, detail = false) {
+  const content = el('div', 'feast-item-n feast-meal-group');
+  const table = entries.find((entry) => typeof entry.table === 'string' && entry.table.trim())?.table;
+  content.appendChild(el('div', 'feast-meal-group-title', table ? `${table} · ${t.mealTableCount(entries.length)}` : t.mealTableCount(entries.length)));
+  const dishes = el('div', 'feast-meal-dishes');
+  for (const entry of entries) {
+    const dish = el('span', 'feast-meal-dish');
+    dish.appendChild(el('span', null, entry.text || entry.name || entry.id));
+    if (entry.by === 'owner') dish.appendChild(el('span', 'feast-flag is-owner', detail ? t.historyDayOwner : t.owner));
+    else if (detail && entry.by === 'self') dish.appendChild(el('span', 'feast-flag', t.historyDaySelf));
+    if (entry.miss) dish.appendChild(el('span', 'feast-flag', t.miss));
+    dishes.appendChild(dish);
+  }
+  content.appendChild(dishes);
+  return content;
 }
 
 /** 九维口味的条色，按维度固定，扫一眼就能认出这道菜往哪边走。 */
@@ -3127,17 +3173,20 @@ const historyPanel = {
       content.appendChild(count);
       const groups = el('div', 'feast-history-groups');
       content.appendChild(groups);
-      const entries = data.recent;
-      const toggle = entries.length > 10 ? el('button', 'feast-history-toggle') : null;
+      const entries = groupMealEntries(data.recent, (at) => recentWhen(at).key);
+      let initialCount = 0, initialEnd = 0;
+      while (initialEnd < entries.length && initialCount < 10) initialCount += entries[initialEnd++].length;
+      const toggle = initialEnd < entries.length ? el('button', 'feast-history-toggle') : null;
       function paint() {
         groups.replaceChildren();
-        const visible = recentExpanded ? entries : entries.slice(0, 10);
-        count.textContent = t.historyRecentCount.replace('{shown}', String(visible.length)).replace('{total}', String(entries.length));
+        const visible = recentExpanded ? entries : entries.slice(0, initialEnd);
+        count.textContent = t.historyRecentCount.replace('{shown}', String(visible.reduce((sum, group) => sum + group.length, 0))).replace('{total}', String(data.recent.length));
         // Keep the server's reverse append order, including records with equal timestamps.
         // Consecutive records share a date heading; rows show only their local time.
         let previousDate = null;
         let list = null;
-        for (const entry of visible) {
+        for (const meals of visible) {
+          const entry = meals[0];
           const when = recentWhen(entry.at);
           if (when.key !== previousDate) {
             const group = el('div', 'feast-history-date-group');
@@ -3155,10 +3204,13 @@ const historyPanel = {
           const time = el('time', 'feast-item-t', when.time);
           if (when.iso) time.setAttribute('datetime', when.iso);
           row.appendChild(time);
-          row.appendChild(el('span', 'feast-item-n', entry.name || entry.id));
-          if (entry.bite) row.appendChild(el('span', 'feast-flag is-owner', t.ownerBite));
-          else if (entry.by === 'owner') row.appendChild(el('span', 'feast-flag is-owner', t.owner));
-          if (entry.miss) row.appendChild(el('span', 'feast-flag', t.miss));
+          if (meals.length > 1) row.appendChild(mealGroupContent(meals, t));
+          else {
+            row.appendChild(el('span', 'feast-item-n', entry.name || entry.id));
+            if (entry.bite) row.appendChild(el('span', 'feast-flag is-owner', t.ownerBite));
+            else if (entry.by === 'owner') row.appendChild(el('span', 'feast-flag is-owner', t.owner));
+            if (entry.miss) row.appendChild(el('span', 'feast-flag', t.miss));
+          }
           list.appendChild(row);
         }
         if (toggle) {
@@ -3227,15 +3279,20 @@ const historyPanel = {
         if (meals.length) {
           detail.appendChild(el('h4', 'feast-history-subtitle', t.historyDayMeals));
           const list = el('ul', 'feast-list feast-history-list');
-          for (const meal of meals) {
+          for (const entries of groupMealEntries(meals, (at) => recentWhen(at).key)) {
+            const meal = entries[0];
             const row = el('li', 'feast-item');
             const when = detailTime(meal.at);
             const time = el('time', 'feast-item-t', when.time);
             if (when.iso) time.setAttribute('datetime', when.iso);
-            row.append(time, el('span', 'feast-item-n', meal.name || meal.id));
-            if (meal.by === 'owner' || meal.by === 'self') row.appendChild(el('span', 'feast-flag', meal.by === 'owner' ? t.historyDayOwner : t.historyDaySelf));
-            if (meal.bite) row.appendChild(el('span', 'feast-flag is-owner', t.historyDayBite));
-            if (meal.miss) row.appendChild(el('span', 'feast-flag', t.miss));
+            row.appendChild(time);
+            if (entries.length > 1) row.appendChild(mealGroupContent(entries, t, true));
+            else {
+              row.appendChild(el('span', 'feast-item-n', meal.name || meal.id));
+              if (meal.by === 'owner' || meal.by === 'self') row.appendChild(el('span', 'feast-flag', meal.by === 'owner' ? t.historyDayOwner : t.historyDaySelf));
+              if (meal.bite) row.appendChild(el('span', 'feast-flag is-owner', t.historyDayBite));
+              if (meal.miss) row.appendChild(el('span', 'feast-flag', t.miss));
+            }
             list.appendChild(row);
           }
           detail.appendChild(list);
@@ -4240,11 +4297,13 @@ const todayPanel = {
       const list = Array.isArray(actual) ? actual : [];
       if (!list.length) { box.appendChild(el('div', 'feast-empty', t.actualEmpty)); return box; }
       const stream = el('div', 'feast-actual-stream');
-      for (const entry of list) {
+      for (const entries of groupMealEntries(list)) {
+        const entry = entries[0];
         const row = el('div', 'feast-actual-row');
         row.appendChild(el('span', 'feast-item-t', entry.hm || ''));
         row.appendChild(el('span', 'feast-category', entry.kind === 'meal' ? t.todayActualMeal : t.todayActualActivity));
-        row.appendChild(el('span', 'feast-item-n', (entry.text || '') + (entry.note ? ' · ' + entry.note : '')));
+        row.appendChild(entries.length > 1 ? mealGroupContent(entries, t)
+          : el('span', 'feast-item-n', (entry.text || '') + (entry.note ? ' · ' + entry.note : '')));
         stream.appendChild(row);
       }
       box.appendChild(stream);

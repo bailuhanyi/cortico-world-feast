@@ -2,6 +2,7 @@ import { el, option, tasteRows, tasteTags, tasteRadar, block, withPlace, line, v
 import { rhythmStrip } from '../insights.js';
 import { INSIGHT_CSS, VISUAL_CSS } from '../styles.js';
 import { svgNode } from '../shared.js';
+import { groupMealEntries, mealGroupContent } from '../shared.js';
 export const todayPanel = {
   async mount(ctx) {
     const t = tableFor(ctx.language);
@@ -825,11 +826,13 @@ export const todayPanel = {
       const list = Array.isArray(actual) ? actual : [];
       if (!list.length) { box.appendChild(el('div', 'feast-empty', t.actualEmpty)); return box; }
       const stream = el('div', 'feast-actual-stream');
-      for (const entry of list) {
+      for (const entries of groupMealEntries(list)) {
+        const entry = entries[0];
         const row = el('div', 'feast-actual-row');
         row.appendChild(el('span', 'feast-item-t', entry.hm || ''));
         row.appendChild(el('span', 'feast-category', entry.kind === 'meal' ? t.todayActualMeal : t.todayActualActivity));
-        row.appendChild(el('span', 'feast-item-n', (entry.text || '') + (entry.note ? ' · ' + entry.note : '')));
+        row.appendChild(entries.length > 1 ? mealGroupContent(entries, t)
+          : el('span', 'feast-item-n', (entry.text || '') + (entry.note ? ' · ' + entry.note : '')));
         stream.appendChild(row);
       }
       box.appendChild(stream);

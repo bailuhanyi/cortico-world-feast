@@ -1,6 +1,7 @@
 import { CSS } from './styles.js';
 export const TABLE = {
   zh: {
+    mealTableCount: (count) => `一桌 ${count} 道`,
     daylightRibbon: '24 小时日程 · 00:00–24:00',
     currentBadge: { moon: '月色 · 慢慢休息', sun: '晨光 · 新的一天', cup: '茶歇 · 从容片刻' },
     historyHeatmap: '近 14 天饮食',
@@ -354,6 +355,7 @@ export const TABLE = {
     freeStartDone: '行，这会儿就由她自己安排。',
   },
   en: {
+    mealTableCount: (count) => `Meal · ${count} dishes`,
     daylightRibbon: '24-hour schedule · 00:00–24:00',
     currentBadge: { moon: 'Moonlight · Time to rest', sun: 'Morning light · A new day', cup: 'Tea break · A quiet moment' },
     historyHeatmap: 'Meals over the last 14 days',
@@ -710,6 +712,46 @@ export const TABLE = {
 
 export function tableFor(language) {
   return language === 'zh' || language === 'zh-Hant' ? TABLE.zh : TABLE.en;
+}
+
+export function groupMealEntries(entries, dayKey = (at) => {
+  const date = new Date(at);
+  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+}) {
+  const groups = [];
+  const tableOf = (entry) => typeof entry.table === 'string' ? entry.table.trim() : '';
+  const isMeal = (entry) => (!entry.kind || entry.kind === 'meal') && entry.bite !== true;
+  for (const entry of entries) {
+    const previous = groups[groups.length - 1];
+    const at = entry.at;
+    const valid = typeof at === 'number' && Number.isFinite(new Date(at).getTime());
+    const matches = valid && isMeal(entry) && previous?.every((other) => {
+      if (!isMeal(other) || typeof other.at !== 'number' || !Number.isFinite(new Date(other.at).getTime()) || dayKey(at) !== dayKey(other.at)) return false;
+      const table = tableOf(entry), otherTable = tableOf(other);
+      if (table && otherTable && table !== otherTable) return false;
+      return at === other.at || (table && table === otherTable && Math.abs(at - other.at) <= 15 * 60_000);
+    });
+    if (matches) previous.push(entry);
+    else groups.push([entry]);
+  }
+  return groups;
+}
+
+export function mealGroupContent(entries, t, detail = false) {
+  const content = el('div', 'feast-item-n feast-meal-group');
+  const table = entries.find((entry) => typeof entry.table === 'string' && entry.table.trim())?.table;
+  content.appendChild(el('div', 'feast-meal-group-title', table ? `${table} · ${t.mealTableCount(entries.length)}` : t.mealTableCount(entries.length)));
+  const dishes = el('div', 'feast-meal-dishes');
+  for (const entry of entries) {
+    const dish = el('span', 'feast-meal-dish');
+    dish.appendChild(el('span', null, entry.text || entry.name || entry.id));
+    if (entry.by === 'owner') dish.appendChild(el('span', 'feast-flag is-owner', detail ? t.historyDayOwner : t.owner));
+    else if (detail && entry.by === 'self') dish.appendChild(el('span', 'feast-flag', t.historyDaySelf));
+    if (entry.miss) dish.appendChild(el('span', 'feast-flag', t.miss));
+    dishes.appendChild(dish);
+  }
+  content.appendChild(dishes);
+  return content;
 }
 
 /** 九维口味的条色，按维度固定，扫一眼就能认出这道菜往哪边走。 */

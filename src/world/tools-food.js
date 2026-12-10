@@ -1,7 +1,7 @@
 import { join, resolve } from 'node:path';
 import { EVENT_FEED, EVENT_TABLE, EVENT_TOGETHER, text } from '../config.js';
 import { briefLine, filterDishes, filterMenuDishes, recommendMenuDishes, findDish, findDishExact, pickFew, pickOne, tasteProfile, terseLine } from '../dishes.js';
-import { MAX_TABLE, PRESETS, adhocCombo, comboSize, findCombo, findPreset, resolveCombo, tableLine, tableTaste } from '../combos.js';
+import { MAX_TABLE, PRESETS, adhocCombo, comboSize, findCombo, findPreset, pickMenuCombos, resolveCombo, tableLine, tableTaste } from '../combos.js';
 import { renderBite, renderProfile } from '../eat.js';
 import { dayIn, eatenMarkOf, eatenSince, eatenTodayText, eatCount, hmIn, lastEaten, recentEaten, recordEat, recordReaction, rollover, servedRemaining, servedStillFresh, setServed, skipToday } from '../state.js';
 import { addBack, addBite, answerBack, biteCount, clearInvite, clearTableEmpty, dropStaleInvite, finishTogether, markTableEmpty, isTogether, makeInvite, setOwnerAte, startTogether, togetherView, togetherWhy } from '../together.js';
@@ -36,7 +36,21 @@ export const toolsFoodMethods = {
     return this.cfgBool('feastTerseReceipts');
   },
 
-  menuTool(args) {
+  async menuCombos(count, { state = this.state, now = this.now(), slot = '' } = {}) {
+    const profile = tasteProfile(this.lib, state);
+    const hour = Number(hmIn(this.timezone, now).slice(0, 2));
+    return pickMenuCombos(this.lib, await this.allCombos(), {
+      count,
+      rng: this.random,
+      seed: `${now}|${this.random()}`,
+      period: hour >= 21 || hour < 5 || /夜宵/.test(slot) ? 'night' : 'day',
+      preferenceAvg: profile.preferenceAvg,
+      exclude: profile.dislikedIds,
+      demote: this.avoidRepeat() ? lastEaten(state)?.id ?? null : null,
+    });
+  },
+
+  async menuTool(args) {
     const lib = this.lib;
     if (!lib.dishes.length) return { text: '菜品库是空的（src/data 下没有可读的菜品）。' };
     const terse = this.terseReceipts();
@@ -66,10 +80,23 @@ export const toolsFoodMethods = {
         : `按条件找到 ${pool.length} 道${pool.length > 12 ? '，先列 12 道' : ''}：`);
       for (const d of pool.slice(0, 12)) lines.push(`- ${fmt(d)}`);
     } else {
-      const picks = pickFew(lib, this.menuSize(), { rng: this.random, context });
-      lines.push(terse ? '候选：' : '今天这几道可以考虑（随机给的，不喜欢就换个筛选）：');
-      for (const d of picks) lines.push(`- ${fmt(d)}`);
+      const combos = await this.menuCombos(2, { now: context.nowMs });
+      lines.push('【今日推荐套餐】');
+      for (const { combo, dishes } of combos) {
+        lines.push(`- ${combo.name}：${dishes.map((dish) => dish.name).join('、') || '暂无可用菜品'}`);
+      }
+      lines.push('', '【单点推荐】');
+      const excluded = new Set(tasteProfile(lib, this.state).dislikedIds);
+      const avoidId = this.avoidRepeat() ? lastEaten(this.state)?.id : undefined;
+      for (const category of new Set(lib.dishes.map((dish) => dish.category))) {
+        const candidates = lib.dishes.filter((dish) => dish.category === category && !excluded.has(dish.id));
+        if (!candidates.length) continue;
+        const picks = pickFew(lib, Math.min(3, this.menuSize()), { rng: this.random, context, pool: candidates, avoidId });
+        lines.push(`〔${category}〕`);
+        for (const dish of picks) lines.push(`- ${fmt(dish)}`);
+      }
       lines.push(context.season.hint);
+      lines.push('套餐用 feast_combo（combo 填套餐名，eat: true 整桌吃完，默认先摆桌）；单点用 feast_eat（dish 单道，dishes 数组多道）。');
     }
     if (!terse) {
       lines.push('', index);
@@ -81,6 +108,23 @@ export const toolsFoodMethods = {
   async eatTool(args) {
     const lib = this.lib;
     if (!lib.dishes.length) return foodToolFailure(this, 'feast_eat', args, '菜品库是空的，没什么可吃。');
+
+    if (args.dishes !== undefined) {
+      if (['dish', 'cuisine', 'keyword'].some((key) => args[key] !== undefined)) {
+        return foodToolFailure(this, 'feast_eat', args, 'dishes 与 dish / cuisine / keyword 互斥，请只选一种点法。');
+      }
+      if (!Array.isArray(args.dishes) || !args.dishes.length || args.dishes.length > MAX_TABLE
+        || args.dishes.some((dish) => typeof dish !== 'string' || !dish.trim())) {
+        return foodToolFailure(this, 'feast_eat', args, 'dishes 请填写 1–12 道非空菜名或 id。');
+      }
+      const dishes = args.dishes.map((name) => findDish(lib, name));
+      const unknown = args.dishes.filter((name, index) => !dishes[index]);
+      if (unknown.length) {
+        return foodToolFailure(this, 'feast_eat', args, `没找到这些菜：${unknown.join('、')}，整单未记账。`);
+      }
+      const table = dishes.length > 1 ? '自选一桌' : '';
+      return this.eatTable(dishes, { name: table || dishes[0].name, table });
+    }
 
     const now = this.now();
     const day = dayIn(this.timezone, now);
@@ -186,6 +230,27 @@ export const toolsFoodMethods = {
 
     this.host?.log?.info?.('鱼的每一天：吃了一顿', { dish: dish.id, nth: nth + 1, by, miss });
     return { text: [body, '', tail.join('')].join('\n') };
+  },
+
+  async eatTable(dishes, { name, table }) {
+    const now = this.now();
+    const state = this.stateDraft();
+    rollover(state, dayIn(this.timezone, now));
+    const entries = dishes.map((dish) => recordEat(state, { nowMs: now, dish, by: 'self', miss: this.rollMiss(), table }));
+    servedStillFresh(state, now, this.cfgNumber('ownerFeedTTL', 1, 240));
+    await this.save(state);
+
+    const line = tableLine(tableTaste(dishes));
+    const lines = [
+      `吃完了：${name}，${dishes.length} 道${line ? `（${line}）` : ''}。`,
+      ...dishes.map((dish, index) => `${index + 1}. ${dish.name}（${dish.cuisine} · ${dish.category}）${entries[index].miss ? '，这道不太合口味' : ''}`),
+      this.mealOriginHint(),
+      this.askReaction()
+        ? '吃后用 feast_reaction 记一句真实感受（dish 可指定其中一道，留空评最后一道），然后跟主人自然说一句。'
+        : '吃后可用 feast_reaction 记一句真实感受（dish 可指定其中一道，留空评最后一道）。',
+    ];
+    this.host?.log?.info?.('鱼的每一天：吃完一桌', { name, n: dishes.length });
+    return { text: lines.join('\n') };
   },
 
   tasteTool(args) {
@@ -892,6 +957,8 @@ export const toolsFoodMethods = {
     if (!dishes.length) {
       return foodToolFailure(this, 'feast_combo', args, `这一桌配不出菜来${missing.length ? `：${missing.join('；')}` : ''}。`);
     }
+
+    if (args.eat === true) return this.eatTable(dishes, { name: combo.name, table: combo.name });
 
     const result = await this.feedCombo(combo, dishes, seed, { by: 'self' });
     if (!result.ok) return foodToolFailure(this, 'feast_combo', args, result.message, { ...result, failed: true });

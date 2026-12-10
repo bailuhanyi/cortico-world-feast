@@ -26,8 +26,8 @@ const CANDIDATE_FACTOR = 3;
  * 内置预设。**一份都别写死 dish id**——理由见文件头。
  * 类别名取自 dishes.js 的 CATEGORIES 白名单。
  *
- * 可行性是按 701 道的实际供给核过的：饮品只有 19 道、火锅 14 道（还散在 6 个菜系里，
- * 一个菜系最多 3 道）。所以没有任何预设敢要"2 道同菜系的火锅"，饮品槽也只敢要 1 道。
+ * 可行性按当前 824 道菜核过：饮品 66 道、火锅 17 道（分布在 10 个菜系里，
+ * 单个菜系最多 3 道火锅）。同菜系火锅槽仍不宜要 2 道，饮品槽每桌最多要 1 道。
  */
 export const PRESETS = [
   {
@@ -35,85 +35,99 @@ export const PRESETS = [
     name: '四菜一汤',
     // 别写「两荤一素」：库里没有可靠的荤素标签（全库带「素」字的只有 2 道），
     // 按槽位配出来可能是四道全荤。说明只承诺结构，不承诺荤素搭配。
-    desc: '两道热菜、一道凉菜、一道小吃，再加一道汤。最像"正正经经吃顿饭"的一桌。',
+    desc: '七道：一道凉菜、两道热菜、一道小吃和一道汤，最后以甜品、饮品收尾。',
     slots: [
       { label: '一道凉菜', count: 1, category: '凉菜' },
       { label: '两道热菜', count: 2, category: '热菜' },
       { label: '一道小吃', count: 1, category: '小吃' },
       { label: '一道汤', count: 1, category: '汤羹' },
+      { label: '一道甜品收尾', count: 1, category: '甜品' },
+      { label: '一杯饮品收尾', count: 1, category: '饮品' },
     ],
   },
   {
     id: 'banquet-eight',
     name: '一桌酒席',
-    desc: '八道，从头到尾：先凉后热，压一道主食，收一道甜品。',
+    desc: '九道，从头到尾：先凉后热，压一道主食，最后以甜品和饮品收尾。',
     slots: [
       { label: '两道凉菜', count: 2, category: '凉菜' },
       { label: '三道热菜', count: 3, category: '热菜' },
       { label: '一道汤', count: 1, category: '汤羹' },
       { label: '一道主食', count: 1, category: '主食' },
       { label: '一道甜品收尾', count: 1, category: '甜品' },
+      { label: '一杯饮品收尾', count: 1, category: '饮品' },
     ],
   },
   {
     id: 'solo',
     name: '一个人吃',
-    desc: '两道就够：一碗主食，一碗汤。不用摆盘，趁热吃。',
+    desc: '四道轻松吃：一碗主食、一碗汤，最后配一份甜品和一杯饮品。',
     slots: [
       { label: '一碗主食', count: 1, category: '主食' },
       { label: '一碗汤', count: 1, category: '汤羹' },
+      { label: '一道甜品收尾', count: 1, category: '甜品' },
+      { label: '一杯饮品收尾', count: 1, category: '饮品' },
     ],
   },
   {
     id: 'light-meal',
     name: '清爽一餐',
-    desc: '四道都往清淡里挑：不重油、不重咸、不辣。',
+    desc: '六道一餐：凉菜、热菜、汤和主食按清淡口味挑选，最后配甜品和饮品。',
     slots: [
       { label: '一道凉菜', count: 1, category: '凉菜', light: true },
       { label: '一道热菜', count: 1, category: '热菜', light: true },
       { label: '一道汤', count: 1, category: '汤羹', light: true },
       { label: '一道主食', count: 1, category: '主食', light: true },
+      { label: '一道甜品收尾', count: 1, category: '甜品' },
+      { label: '一杯饮品收尾', count: 1, category: '饮品' },
     ],
   },
   {
     id: 'by-taste',
     name: '按她的口味配',
-    desc: '照她明确喜欢的口味挑；反馈不足时先试试新菜。有热有凉有汤。',
+    desc: '照她明确喜欢的口味挑；反馈不足时先试试新菜。有热有凉有汤，最后配甜品和饮品。',
     slots: [
       { label: '两道热菜', count: 2, category: '热菜', byTaste: true },
       { label: '一道凉菜或小吃', count: 1, categories: ['凉菜', '小吃'], byTaste: true },
       { label: '一道汤或主食', count: 1, categories: ['汤羹', '主食'], byTaste: true },
+      { label: '一道甜品收尾', count: 1, category: '甜品' },
+      { label: '一杯饮品收尾', count: 1, category: '饮品' },
     ],
   },
   {
     id: 'sichuan-table',
     name: '川菜一桌',
-    desc: '四道全从川菜里出。想换别的菜系就现配一桌、把菜系说清楚。',
+    desc: '六道全从川菜里出：两道热菜、一凉、一汤或小吃，最后以川菜甜品和饮品收尾。',
     slots: [
       { label: '两道热菜', count: 2, category: '热菜', cuisine: '川菜' },
       { label: '一道凉菜', count: 1, category: '凉菜', cuisine: '川菜' },
       { label: '一道汤或小吃', count: 1, categories: ['汤羹', '小吃'], cuisine: '川菜' },
+      { label: '一道甜品收尾', count: 1, category: '甜品', cuisine: '川菜' },
+      { label: '一杯饮品收尾', count: 1, category: '饮品', cuisine: '川菜' },
     ],
   },
   {
     id: 'cantonese-table',
     name: '粤菜一桌',
     // 同上：粤菜里「点心」不能保证配到，所以写"汤或点心"，不写死"一荤一素一点心"。
-    desc: '四道全从粤菜里出：热菜、凉菜，再加一道汤或点心。',
+    desc: '六道全从粤菜里出：热菜、凉菜、汤或点心，最后以粤式甜品和饮品收尾。',
     slots: [
       { label: '两道热菜', count: 2, category: '热菜', cuisine: '粤菜' },
       { label: '一道凉菜', count: 1, category: '凉菜', cuisine: '粤菜' },
       { label: '一道汤或点心', count: 1, categories: ['汤羹', '面点'], cuisine: '粤菜' },
+      { label: '一道甜品收尾', count: 1, category: '甜品', cuisine: '粤菜' },
+      { label: '一杯饮品收尾', count: 1, category: '饮品', cuisine: '粤菜' },
     ],
   },
   {
     id: 'late-night',
     name: '夜宵',
-    desc: '天冷了，或者就是想吃点零的：烤的、炸的，再来一杯。',
+    desc: '夜里想吃点零的：烧烤、小吃之后，以甜品和饮品收尾。',
     slots: [
       { label: '一份烧烤', count: 1, category: '烧烤' },
       { label: '一份小吃', count: 1, category: '小吃' },
-      { label: '一杯喝的', count: 1, category: '饮品' },
+      { label: '一道甜品收尾', count: 1, category: '甜品' },
+      { label: '一杯喝的收尾', count: 1, category: '饮品' },
     ],
   },
 ];
@@ -305,36 +319,29 @@ export function adhocCombo({ size = 4, cuisine = '', byTaste = true } = {}) {
   // 0 是个写歪的值，该被夹到 1，不是换成默认值。
   const want = Number(size);
   const n = Number.isFinite(want) ? Math.max(1, Math.min(MAX_TABLE, Math.round(want))) : 4;
-  // 槽位顺序照着真上菜的顺序排：先凉后热，主食靠后，甜品垫底。
-  const shape = [
-    { label: '一道凉菜', count: 1, category: '凉菜' },
-    { label: '两道热菜', count: 2, category: '热菜' },
-    { label: '一道主食', count: 1, category: '主食' },
+  const courses = [
+    { label: '一道凉菜', category: '凉菜' },
+    { label: '两道热菜', category: '热菜', count: 2 },
+    { label: '一道汤', category: '汤羹' },
+    { label: '一道小吃', category: '小吃' },
+    { label: '一份烧烤', category: '烧烤' },
+    { label: '一道面点', category: '面点' },
+    { label: '一道主食', category: '主食' },
+    { label: '一道热菜', category: '热菜' },
+    { label: '一道凉菜', category: '凉菜' },
   ];
+  const includeDessert = n >= 4;
+  const includeDrink = n >= 5;
+  let courseCount = n - Number(includeDessert) - Number(includeDrink);
   const slots = [];
-  let left = n;
-  for (const s of shape) {
-    if (left <= 0) break;
-    const take = Math.min(s.count, left);
-    slots.push({ ...s, count: take, byTaste });
-    left -= take;
+  for (const course of courses) {
+    if (courseCount <= 0) break;
+    const count = Math.min(course.count ?? 1, courseCount);
+    slots.push({ label: course.label, count, category: course.category, byTaste });
+    courseCount -= count;
   }
-  // 超出 4 道的部分，用汤/小吃/甜品续——别让"来 6 道"配出 6 道热菜。
-  const extra = [
-    { label: '一道汤', count: 1, category: '汤羹' },
-    { label: '一道小吃', count: 1, category: '小吃' },
-    { label: '一道甜品', count: 1, category: '甜品' },
-    { label: '一道面点', count: 1, category: '面点' },
-    { label: '一份烧烤', count: 1, category: '烧烤' },
-    { label: '一道热菜', count: 1, category: '热菜' },
-    { label: '一道凉菜', count: 1, category: '凉菜' },
-    { label: '一杯喝的', count: 1, category: '饮品' },
-  ];
-  for (const s of extra) {
-    if (left <= 0) break;
-    slots.push({ ...s, byTaste });
-    left -= 1;
-  }
+  if (includeDessert) slots.push({ label: '一道甜品收尾', count: 1, category: '甜品', byTaste });
+  if (includeDrink) slots.push({ label: '一杯饮品收尾', count: 1, category: '饮品', byTaste });
   if (cuisine) for (const s of slots) s.cuisine = String(cuisine);
   return {
     id: `adhoc-${n}${cuisine ? `-${cuisine}` : ''}`,
@@ -343,6 +350,42 @@ export function adhocCombo({ size = 4, cuisine = '', byTaste = true } = {}) {
     kind: 'adhoc',
     slots,
   };
+}
+
+/** 从可用套餐中按权重挑选不重复的菜单，并预先解析出展示所需内容。 */
+export function pickMenuCombos(lib, combos, {
+  count = 1, seed = '', rng = null, period = '', meal = '', preferenceAvg = null,
+  avg = null, exclude = [], demote = null,
+} = {}) {
+  const wanted = Math.max(0, Math.floor(Number(count) || 0));
+  const pool = [...new Map((combos ?? []).filter((combo) => combo?.id).map((combo) => [combo.id, combo])).values()];
+  const random = typeof rng === 'function' ? rng : rngFrom(seed || 'menu');
+  const isNight = period === 'night' || meal === 'night';
+  const preference = preferenceAvg;
+  const candidates = pool.map((combo) => {
+    const resolved = resolveCombo(lib, combo, { avg, preferenceAvg, seed: `${seed}:${combo.id}`, exclude, demote });
+    const tasteDistance = preference
+      ? resolved.dishes.reduce((sum, dish) => sum + scoreByTaste(dish, preference), 0) / Math.max(1, resolved.dishes.length)
+      : 0;
+    const themeWeight = combo.id === 'late-night'
+      ? (isNight ? 3 : 0.45)
+      : (isNight ? 0.8 : 1.2);
+    const tasteWeight = preference ? 1 / (1 + tasteDistance / 100) : 1;
+    return { combo, resolved, weight: themeWeight * tasteWeight };
+  });
+  const selected = [];
+  while (candidates.length && selected.length < wanted) {
+    const total = candidates.reduce((sum, item) => sum + item.weight, 0);
+    let target = Math.max(0, Math.min(0.999999999999, Number(random()) || 0)) * total;
+    let index = candidates.length - 1;
+    for (let i = 0; i < candidates.length; i += 1) {
+      target -= candidates[i].weight;
+      if (target < 0) { index = i; break; }
+    }
+    const [{ combo, resolved }] = candidates.splice(index, 1);
+    selected.push({ combo, ...resolved });
+  }
+  return selected;
 }
 
 /** 一张桌一共几道（配方桌看槽位，固定桌看列表）。 */

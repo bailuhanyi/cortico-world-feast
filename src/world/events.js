@@ -4,7 +4,7 @@ import { readThreads, threadHint } from '../life/threads.js';
 import { DEFAULTS, EVENT_LIFE_FREE, EVENT_LIFE_MOMENT, EVENT_LIFE_PLAN, EVENT_MEAL, text } from '../config.js';
 import { addDays, doingsFor, envBlock, freeEventText, photoHintLine, markFreeNudged, markFreeSkipped, momentLine, parseClock, parseDoings, parseSlots, pendingDay, planEventText, planFreeTick, readDay, recentSummary, segmentKey, templateDay, linkedMenu, storyLinkOn, writeDay, writePlay, zonedNow } from '../life/index.js';
 import { enrichItems, wardrobeText } from '../life/wardrobe.js';
-import { briefLine, pickFew } from '../dishes.js';
+import { pickFew, tasteProfile, terseLine } from '../dishes.js';
 import { EMPTY_WEATHER, fetchWeather, weatherFreeHint, weatherPickHint, weatherShort } from '../weather.js';
 import { eatenTodayText, lastEaten, markNudged, planTick, servedStillFresh } from '../state.js';
 
@@ -114,23 +114,41 @@ export const eventsMethods = {
     if (life) lines.push(life);
     // 配图提醒：默认关；开着时按此刻日程里的穿着/场景给一句，没有就退回通用说法。
     if (this.cfg?.lifePhotoHint === true) lines.push(photoHintLine(this.lifeNow(now).item));
-    lines.push('这顿吃一道、选套餐还是自己搭配几道，由你按胃口决定。先给几道候选：');
+    lines.push('这顿吃套餐还是单点几道，按胃口慢慢挑。');
     lines.push(this.mealOriginHint());
+
+    lines.push('【推荐套餐】');
+    for (const { combo, dishes } of await this.menuCombos(1, { state, now, slot: plan.slot })) {
+      lines.push(`- ${combo.name}：${dishes.map((dish) => dish.name).join('、') || '暂无可用菜品'}`);
+    }
 
     // 天气联动：大太阳/热 → 偏清爽，下雨/冷 → 偏热乎。只用现成的 category/keywords
     // 粗筛，不改菜品契约；筛不到东西或天气没取到就退回全库，不硬凑。
-    const pool = this.weatherPool();
-    const picks = pickFew(this.lib, Math.min(3, this.menuSize()), {
-      rng: this.random,
-      avoidId: this.avoidRepeat() ? lastEaten(state)?.id : undefined,
-      ...(pool ? { pool } : {}),
-    });
-    for (const d of picks) lines.push(`- ${briefLine(d)}`);
+    const excluded = new Set(tasteProfile(this.lib, state).dislikedIds);
+    const avoidId = this.avoidRepeat() ? lastEaten(state)?.id : undefined;
+    const available = this.lib.dishes.filter((dish) => !excluded.has(dish.id));
+    const weatherPool = this.weatherPool()?.filter((dish) => !excluded.has(dish.id));
+    const pool = weatherPool?.length >= 3 ? weatherPool : available;
+    const context = this.foodContext(now);
+    const picks = [];
+    const count = Math.min(4, Math.max(3, this.menuSize()));
+    while (picks.length < count) {
+      const remaining = pool.filter((dish) => !picks.some((picked) => picked.id === dish.id));
+      if (!remaining.length) break;
+      const fresh = remaining.filter((dish) => dish.id !== avoidId);
+      const candidates = fresh.length ? fresh : remaining;
+      const categories = candidates.filter((dish) => !picks.some((picked) => picked.category === dish.category));
+      const categoryPool = categories.length ? categories : candidates;
+      const diverse = categoryPool.filter((dish) => !picks.some((picked) => picked.cuisine === dish.cuisine));
+      picks.push(...pickFew(this.lib, 1, { rng: this.random, context, pool: diverse.length ? diverse : categoryPool }));
+    }
+    lines.push('【单点推荐】');
+    for (const dish of picks) lines.push(`- ${terseLine(dish)}`);
     const whint = weatherPickHint(this.weatherKindForHint());
     if (whint) lines.push(whint);
     lines.push(`以上是随手给的几道；想换就用 feast_menu（能按 ${this.lib.cuisines.slice(0, 6).join('/')} 这类菜系筛）。`);
 
-    const tail = ['想吃一道就 feast_eat；想吃套餐先 feast_combos 看看，再 feast_combo（combo 填套餐名）；想自己搭配就 feast_combo（dishes 填几道菜名或 id），或填 size / cuisine 按口味现配。摆好后再用 feast_eat 逐道吃，不用为凑一桌勉强多吃。'];
+    const tail = ['想吃整套用 feast_combo（combo 填套餐名，eat: true 一步吃完；不加则先摆桌再 feast_eat 逐道吃）。单点直接 feast_eat（单道填 dish，多道填 dishes 数组）。更多套餐看 feast_combos，不用为凑一桌勉强多吃。'];
     if (this.askReaction()) {
       tail.push('吃完用 feast_reaction 记一句你自己觉得怎么样，然后跟主人说一句你吃到了什么——一句话就够，不用汇报。');
     }

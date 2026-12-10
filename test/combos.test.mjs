@@ -8,7 +8,7 @@ import { test, report } from './harness.mjs';
 import { loadDishes, tasteProfile, TASTE_FIELDS } from '../src/dishes.js';
 import {
   PRESETS, adhocCombo, comboIdFrom, comboProblem, comboSize, findCombo,
-  findPreset, lightScore, normalizeCombo, resolveCombo, scoreByTaste, tableLine, tableTaste,
+  findPreset, lightScore, normalizeCombo, pickMenuCombos, resolveCombo, scoreByTaste, tableLine, tableTaste,
 } from '../src/combos.js';
 
 const lib = await loadDishes();
@@ -326,6 +326,17 @@ test('现配一桌：多要几道时不会全变成热菜', () => {
   assert.ok(cats.size >= 4, `八道菜该有至少四种形态，现在只有 ${[...cats].join('/')}`);
 });
 
+test('现配一桌：四道起有甜品，五道起饮品都在餐尾', () => {
+  for (const size of [4, 5, 6, 8]) {
+    const { slots } = adhocCombo({ size });
+    const categories = slots.map((slot) => slot.category);
+    assert.equal(slots.reduce((sum, slot) => sum + slot.count, 0), size);
+    assert.equal(categories.at(-1), size >= 5 ? '饮品' : '甜品');
+    assert.ok(categories.includes('甜品'));
+    if (size >= 5) assert.equal(categories.at(-2), '甜品');
+  }
+});
+
 test('现配一桌：限了菜系就都来自那个菜系', () => {
   const combo = adhocCombo({ size: 4, cuisine: '川菜' });
   const { dishes } = resolveCombo(lib, combo, { seed: 'z' });
@@ -433,10 +444,59 @@ test('同一个菜系的一桌，四道都在那个菜系里', () => {
   for (const id of ['sichuan-table', 'cantonese-table']) {
     const c = findPreset(id);
     const { dishes } = resolveCombo(lib, c, { seed: 'r' });
-    assert.equal(dishes.length, 4, `${c.name} 该四道`);
-    assert.ok(dishes.every((d) => d.cuisine === c.slots[0].cuisine),
+    assert.equal(dishes.length, comboSize(c), `${c.name} 应匹配槽位总数`);
+    const cuisine = id === 'sichuan-table' ? '川菜' : '粤菜';
+    assert.ok(dishes.every((d) => d.cuisine === cuisine),
       `${c.name} 里混进了别的菜系：${dishes.map((d) => `${d.name}(${d.cuisine})`).join('、')}`);
   }
+});
+
+test('预设甜品和饮品都在餐尾，限定菜系槽位仍全程受限', () => {
+  for (const preset of PRESETS) {
+    const categories = preset.slots.map((slot) => slot.category ?? slot.categories?.[0]);
+    const lastFood = Math.max(...categories.map((category, index) => ['甜品', '饮品'].includes(category) ? -1 : index));
+    for (const category of ['甜品', '饮品']) {
+      const indexes = categories.flatMap((item, index) => item === category ? [index] : []);
+      if (indexes.length) assert.ok(indexes.every((index) => index > lastFood), `${preset.id} 的${category}应收尾`);
+    }
+    if (['sichuan-table', 'cantonese-table'].includes(preset.id)) {
+      assert.ok(preset.slots.every((slot) => slot.cuisine), `${preset.id} 不能混入无菜系限制的槽位`);
+    }
+    const { missing, dishes } = resolveCombo(lib, preset, { seed: `preset:${preset.id}` });
+    assert.deepEqual(missing, [], `${preset.id} 应能按当前菜库填满所有槽位`);
+    assert.equal(dishes.length, comboSize(preset), `${preset.id} 配出的道数应与槽位总数一致`);
+  }
+});
+
+test('pickMenuCombos：种子稳定、结果不重复、返回完整展示结构', () => {
+  const options = { count: 4, seed: 'menu-seed', preferenceAvg: Object.fromEntries(TASTE_FIELDS.map((key) => [key, 35])) };
+  const first = pickMenuCombos(lib, PRESETS, options);
+  const again = pickMenuCombos(lib, PRESETS, options);
+  assert.deepEqual(first.map((item) => item.combo.id), again.map((item) => item.combo.id));
+  assert.equal(new Set(first.map((item) => item.combo.id)).size, first.length);
+  for (const item of first) {
+    assert.ok(Array.isArray(item.dishes));
+    assert.ok(Array.isArray(item.missing));
+    assert.ok(item.taste);
+    assert.equal(typeof item.line, 'string');
+  }
+});
+
+test('pickMenuCombos：自定义套餐可混入预设池，且接受外部随机数函数', () => {
+  const custom = { id: 'saved-table', name: '存下来的桌', dishes: ['mapo-tofu'] };
+  const picked = pickMenuCombos(lib, [custom], { count: 1, rng: () => 0.5 });
+  assert.equal(picked.length, 1);
+  assert.equal(picked[0].combo, custom);
+  assert.deepEqual(picked[0].dishes.map((dish) => dish.id), ['mapo-tofu']);
+  assert.deepEqual(picked[0].missing, []);
+});
+
+test('pickMenuCombos：夜间优先夜宵，尊重排除和降权菜品', () => {
+  const selected = pickMenuCombos(lib, PRESETS, {
+    count: 1, seed: 'night', period: 'night', exclude: ['yakitori'], demote: 'takoyaki',
+  });
+  assert.equal(selected[0].combo.id, 'late-night');
+  assert.ok(!selected[0].dishes.some((dish) => dish.id === 'yakitori'));
 });
 
 // ---------------------------------------------------------------------------
@@ -488,8 +548,8 @@ test('存之前校验：空名、空桌、重复、超量、库外 id 都要拦�
 });
 
 test('comboSize 认得两种桌', () => {
-  assert.equal(comboSize(findPreset('four-dishes-soup')), 5);
-  assert.equal(comboSize(findPreset('banquet-eight')), 8);
+  assert.equal(comboSize(findPreset('four-dishes-soup')), 7);
+  assert.equal(comboSize(findPreset('banquet-eight')), 9);
   assert.equal(comboSize({ dishes: ['a', 'b', 'c'] }), 3);
 });
 

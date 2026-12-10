@@ -2,6 +2,7 @@ import { el, option, tasteRows, tasteTags, tasteRadar, block, withPlace, line, v
 import { historyInsights, weeklySummaryCard } from '../insights.js';
 import { INSIGHT_CSS, VISUAL_CSS } from '../styles.js';
 import { historyVisuals } from '../shared.js';
+import { groupMealEntries, mealGroupContent } from '../shared.js';
 export const historyPanel = {
   async mount(ctx) {
     const t = tableFor(ctx.language);
@@ -127,17 +128,20 @@ export const historyPanel = {
       content.appendChild(count);
       const groups = el('div', 'feast-history-groups');
       content.appendChild(groups);
-      const entries = data.recent;
-      const toggle = entries.length > 10 ? el('button', 'feast-history-toggle') : null;
+      const entries = groupMealEntries(data.recent, (at) => recentWhen(at).key);
+      let initialCount = 0, initialEnd = 0;
+      while (initialEnd < entries.length && initialCount < 10) initialCount += entries[initialEnd++].length;
+      const toggle = initialEnd < entries.length ? el('button', 'feast-history-toggle') : null;
       function paint() {
         groups.replaceChildren();
-        const visible = recentExpanded ? entries : entries.slice(0, 10);
-        count.textContent = t.historyRecentCount.replace('{shown}', String(visible.length)).replace('{total}', String(entries.length));
+        const visible = recentExpanded ? entries : entries.slice(0, initialEnd);
+        count.textContent = t.historyRecentCount.replace('{shown}', String(visible.reduce((sum, group) => sum + group.length, 0))).replace('{total}', String(data.recent.length));
         // Keep the server's reverse append order, including records with equal timestamps.
         // Consecutive records share a date heading; rows show only their local time.
         let previousDate = null;
         let list = null;
-        for (const entry of visible) {
+        for (const meals of visible) {
+          const entry = meals[0];
           const when = recentWhen(entry.at);
           if (when.key !== previousDate) {
             const group = el('div', 'feast-history-date-group');
@@ -155,10 +159,13 @@ export const historyPanel = {
           const time = el('time', 'feast-item-t', when.time);
           if (when.iso) time.setAttribute('datetime', when.iso);
           row.appendChild(time);
-          row.appendChild(el('span', 'feast-item-n', entry.name || entry.id));
-          if (entry.bite) row.appendChild(el('span', 'feast-flag is-owner', t.ownerBite));
-          else if (entry.by === 'owner') row.appendChild(el('span', 'feast-flag is-owner', t.owner));
-          if (entry.miss) row.appendChild(el('span', 'feast-flag', t.miss));
+          if (meals.length > 1) row.appendChild(mealGroupContent(meals, t));
+          else {
+            row.appendChild(el('span', 'feast-item-n', entry.name || entry.id));
+            if (entry.bite) row.appendChild(el('span', 'feast-flag is-owner', t.ownerBite));
+            else if (entry.by === 'owner') row.appendChild(el('span', 'feast-flag is-owner', t.owner));
+            if (entry.miss) row.appendChild(el('span', 'feast-flag', t.miss));
+          }
           list.appendChild(row);
         }
         if (toggle) {
@@ -227,15 +234,20 @@ export const historyPanel = {
         if (meals.length) {
           detail.appendChild(el('h4', 'feast-history-subtitle', t.historyDayMeals));
           const list = el('ul', 'feast-list feast-history-list');
-          for (const meal of meals) {
+          for (const entries of groupMealEntries(meals, (at) => recentWhen(at).key)) {
+            const meal = entries[0];
             const row = el('li', 'feast-item');
             const when = detailTime(meal.at);
             const time = el('time', 'feast-item-t', when.time);
             if (when.iso) time.setAttribute('datetime', when.iso);
-            row.append(time, el('span', 'feast-item-n', meal.name || meal.id));
-            if (meal.by === 'owner' || meal.by === 'self') row.appendChild(el('span', 'feast-flag', meal.by === 'owner' ? t.historyDayOwner : t.historyDaySelf));
-            if (meal.bite) row.appendChild(el('span', 'feast-flag is-owner', t.historyDayBite));
-            if (meal.miss) row.appendChild(el('span', 'feast-flag', t.miss));
+            row.appendChild(time);
+            if (entries.length > 1) row.appendChild(mealGroupContent(entries, t, true));
+            else {
+              row.appendChild(el('span', 'feast-item-n', meal.name || meal.id));
+              if (meal.by === 'owner' || meal.by === 'self') row.appendChild(el('span', 'feast-flag', meal.by === 'owner' ? t.historyDayOwner : t.historyDaySelf));
+              if (meal.bite) row.appendChild(el('span', 'feast-flag is-owner', t.historyDayBite));
+              if (meal.miss) row.appendChild(el('span', 'feast-flag', t.miss));
+            }
             list.appendChild(row);
           }
           detail.appendChild(list);

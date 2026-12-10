@@ -935,7 +935,8 @@ export const panelsRpcMethods = {
             const day = daysByDate.get(dayIn(this.timezone, entry.at));
             if (!day) continue;
             day.meals.push({ id: entry.id, name: entry.name || entry.id, at: entry.at,
-              by: entry.by, miss: entry.miss === true, bite: entry.bite === true });
+              by: entry.by, miss: entry.miss === true, bite: entry.bite === true,
+              ...(typeof entry.table === 'string' && entry.table.trim() ? { table: entry.table } : {}) });
             day.count += 1;
           }
           for (const reaction of state.reactions) {
@@ -986,6 +987,7 @@ export const panelsRpcMethods = {
             recent: recentEaten(state, 40).map((e) => ({
               id: e.id, name: e.name || e.id, at: e.at, by: e.by, miss: e.miss === true,
               bite: e.bite === true,
+              ...(typeof e.table === 'string' && e.table.trim() ? { table: e.table } : {}),
               ...(this.lib.byId.get(e.id)?.taste ? { taste: this.lib.byId.get(e.id).taste } : {}),
             })),
             favorites,

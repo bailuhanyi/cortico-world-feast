@@ -14,6 +14,8 @@ import { templateDay, writeDay, readDay, newPlay, writePlay } from '../src/life/
 import { parseSlots } from '../src/state.js';
 import { CSS, INSIGHT_CSS, VISUAL_CSS } from '../webui/styles.js';
 import { weeklyCompanionSummary, weeklySummaryCard } from '../webui/insights.js';
+import { groupMealEntries } from '../webui/shared.js';
+import { actualForDate } from '../src/life/actual.js';
 
 const lib = await loadDishes();
 
@@ -3764,7 +3766,8 @@ test('视觉美化 History：14 个原生按钮、三档次数、跨月边界与
     assert.match(cells[13].title, language === 'zh' ? /2026-11-05 · 3 顿/ : /2026-11-05 · 3 meals/);
     assert.equal(cells[13].getAttribute('aria-label'), cells[13].title);
     cells[13].click();
-    assert.equal(root.querySelector('.feast-heatmap-detail').querySelectorAll('li').length, 3);
+    assert.equal(root.querySelector('.feast-heatmap-detail').querySelectorAll('li').length, 1);
+    assert.equal(root.querySelector('.feast-heatmap-detail').querySelectorAll('.feast-meal-dish').length, 3);
     assert.match(root.querySelector('.feast-chart-legend').textContent, language === 'zh' ? /0 顿.*1–2 顿.*3\+ 顿/ : /0 meals.*1–2 meals.*3\+ meals/);
     recent = [];
     root = await setup.mount('history');
@@ -4382,6 +4385,113 @@ test('History aligns recent groups and recent radar window to heatmapTimezone', 
     if (originalTimezone === undefined) delete process.env.TZ;
     else process.env.TZ = originalTimezone;
   }
+});
+
+test('同顿分组保持顺序，隔离跨天、活动、喂一口、异桌与超时记录', () => {
+  const at = Date.parse('2026-11-05T04:00:00Z');
+  const meal = (offset = 0, extra = {}) => ({ at: at + offset * 60_000, kind: 'meal', ...extra });
+  const named = (offset) => meal(offset, { table: '午餐' });
+  assert.deepEqual(groupMealEntries([named(0), named(15), named(16)]).map((group) => group.length), [2, 1]);
+  assert.deepEqual(groupMealEntries([named(15), named(0)]).map((group) => group.length), [2]);
+  const entries = [meal(), meal(), meal(0, { bite: true }), meal(), meal(0, { kind: 'activity' }), meal(), meal(1)];
+  const groups = groupMealEntries(entries);
+  assert.deepEqual(groups.map((group) => group.length), [2, 1, 1, 1, 1, 1]);
+  assert.deepEqual(groups.flat(), entries);
+  assert.deepEqual(groupMealEntries([meal(0, { table: 'A' }), meal(0, { table: 'B' })]).map((group) => group.length), [1, 1]);
+  assert.deepEqual(groupMealEntries([meal(0, { table: ' ' }), meal(1, { table: ' ' })]).map((group) => group.length), [1, 1]);
+  const midnight = Date.parse('2026-11-05T16:00:00Z');
+  const dateKey = (stamp) => new Date(stamp + 8 * 3600_000).toISOString().slice(0, 10);
+  assert.equal(groupMealEntries([{ at: midnight - 1, table: 'A' }, { at: midnight, table: 'A' }], dateKey).length, 2);
+  assert.equal(groupMealEntries([{ at: NaN }, { at: NaN }]).length, 2);
+  assert.deepEqual(groupMealEntries([]), []);
+});
+
+test('实际记录透传合法桌名、排除喂一口且 SHA-256 ID 不受桌名影响', () => {
+  const entry = { id: 'rice', name: '米饭', at: Date.parse('2026-11-05T04:00:00Z') };
+  const actual = (record) => actualForDate([record], {}, '2026-11-05')[0];
+  const original = actual(entry);
+  for (const table of ['午餐', '菜'.repeat(60), '🍚'.repeat(60)]) {
+    const result = actual({ ...entry, table });
+    assert.equal(result.table, table);
+    assert.equal(result.id, original.id);
+  }
+  for (const table of ['', ' ', null, 1, '菜'.repeat(61), '坏\0桌']) {
+    assert.deepEqual(actual({ ...entry, table }), original);
+  }
+  assert.equal(Object.hasOwn(original, 'table'), false);
+  assert.equal(actual({ ...entry, bite: true, table: '午餐' }).bite, true);
+});
+
+test('Today 与 History recent/热力详情：同桌与同刻聚合，单条和喂一口保留原样', async () => {
+  const clock = { now: Date.parse('2026-11-05T04:00:00Z') };
+  fakeClock(clock);
+  for (const language of ['zh', 'en']) {
+    const setup = await mountPanels({ language, clock });
+    const at = clock.now - 3600_000;
+    const eaten = [
+      { id: 'rice', name: 'Rice', at, table: '<午餐>', by: 'owner' },
+      { id: 'soup', name: 'Soup', at: at + 15 * 60_000, table: '<午餐>', by: 'self', miss: true },
+      { id: 'bite', name: 'Bite', at: at + 15 * 60_000, table: '<午餐>', bite: true, by: 'owner' },
+      { id: 'tea', name: 'Tea', at: at + 20 * 60_000, by: 'self' },
+      { id: 'fish', name: 'Fish', at: at + 20 * 60_000, by: 'owner', miss: true },
+      { id: 'old', name: 'Old', at: at + 25 * 60_000 },
+    ];
+    await writeFile(setup.world.stateFile(), JSON.stringify({ version: 1, eaten }), 'utf8');
+    await setup.decl.invoke('today', 'recovery', [{ key: 'state', action: 'reload' }]);
+    const todayData = await setup.world.webUi().invoke('today', 'list', []);
+    assert.equal(todayData.actual[0].table, '<午餐>');
+    const today = await setup.mount('today');
+    const rows = today.querySelectorAll('.feast-actual-row');
+    assert.equal(rows.length, 4);
+    assert.equal(rows[0].querySelector('.feast-item-t').textContent, '11:00');
+    assert.equal(rows[0].querySelectorAll('.feast-meal-dish').length, 2);
+    assert.match(rows[0].textContent, /Rice.*Soup/);
+    assert.match(rows[1].textContent, /Bite.*尝了一口/);
+    assert.equal(rows[1].querySelector('.feast-meal-group'), null);
+    assert.equal(rows[2].querySelectorAll('.feast-meal-dish').length, 2);
+    assert.equal(rows[3].querySelector('.feast-item-n').textContent, 'Old · 吃过');
+    const historyData = await setup.world.webUi().invoke('history', 'list', []);
+    assert.equal(historyData.recent.find((entry) => entry.id === 'rice').table, '<午餐>');
+    assert.equal(historyData.heatmapDays[13].meals[0].table, '<午餐>');
+    assert.equal(Object.hasOwn(historyData.recent[0], 'table'), false);
+    const history = await setup.mount('history');
+    const recent = history.querySelectorAll('.feast-history-entry');
+    assert.equal(recent.length, 4);
+    assert.match(recent[0].textContent, /Old/);
+    assert.equal(recent[1].querySelectorAll('.feast-meal-dish').length, 2);
+    assert.equal(recent[2].querySelector('.feast-meal-group'), null);
+    const table = recent[3].querySelector('.feast-meal-group');
+    assert.match(table.textContent, /<午餐>/);
+    assert.equal(table.querySelectorAll('.feast-meal-dish').length, 2);
+    assert.match(table.textContent, language === 'zh' ? /一桌 2 道/ : /Meal · 2 dishes/);
+    assert.ok(table.querySelector('.is-owner'));
+    assert.match(table.textContent, language === 'zh' ? /那次不太对付/ : /that one missed/);
+    history.querySelector('button[data-date="2026-11-05"]').click();
+    const detail = history.querySelector('.feast-heatmap-detail');
+    assert.equal(detail.querySelectorAll('li').length, 4);
+    assert.equal(detail.querySelectorAll('.feast-meal-group').length, 2);
+    assert.equal(detail.querySelector('time').textContent, '11:00');
+    assert.match(detail.querySelector('.feast-meal-group').textContent, language === 'zh' ? /你端的.*她自己选的.*那次不太对付/ : /Served by you.*Chosen by her.*that one missed/);
+    assert.equal(history.querySelector('button[data-date="2026-11-05"]').dataset.count, '6');
+    assert.equal(table.querySelector('.feast-meal-group-title').children.length, 0);
+  }
+});
+
+test('History 最近列表折叠不会截断一桌菜', async () => {
+  const clock = { now: Date.parse('2026-11-05T04:00:00Z') };
+  const setup = await mountPanels({ clock });
+  const eaten = Array.from({ length: 13 }, (_, index) => ({ id: String(index), name: `Dish ${index}`, at: clock.now - (index + 1) * 60_000 }));
+  eaten[2].at = eaten[3].at;
+  eaten[4].at = eaten[3].at;
+  await writeFile(setup.world.stateFile(), JSON.stringify({ version: 1, eaten }), 'utf8');
+  await setup.decl.invoke('today', 'recovery', [{ key: 'state', action: 'reload' }]);
+  const root = await setup.mount('history');
+  const groups = () => root.querySelectorAll('.feast-history-entry');
+  assert.equal(groups().length, 9);
+  assert.equal(root.querySelectorAll('.feast-meal-dish').length, 3);
+  root.querySelector('.feast-history-toggle').click();
+  assert.equal(groups().length, eaten.length - 2);
+  assert.equal(root.querySelectorAll('.feast-meal-dish').length, 3);
 });
 
 try {

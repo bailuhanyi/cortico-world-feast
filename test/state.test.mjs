@@ -152,6 +152,35 @@ test('吃过的记录：次数累加、今天清单、最近一口', () => {
   assert.equal(eatenTodayText(s, TZ, at('2026-11-06T09:00:00+08:00')), '还没吃');
 });
 
+test('recordEat：同桌标签清理并截断，未提供或空白时保持记录精简', () => {
+  const state = newState('2026-11-05');
+  const meal = recordEat(state, {
+    nowMs: 1, dish: { id: 'dish-a', name: '菜' }, table: `  ${'桌'.repeat(70)}  `,
+  });
+  assert.equal(meal.table, '桌'.repeat(60));
+  const solo = recordEat(state, { nowMs: 2, dish: { id: 'dish-b', name: '单道' }, table: '   ' });
+  assert.equal(Object.hasOwn(solo, 'table'), false);
+  const ordinary = recordEat(state, { nowMs: 3, dish: { id: 'dish-c', name: '普通' } });
+  assert.equal(Object.hasOwn(ordinary, 'table'), false);
+  const invalid = recordEat(state, { nowMs: 4, dish: { id: 'dish-d', name: '无效桌名' }, table: 12 });
+  assert.equal(Object.hasOwn(invalid, 'table'), false);
+});
+
+test('normalizeState：保留清理后的同桌字段，老记录继续兼容', () => {
+  const state = normalizeState({ eaten: [
+    { id: 'a', table: '  午餐一桌  ' },
+    { id: 'b', table: ' '.repeat(3) },
+    { id: 'c' },
+    { id: 'd', table: '桌'.repeat(70) },
+    { id: 'e', table: 12 },
+  ] }, '2026-11-05');
+  assert.equal(state.eaten[0].table, '午餐一桌');
+  assert.equal(Object.hasOwn(state.eaten[1], 'table'), false);
+  assert.equal(Object.hasOwn(state.eaten[2], 'table'), false);
+  assert.equal(state.eaten[3].table, '桌'.repeat(60));
+  assert.equal(Object.hasOwn(state.eaten[4], 'table'), false);
+});
+
 test('反应：like/ok/dislike 三种都记得住', () => {
   const s = newState('2026-11-05');
   recordReaction(s, { nowMs: 1, id: 'mapo-tofu', name: '麻婆豆腐', liked: true, note: '麻得正好' });

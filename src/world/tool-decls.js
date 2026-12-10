@@ -6,7 +6,7 @@ export const FEAST_TOOL_DECLS = [
   {
     name: 'feast_menu',
     tags: ['read', 'snapshot'],
-    description: '看菜单：按条件筛选，无条件随机给几道。',
+    description: '看菜单：按条件筛选，无条件给两套套餐和分类单点。',
     parameters: {
       type: 'object',
       properties: {
@@ -23,11 +23,12 @@ export const FEAST_TOOL_DECLS = [
   {
     name: 'feast_eat',
     tags: ['write'],
-    description: '吃一道并记账。dish留空吃桌上未吃下一道或随机。',
+    description: '吃菜记账；dishes一次多道，dish留空吃桌上下一道或随机。',
     parameters: {
       type: 'object',
       properties: {
         dish: { type: 'string', description: '菜名/id' },
+        dishes: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 12, description: '一次吃多道（与dish互斥）' },
         cuisine: { type: 'string' },
         keyword: { type: 'string' },
       },
@@ -95,7 +96,7 @@ export const FEAST_TOOL_DECLS = [
   {
     name: 'feast_combo',
     tags: ['write'],
-    description: '摆桌未吃，逐道feast_eat；combo/dishes/size+cuisine三选一；自选桌不冒充主人端菜。',
+    description: '选套餐或搭桌：默认摆桌，eat:true直接吃完；combo/dishes/size+cuisine三选一。',
     parameters: {
       type: 'object',
       properties: {
@@ -103,6 +104,7 @@ export const FEAST_TOOL_DECLS = [
         dishes: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 12, description: '1–12道准确菜名/id，互斥其他' },
         size: { type: 'integer', minimum: 1, maximum: 12 },
         cuisine: { type: 'string' },
+        eat: { type: 'boolean', description: 'true=整桌直接吃完记账，默认false仅摆桌' },
       },
       additionalProperties: false,
     },

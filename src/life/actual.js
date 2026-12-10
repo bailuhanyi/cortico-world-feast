@@ -56,12 +56,12 @@ export function actualForDate(eaten, play, date, timezone = DEFAULT_TIMEZONE) {
   validTimezone(timezone);
   const actual = [];
   const counts = new Map();
-  const add = (kind, source, at, text, note) => {
+  const add = (kind, source, at, text, note, extra = {}) => {
     if (!isTimestamp(at) || dayIn(timezone, at) !== date) return;
     const hash = createHash('sha256').update(JSON.stringify([kind, at, ...source])).digest('hex');
     const occurrence = (counts.get(hash) ?? 0) + 1;
     counts.set(hash, occurrence);
-    actual.push({ id: `${kind}-${hash}-${occurrence}`, at, hm: hmIn(timezone, at), kind, text, note });
+    actual.push({ id: `${kind}-${hash}-${occurrence}`, at, hm: hmIn(timezone, at), kind, text, note, ...extra });
   };
   for (const entry of Array.isArray(eaten) ? eaten : []) {
     if (!entry || typeof entry !== 'object') continue;
@@ -69,8 +69,9 @@ export function actualForDate(eaten, play, date, timezone = DEFAULT_TIMEZONE) {
     const name = sourceText(entry.name, 60);
     if (!sourceId) continue;
     const bite = entry.bite === true;
+    const table = sourceText(entry.table, 60);
     add('meal', [sourceId, name, entry.by === 'owner' ? 'owner' : 'self', entry.miss === true, bite],
-      entry.at, name || sourceId, bite ? '尝了一口' : '吃过');
+      entry.at, name || sourceId, bite ? '尝了一口' : '吃过', { ...(table ? { table } : {}), ...(bite ? { bite: true } : {}) });
   }
   for (const entry of Array.isArray(play?.done) ? play.done : []) {
     if (!entry || typeof entry !== 'object') continue;

@@ -1,7 +1,7 @@
 # PROJECT_STATE · 鱼的每一天（cortico-world-feast）
 
-- **当前里程碑**：`v1.3.1` 🟢 **已验收结项**（`v1.3.0` 瘦身与自包含报错改造 + `v1.3.1` 市场简介精简与 Markdown 斜体修复）
-- **当前版本**：`1.3.1`
+- **当前里程碑**：`v1.4.0` 🟢 **已验收结项**（菜单双轨推荐、含甜品饮品套餐、整桌直吃与面板同顿聚合展示）
+- **当前版本**：`1.4.0`
 - **核心目录**：`E:\deep seek\feed-world`
 - **测试命令**：`cmd /c npm test`、`node tools/selfcheck.mjs`、`node tools/make-describe.mjs --check`、`node tools/build-webui.mjs --check`、`node tools/validate-dishes.mjs`
 
@@ -87,3 +87,15 @@
   - **工单 1（`envPrompt` 瘦身 + `tool-decls` 补缺）**：精简 `src/ENV_PROMPT.md`（`rev=1.1.0`，419 字符，移除 `fun_home_room` 10 项枚举依赖会话 schema）、`src/life/inject.js`、`src/life/voice.js`、`src/life/wardrobe.js`、`src/weather.js`、`src/world/tools-food.js`（`mealOriginHint`），并在 `src/world/tool-decls.js` 与 `describe.json` 极简补缺；典型渲染态 `envPrompt` 从 1,702 字符压缩至 779 字符（降幅 54.2%），`tool-decls.js` 仅增 5 字符。
   - **工单 2（全量自包含报错改造）**：`panels-rpc.js`、`tools-life.js`、`presets.js`、`threads.js` 与 9 个面板共用饮食方法逐字未改；新增纯读摘要模块 `src/world/tool-errors.js`，并在 `src/world/runtime.js` 与 `src/world/tools-food.js` 工具方法统一输出「失败原因 + 最新状态摘要 + 下一步合法参数」，同时修复 `feast_reaction` 显式未知菜名静默回落上一口的问题。
   - **主控全量集成验收（2026-12-06）**：`build-webui --check`、`make-describe --check`（19 工具 / 7 事件）、`validate-dishes`（28 组 / 824 道菜）、`selfcheck`（12/12，0 警告）与 `cmd /c npm test`（22/22 文件通过）全部通过。
+
+## 📌 v1.4.0 菜单双轨推荐与整桌直吃（2026-12-10，🟢 已验收结项）
+
+- **👤 用户已拍板方向（2026-12-10）**：
+  1. **套餐含甜品与饮品 + 菜单双轨推荐**：饭点推送（`pushMeal`）给 **1 套随机套餐 + 3~4 道单点**；`feast_menu` 无筛选时给 **2 套随机套餐 + 分区单点**。
+  2. **整桌直吃与一次点多道（A 方案）**：`feast_combo` 新增可选 `eat: boolean`（默认 `false` 保持原摆桌，`eat: true` 一步吃完记账）；`feast_eat` 新增 `dishes: string[]` 支持一次单点多道直接吃。
+  3. **面板同顿/一桌聚合展示**：今日手账与历史记录把同一顿/一桌的几道菜排在一起呈现，老数据单条记录保持兼容。
+- **🔧 工人 / 实现备注（Codex 分 3 单完成，主控独立全量集成验收通过）**：
+  - **工单 1A（纯逻辑底座）**：`src/combos.js` 甜品/饮品槽位收尾入套餐（同步 `desc` 与 `adhocCombo`）并新增 `pickMenuCombos`；`src/state.js` 的 `recordEat`/`normalizeState` 向下兼容可选 `table` 字段。
+  - **工单 1B（工具与饭点事件）**：`src/world/events.js` 饭点推送改为 1 套随机套餐 + 3~4 道多样单点；`src/world/tools-food.js`、`tool-decls.js`、`ENV_PROMPT.md`、`describe.json` 接入 `feast_menu` 双轨菜单、`feast_combo({ eat: true })` 与 `feast_eat({ dishes })`。
+  - **工单 2（面板同顿聚合）**：`src/life/actual.js`（不改原 SHA-256 ID）与 `src/world/panels-rpc.js` 透传可选 `table`；`webui/shared.js`、`styles.js`、`panels/today.js`、`panels/history.js` 聚合同顿/同桌菜品并重新生成 `dist/webui.js`。
+  - **主控全量集成验收（2026-12-10）**：`build-webui --check`、`make-describe --check`（19 工具 / 7 事件）、`validate-dishes`（28 组 / 824 道菜）、`selfcheck`（12/12，0 警告）与 `cmd /c npm test`（22/22 文件通过，含 `panels` 142/142）全部通过。

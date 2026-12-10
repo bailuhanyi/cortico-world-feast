@@ -2,7 +2,7 @@
   "tools": [
     {
       "name": "feast_menu",
-      "description": "看菜单：按条件筛选，无条件随机给几道。",
+      "description": "看菜单：按条件筛选，无条件给两套套餐和分类单点。",
       "parameters": {
         "type": "object",
         "properties": {
@@ -49,13 +49,22 @@
     },
     {
       "name": "feast_eat",
-      "description": "吃一道并记账。dish留空吃桌上未吃下一道或随机。",
+      "description": "吃菜记账；dishes一次多道，dish留空吃桌上下一道或随机。",
       "parameters": {
         "type": "object",
         "properties": {
           "dish": {
             "type": "string",
             "description": "菜名/id"
+          },
+          "dishes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 12,
+            "description": "一次吃多道（与dish互斥）"
           },
           "cuisine": {
             "type": "string"
@@ -194,7 +203,7 @@
     },
     {
       "name": "feast_combo",
-      "description": "摆桌未吃，逐道feast_eat；combo/dishes/size+cuisine三选一；自选桌不冒充主人端菜。",
+      "description": "选套餐或搭桌：默认摆桌，eat:true直接吃完；combo/dishes/size+cuisine三选一。",
       "parameters": {
         "type": "object",
         "properties": {
@@ -218,6 +227,10 @@
           },
           "cuisine": {
             "type": "string"
+          },
+          "eat": {
+            "type": "boolean",
+            "description": "true=整桌直接吃完记账，默认false仅摆桌"
           }
         },
         "additionalProperties": false
@@ -709,7 +722,7 @@
       "key": "worlds.feast.env",
       "title": "鱼的每一天",
       "role": "envPrompt",
-      "content": "<!-- feast-env-prompt rev=1.1.0 -->\n{{feast_meal_origin_block}}\n饭点（{{feast_meal_slots | 以配置为准}}）事件是你的饭点，非主人找你；来源按事件回执。摆桌/选好/分一口不算自己吃过，仅feast_eat记账，别口头说吃了。吃后用feast_reaction记感受，自然说一句，不背档案、不抄上次。\n一起吃：feast.together照实说味道；邀主人用feast_together并聊天开口，没回应不追问。\n{{feast_life_block}}\n会话有fun_home_room时，主对话开启/切换日常活动或回应feast.life.moment时同步姿势与短备注；同一活动延续不重复调，无工具跳过。\nfeast_life_thread仅记以后想继续的小事：非任务，不从日程推断完成，不特意汇报。\n{{feast_weather_block}}\n"
+      "content": "<!-- feast-env-prompt rev=1.1.0 -->\n{{feast_meal_origin_block}}\n饭点（{{feast_meal_slots | 以配置为准}}）事件是你的饭点，非主人找你；来源按事件回执。摆桌/选好/分一口不算自己吃过；feast_eat记账（dishes可点多道），feast_combo加eat:true可整桌吃完记账，别只口头说吃了。吃后用feast_reaction记感受，自然说一句，不背档案、不抄上次。\n一起吃：feast.together照实说味道；邀主人用feast_together并聊天开口，没回应不追问。\n{{feast_life_block}}\n会话有fun_home_room时，主对话开启/切换日常活动或回应feast.life.moment时同步姿势与短备注；同一活动延续不重复调，无工具跳过。\nfeast_life_thread仅记以后想继续的小事：非任务，不从日程推断完成，不特意汇报。\n{{feast_weather_block}}\n"
     }
   ]
 }

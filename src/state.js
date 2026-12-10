@@ -133,6 +133,7 @@ export function normalizeState(raw, day) {
         miss: e.miss === true,
         // 0.6.0：主人喂的那一口。缺字段就是"自己吃掉的"，旧状态文件照常能读。
         bite: e.bite === true,
+        ...(typeof e.table === 'string' && e.table.trim() ? { table: e.table.trim().slice(0, 60) } : {}),
       }))
       .slice(-EATEN_KEEP);
   }
@@ -311,7 +312,7 @@ export function markNudged(state, nowMs, slot, retry = false) {
  * ——吃进嘴里的就是吃过的，而且这样 `nth`（同一道菜第几次吃）直接就能用。
  * 但一口**不等于一道**：它不消耗桌上的菜，也不会把端来的单道清掉。
  */
-export function recordEat(state, { nowMs, dish, by = 'self', miss = false, bite = false }) {
+export function recordEat(state, { nowMs, dish, by = 'self', miss = false, bite = false, table = '' }) {
   if (!dish || typeof dish !== 'object' || !dish.id) throw new Error('dish 不对');
   const entry = {
     id: String(dish.id),
@@ -320,6 +321,7 @@ export function recordEat(state, { nowMs, dish, by = 'self', miss = false, bite 
     by: by === 'owner' ? 'owner' : 'self',
     miss: miss === true,
     bite: bite === true,
+    ...(typeof table === 'string' && table.trim() ? { table: table.trim().slice(0, 60) } : {}),
   };
   state.eaten.push(entry);
   if (state.eaten.length > EATEN_KEEP) {
