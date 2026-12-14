@@ -3474,17 +3474,1693 @@ const historyPanel = {
  * 服务端 list 给的是 nowItem（当前那一段）和 nowMinute，这里自己拼句子。
  */
 
+const COTTAGE_CSS = `
+.feast-cottage-host[hidden],.feast-cottage[hidden],.feast-cottage-body[hidden],.feast-cottage-actions button[hidden],.feast-cottage-canvas[hidden],.feast-cottage-fallback[hidden],.feast-cottage-companion[hidden],.feast-cottage-warning[hidden]{display:none}
+.feast-cottage{display:flex;flex-direction:column;gap:10px;margin:0 0 18px;padding:14px;border:1px solid color-mix(in srgb,var(--fe-line) 75%,var(--fe-accent));border-radius:var(--radius-md,12px);background:linear-gradient(180deg,color-mix(in srgb,var(--fe-accent) 4%,var(--fe-card)),var(--fe-card));min-width:0;overflow-wrap:anywhere}
+.feast-cottage.is-collapsed{padding:10px 14px;gap:0}
+.feast-cottage-body{display:flex;flex-direction:column;gap:10px;min-width:0}
+.feast-cottage-head{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap}
+.feast-cottage-title-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.feast-cottage-title{margin:0;font-family:var(--fe-serif);font-size:18px;font-weight:600;color:var(--fe-title)}
+.feast-cottage-pill{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;border:1px solid var(--fe-line);background:var(--fe-card);color:var(--fe-ink);font-size:12px;line-height:1.5;max-width:100%}
+.feast-cottage-pill.is-accent{border-color:var(--fe-accent);background:color-mix(in srgb,var(--fe-accent) 11%,var(--fe-card));color:var(--fe-title);font-weight:600}
+.feast-cottage-pill.is-temp{border-color:color-mix(in srgb,var(--fe-seal) 65%,var(--fe-line));color:var(--fe-title)}
+.feast-cottage-pill.is-away{border-style:dashed;color:var(--fe-dim)}
+.feast-cottage-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.feast-cottage-actions button{min-height:36px;padding:5px 10px;font-size:13px}
+.feast-cottage-actions button[aria-pressed="true"]{border-color:var(--fe-accent);background:color-mix(in srgb,var(--fe-accent) 14%,var(--fe-card));font-weight:600}
+.feast-cottage-stage{position:relative;margin:0;border:1px solid color-mix(in srgb,var(--fe-line) 70%,transparent);border-radius:16px;overflow:hidden;background:radial-gradient(ellipse at 50% 42%,color-mix(in srgb,var(--fe-card) 88%,#fff8ec),color-mix(in srgb,var(--fe-card) 75%,#d8c8b2));display:flex;flex-direction:column;align-items:center;justify-content:center}
+.feast-cottage-stage.is-night{background:radial-gradient(ellipse at 50% 42%,color-mix(in srgb,var(--fe-card) 55%,#1f263d),color-mix(in srgb,var(--fe-card) 40%,#14192a))}
+.feast-cottage-stage.is-dusk{background:radial-gradient(ellipse at 50% 42%,color-mix(in srgb,var(--fe-card) 80%,#f2cdb0),color-mix(in srgb,var(--fe-card) 68%,#c59a86))}
+.feast-cottage-stage.is-dark-backdrop{background:#222634}
+.feast-cottage-canvas{width:min(100%,760px);max-width:100%;height:auto;aspect-ratio:990/663;display:block;touch-action:pan-y;filter:drop-shadow(0 8px 10px rgba(69,40,20,.14));cursor:default}
+.feast-cottage-canvas.is-clickable{cursor:pointer}
+.feast-cottage-canvas.is-editing{touch-action:none;cursor:grab}
+.feast-cottage-canvas.is-editing:active{cursor:grabbing}
+.feast-cottage-bubble{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;width:100%;padding:8px 12px;border-top:1px solid color-mix(in srgb,var(--fe-line) 60%,transparent);background:color-mix(in srgb,var(--fe-card) 92%,transparent);font-size:13px;line-height:1.6;color:var(--fe-ink)}
+.feast-cottage-bubble-text{flex:1 1 200px;min-width:0}
+.feast-cottage-bubble-hint{color:var(--fe-dim);font-size:12px}
+.feast-cottage-fallback{padding:24px 16px;text-align:center;color:var(--fe-dim);font-size:13px}
+.feast-cottage-companion{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--fe-accent) 40%,var(--fe-line));border-radius:10px;background:color-mix(in srgb,var(--fe-accent) 5%,var(--fe-card))}
+.feast-cottage-companion-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px}
+.feast-cottage-companion-line{margin:0;font-size:13.5px;line-height:1.7;color:var(--fe-ink)}
+.feast-cottage-companion-choices{display:flex;flex-wrap:wrap;gap:6px}
+.feast-cottage-companion-choices button{min-height:38px;padding:5px 11px;font-size:13px}
+.feast-cottage-activity-strip{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.feast-cottage-activity-strip button{min-height:32px;padding:3px 9px;border-radius:999px;font-size:12px}
+.feast-cottage-activity-strip button[aria-pressed="true"]{border-color:var(--fe-accent);background:color-mix(in srgb,var(--fe-accent) 13%,var(--fe-card));font-weight:600}
+.feast-cottage-editor{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:1px dashed var(--fe-accent);border-radius:10px;background:color-mix(in srgb,var(--fe-accent) 6%,var(--fe-card))}
+.feast-cottage-editor[hidden]{display:none}
+.feast-cottage-editor-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.feast-cottage-editor-meta{font-size:12px;color:var(--fe-dim);font-variant-numeric:tabular-nums}
+.feast-cottage-quickbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-top:4px;border-top:1px solid color-mix(in srgb,var(--fe-line) 60%,transparent)}
+.feast-cottage-quickbar button{min-height:32px;padding:3px 10px;border-radius:999px;font-size:12px}
+.feast-cottage-drawer{border-top:1px solid color-mix(in srgb,var(--fe-line) 60%,transparent);padding-top:8px}
+.feast-cottage-drawer>summary{cursor:pointer;font-size:13px;color:var(--fe-dim);width:fit-content}
+.feast-cottage-drawer-body{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.feast-cottage-drawer-section{display:flex;flex-direction:column;gap:6px;padding-top:6px;border-top:1px dashed color-mix(in srgb,var(--fe-line) 55%,transparent)}
+.feast-cottage-drawer-section:first-child{padding-top:0;border-top:none}
+.feast-cottage-drawer-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.feast-cottage-drawer-title{margin:0;font-size:12.5px;font-weight:600;color:var(--fe-title)}
+.feast-cottage-check{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--fe-ink);cursor:pointer}
+.feast-cottage-meta-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px}
+.feast-cottage-field{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--fe-dim)}
+.feast-cottage-field input,.feast-cottage-field textarea{color:var(--fe-ink)}
+.feast-cottage-status{margin:0;font-size:12.5px;color:var(--fe-dim)}
+.feast-cottage-status.is-bad{color:var(--danger,#b45950)}
+.feast-cottage-status:empty{display:none}
+.feast-cottage-warning{padding:8px 10px;border-left:3px solid var(--danger,#b45950);border-radius:6px;background:color-mix(in srgb,var(--danger,#b45950) 8%,var(--fe-card));font-size:12.5px;color:var(--fe-ink)}
+@media(max-width:480px){
+  .feast-cottage{padding:10px}
+  .feast-cottage-stage{border-radius:10px}
+  .feast-cottage-actions button,.feast-cottage-companion-choices button{min-height:44px}
+}
+@media(pointer:coarse){
+  .feast-cottage button,.feast-cottage select{min-height:44px}
+}
+@media(prefers-reduced-motion:reduce){
+  .feast-cottage *{transition:none;animation:none}
+}
+`;
+
+/** Pure 2.5D seaside cottage geometry, layout constraints, and walk-path helpers. */
+const COTTAGE_CANVAS_SPEC = Object.freeze({
+  width: 1344, height: 756, viewX: 177, viewY: 82, viewWidth: 990, viewHeight: 663,
+  roomBounds: Object.freeze({ minX: 207, maxX: 1137, minY: 101, maxY: 728 }),
+});
+const COTTAGE_SCALE_RANGE = Object.freeze({ min: 0.5, max: 1.7 });
+const COTTAGE_ROOM_POLY = Object.freeze([[672, 101], [1136, 245], [1136, 495], [672, 726], [208, 495], [208, 245]]);
+
+const COTTAGE_DEFAULT_ITEMS = Object.freeze([
+  { id: 'wall-fairy-lights', name: '灯串', en: 'Fairy lights', layer: 'wall', parent: null, x: 466, y: 121, width: 412, height: 91, zIndex: 1, action: null },
+  { id: 'wall-whale-art', name: '鲸鱼画', en: 'Whale art', layer: 'wall', parent: null, x: 496, y: 203, width: 78, height: 92, zIndex: 2, action: 'painting' },
+  { id: 'wall-clock', name: '挂钟', en: 'Wall clock', layer: 'wall', parent: null, x: 852, y: 225, width: 56, height: 63, zIndex: 3, action: null },
+  { id: 'kitchen-wall-shelf', name: '厨房挂架', en: 'Kitchen rack', layer: 'wall', parent: null, x: 983, y: 282, width: 122, height: 107, zIndex: 4, action: 'cooking' },
+  { id: 'rug', name: '编织地毯', en: 'Woven rug', layer: 'rug', parent: null, x: 625, y: 424, width: 257, height: 122, zIndex: 5, action: 'gaming' },
+  { id: 'nightstand', name: '贝壳床头柜', en: 'Shell nightstand', layer: 'floor', parent: null, x: 588, y: 285, width: 75, height: 94, zIndex: 6, action: 'sleeping' },
+  { id: 'bookshelf', name: '书柜', en: 'Bookshelf', layer: 'floor', parent: null, x: 685, y: 201, width: 115, height: 184, zIndex: 7, action: 'reading' },
+  { id: 'floor-lamp', name: '落地灯', en: 'Floor lamp', layer: 'floor', parent: null, x: 916, y: 300, width: 58, height: 158, zIndex: 8, action: 'reading' },
+  { id: 'bed', name: '小床', en: 'Bed', layer: 'floor', parent: null, x: 482, y: 295, width: 226, height: 166, zIndex: 9, action: 'sleeping' },
+  { id: 'sofa', name: '双人沙发', en: 'Sofa', layer: 'floor', parent: null, x: 761, y: 316, width: 181, height: 139, zIndex: 10, action: 'watching' },
+  { id: 'kitchenette', name: '料理台', en: 'Kitchenette', layer: 'floor', parent: null, x: 946, y: 366, width: 175, height: 153, zIndex: 11, action: 'cooking' },
+  { id: 'coffee-table', name: '圆茶几', en: 'Coffee table', layer: 'floor', parent: null, x: 777, y: 459, width: 96, height: 67, zIndex: 12, action: 'cards' },
+  { id: 'controller', name: '手柄', en: 'Gamepad', layer: 'prop', parent: 'coffee-table', x: 808, y: 462, width: 35, height: 27, zIndex: 13, action: 'gaming' },
+  { id: 'tv-cabinet', name: '电视柜', en: 'TV cabinet', layer: 'floor', parent: null, x: 542, y: 520, width: 184, height: 143, zIndex: 14, action: 'watching' },
+  { id: 'television', name: '电视', en: 'Television', layer: 'prop', parent: 'tv-cabinet', x: 570, y: 448, width: 102, height: 119, zIndex: 15, action: 'watching' },
+  { id: 'game-console', name: '游戏主机', en: 'Game console', layer: 'prop', parent: 'tv-cabinet', x: 653, y: 557, width: 40, height: 28, zIndex: 16, action: 'gaming' },
+].map((item) => Object.freeze(item)));
+
+const COTTAGE_DEFAULT_MAP = Object.freeze(Object.fromEntries(COTTAGE_DEFAULT_ITEMS.map((item) => [item.id, item])));
+
+const COTTAGE_ACTIVITY_SPOTS = Object.freeze({
+  idle: Object.freeze({ anchor: null, dx: 445, dy: 543, h: 146, depth: 'foot' }),
+  looking_outside: Object.freeze({ anchor: null, dx: 364, dy: 499, h: 134, depth: 'foot' }),
+  reading: Object.freeze({ anchor: 'bookshelf', dx: -0.15, dy: 62, h: 123, depth: 'after:bookshelf' }),
+  gaming: Object.freeze({ anchor: 'rug', dx: -0.097, dy: -33, h: 99, depth: 'foot' }),
+  watching: Object.freeze({ anchor: 'sofa', dx: -0.03, dy: -38, h: 100, depth: 'after:sofa' }),
+  cooking: Object.freeze({ anchor: 'kitchenette', dx: -0.21, dy: 17, h: 138, depth: 'after:kitchenette' }),
+  sleeping: Object.freeze({ anchor: 'bed', dx: -0.08, dy: -55, h: 92, depth: 'after:bed' }),
+  cards: Object.freeze({ anchor: 'coffee-table', dx: -0.58, dy: 14, h: 98, depth: 'foot' }),
+  painting: Object.freeze({ anchor: null, dx: 468, dy: 536, h: 132, depth: 'foot' }),
+  chatting: Object.freeze({ anchor: 'rug', dx: 0.02, dy: 24, h: 118, depth: 'foot' }),
+});
+
+const COTTAGE_WALK_HUBS = Object.freeze([[445, 540], [590, 505], [730, 485], [845, 445]]);
+
+function cottageSizeRange(base) {
+  return {
+    minW: Math.max(16, Math.round(base.width * COTTAGE_SCALE_RANGE.min)), maxW: Math.round(base.width * COTTAGE_SCALE_RANGE.max),
+    minH: Math.max(12, Math.round(base.height * COTTAGE_SCALE_RANGE.min)), maxH: Math.round(base.height * COTTAGE_SCALE_RANGE.max),
+  };
+}
+
+function cottagePointInPoly(px, py, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if (((yi > py) !== (yj > py)) && px < ((xj - xi) * (py - yi)) / ((yj - yi) || 1e-9) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+function cottageItemInBounds(item) {
+  const base = item && COTTAGE_DEFAULT_MAP[item.id];
+  if (!base) return false;
+  const { x, y, width, height } = item;
+  if (![x, y, width, height].every(Number.isFinite)) return false;
+  const { minX, maxX, minY, maxY } = COTTAGE_CANVAS_SPEC.roomBounds;
+  if (x < minX || y < minY || x + width > maxX || y + height > maxY) return false;
+  const { minW, maxW, minH, maxH } = cottageSizeRange(base);
+  if (width < minW || width > maxW || height < minH || height > maxH) return false;
+  return cottagePointInPoly(x + width * 0.5, (item.layer ?? base.layer) === 'wall' ? y + height * 0.5 : y + height * 0.82, COTTAGE_ROOM_POLY);
+}
+
+function cottageCloneLayout(items) {
+  const byId = new Map();
+  if (Array.isArray(items)) for (const raw of items) if (raw && typeof raw === 'object' && COTTAGE_DEFAULT_MAP[raw.id] && !byId.has(raw.id)) byId.set(raw.id, raw);
+  const merged = COTTAGE_DEFAULT_ITEMS.map((base, idx) => {
+    const src = byId.get(base.id);
+    if (!src) return { ...base };
+    const cand = {
+      ...base, x: Math.round(Number(src.x)), y: Math.round(Number(src.y)), width: Math.round(Number(src.width)), height: Math.round(Number(src.height)),
+      zIndex: src.zIndex != null && Number.isFinite(Number(src.zIndex)) ? Math.round(Number(src.zIndex)) : idx + 1,
+    };
+    return cottageItemInBounds(cand) ? cand : { ...base };
+  });
+  merged.sort((a, b) => a.zIndex - b.zIndex || COTTAGE_DEFAULT_MAP[a.id].zIndex - COTTAGE_DEFAULT_MAP[b.id].zIndex);
+  return merged.map((item, i) => ({ ...item, zIndex: i + 1 }));
+}
+
+function cottageStripLayout(items) {
+  return (Array.isArray(items) ? items : []).map(({ id, x, y, width, height }, i) => ({
+    id, x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height), zIndex: i + 1,
+  }));
+}
+
+function cottageLinkedChildren(items, parentId) {
+  return Array.isArray(items) ? items.filter((item) => item.parent === parentId) : [];
+}
+
+function cottageMoveGroup(items, id, dx, dy) {
+  const mx = Math.round(dx), my = Math.round(dy);
+  if (!items.some((it) => it.id === id)) return { ok: false, items };
+  const next = items.map((it) => (it.id === id || it.parent === id ? { ...it, x: Math.round(it.x + mx), y: Math.round(it.y + my) } : { ...it }));
+  return next.every((it) => (it.id !== id && it.parent !== id) || cottageItemInBounds(it)) ? { ok: true, items: next } : { ok: false, items };
+}
+
+function cottageScaleGroup(items, id, direction) {
+  const dir = direction > 0 ? 1 : direction < 0 ? -1 : 0;
+  const p = dir ? items.find((it) => it.id === id) : null;
+  const base = p ? COTTAGE_DEFAULT_MAP[id] : null;
+  if (!p || !base) return { ok: false, items };
+  const { minW, maxW, minH, maxH } = cottageSizeRange(base);
+  const newW = Math.max(minW, Math.min(maxW, Math.round(p.width + dir * base.width * 0.05)));
+  const newH = Math.max(minH, Math.min(maxH, Math.round((newW * base.height) / base.width)));
+  if (newW === p.width && newH === p.height) return { ok: false, items };
+  const newX = Math.round(p.x + (p.width - newW) / 2), newY = Math.round(p.y + p.height - newH);
+  const ratio = newW / p.width, anchorX = p.x + p.width / 2, anchorY = p.y + p.height;
+  const next = items.map((it) => {
+    if (it.id === id) return { ...it, x: newX, y: newY, width: newW, height: newH };
+    if (it.parent !== id) return { ...it };
+    const cb = COTTAGE_DEFAULT_MAP[it.id], r = cottageSizeRange(cb);
+    const cw = Math.max(r.minW, Math.min(r.maxW, Math.round(it.width * ratio)));
+    const ch = Math.max(r.minH, Math.min(r.maxH, Math.round((cw * cb.height) / cb.width)));
+    const cx = anchorX + (it.x + it.width / 2 - anchorX) * ratio, cy = anchorY + (it.y + it.height - anchorY) * ratio;
+    return { ...it, x: Math.round(cx - cw / 2), y: Math.round(cy - ch), width: cw, height: ch };
+  });
+  return next.every((it) => (it.id !== id && it.parent !== id) || cottageItemInBounds(it)) ? { ok: true, items: next } : { ok: false, items };
+}
+
+function cottageReorderLayer(items, id, direction) {
+  if (!direction) return { ok: false, items };
+  const idx = items.findIndex((it) => it.id === id), swap = idx + (direction > 0 ? 1 : -1);
+  if (idx < 0 || swap < 0 || swap >= items.length) return { ok: false, items };
+  const next = items.map((it) => ({ ...it }));
+  [next[idx], next[swap]] = [next[swap], next[idx]];
+  return { ok: true, items: next.map((it, i) => ({ ...it, zIndex: i + 1 })) };
+}
+
+function cottageResolveFishTarget(activity, items) {
+  const spot = COTTAGE_ACTIVITY_SPOTS[activity] ?? COTTAGE_ACTIVITY_SPOTS.idle;
+  const a = spot.anchor ? ((Array.isArray(items) ? items.find((it) => it.id === spot.anchor) : null) ?? COTTAGE_DEFAULT_MAP[spot.anchor]) : null;
+  if (a) {
+    const base = COTTAGE_DEFAULT_MAP[spot.anchor];
+    const scale = base ? Math.max(0.75, Math.min(1.25, a.height / base.height)) : 1;
+    return { x: Math.round(a.x + a.width * (0.5 + spot.dx)), y: Math.round(a.y + a.height + spot.dy), h: Math.round(spot.h * scale), depth: spot.depth, anchorId: spot.anchor };
+  }
+  return { x: spot.dx, y: spot.dy, h: spot.h, depth: spot.depth, anchorId: spot.anchor };
+}
+
+function cottageBuildWalkPath(fromPt, toPt) {
+  const toXY = (p) => (Array.isArray(p) ? { x: p[0], y: p[1] } : { x: p.x, y: p.y });
+  const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
+  const start = toXY(fromPt), end = toXY(toPt);
+  if (dist(start, end) < 110) return [start, end];
+  const nearest = (pt) => COTTAGE_WALK_HUBS.reduce((best, [hx, hy], i) => {
+    const d = Math.hypot(hx - pt.x, hy - pt.y);
+    return d < best.d ? { i, d } : best;
+  }, { i: 0, d: Infinity }).i;
+  const i0 = nearest(start), i1 = nearest(end), step = i0 <= i1 ? 1 : -1, out = [start];
+  for (let i = i0; ; i += step) {
+    const hub = { x: COTTAGE_WALK_HUBS[i][0], y: COTTAGE_WALK_HUBS[i][1] };
+    if (dist(out[out.length - 1], hub) >= 18) out.push(hub);
+    if (i === i1) break;
+  }
+  if (out.length > 1 && dist(out[out.length - 1], end) < 18) out[out.length - 1] = end;
+  else out.push(end);
+  return out;
+}
+
+const COTTAGE_W = 1344, COTTAGE_H = 756, COTTAGE_WIN = { x: 276, y: 242, w: 162, h: 166 };
+const COTTAGE_STARS = [[298, 268, 1.8, 0], [316, 256, 1.3, 1.4], [368, 264, 1.9, 2.6], [404, 275, 1.4, 3.9], [388, 300, 1.3, 5.1], [308, 308, 1.5, 2]];
+const COTTAGE_SKY = {
+  morning: [[0, '#89a5dc'], [0.5, '#f6b89e'], [0.72, '#ffdfa0'], [0.82, '#ffe8b8'], [1, '#98bfd4']],
+  day: [[0, '#4ca6e8'], [0.62, '#9ddaf7'], [0.78, '#cef0fc'], [1, '#5aa5ce']],
+  dusk: [[0, '#5a498a'], [0.46, '#af6c9c'], [0.74, '#f59854'], [1, '#6d4d73']],
+  night: [[0, '#0c1738'], [0.66, '#1a2e5e'], [1, '#122144']],
+};
+const COTTAGE_GLAZE = { morning: 'rgba(255,198,166,0.24)', dusk: 'rgba(245,134,66,0.38)', night: 'rgba(18,28,78,0.62)' };
+
+function cottageImgReady(img) { return Boolean(img && img.complete && img.naturalWidth > 0); }
+
+function cottageGlow(ctx, cx, cy, r, c0, c1, fx = cx, fy = cy) {
+  const g = ctx.createRadialGradient(fx, fy, 2, cx, cy, r);
+  g.addColorStop(0, c0); g.addColorStop(0.55, c1); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+}
+
+function cottageStar4(ctx, cx, cy, r) {
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4, rad = i % 2 ? r * 0.34 : r;
+    ctx[i ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * rad, cy + Math.sin(a) * rad);
+  }
+  ctx.closePath(); ctx.fill();
+}
+
+function cottageNormalizeWeather(value) {
+  const v = String(value || '').toLowerCase().trim();
+  if (v === 'rain' || v === 'rainy') return 'rain';
+  if (v === 'snow' || v === 'snowy') return 'snow';
+  return v === 'cloudy' ? 'cloudy' : 'sun';
+}
+
+function cottageDrawWindowLayer(wctx, { timeOfDay = 'day', windowWeather = 'sun', sunnyImg = null, maskImg = null, nowSec = 0 } = {}) {
+  const weather = cottageNormalizeWeather(windowWeather), { x, y, w, h } = COTTAGE_WIN, maskReady = cottageImgReady(maskImg);
+  wctx.clearRect(0, 0, COTTAGE_W, COTTAGE_H);
+  wctx.save();
+  const sky = wctx.createLinearGradient(0, y, 0, y + h);
+  for (const [t, c] of (COTTAGE_SKY[timeOfDay] || COTTAGE_SKY.day)) sky.addColorStop(t, c);
+  wctx.fillStyle = sky; wctx.fillRect(x, y, w, h);
+
+  if (weather === 'sun' && cottageImgReady(sunnyImg)) {
+    wctx.drawImage(sunnyImg, 0, 0, COTTAGE_W, COTTAGE_H);
+    if (COTTAGE_GLAZE[timeOfDay]) {
+      wctx.fillStyle = COTTAGE_GLAZE[timeOfDay];
+      wctx.fillRect(maskReady ? 0 : x, maskReady ? 0 : y, maskReady ? COTTAGE_W : w, maskReady ? COTTAGE_H : h);
+    }
+  }
+
+  wctx.save(); wctx.beginPath(); wctx.rect(x, y, w, h); wctx.clip();
+  if (timeOfDay === 'night') {
+    wctx.save(); wctx.translate(332, 286); wctx.rotate(-0.28);
+    cottageGlow(wctx, 0, 0, 22, 'rgba(255,246,210,0.26)', 'rgba(255,240,190,0.08)');
+    wctx.fillStyle = '#fff5d6'; wctx.beginPath();
+    wctx.arc(0, 0, 11, 0.72, Math.PI * 2 - 0.72, false);
+    wctx.quadraticCurveTo(-14, 0, Math.cos(0.72) * 11, Math.sin(0.72) * 11);
+    wctx.closePath(); wctx.fill(); wctx.restore();
+    for (const [sx, sy, sr, ph] of COTTAGE_STARS) {
+      wctx.fillStyle = `rgba(255,248,224,${(0.45 + 0.45 * Math.sin(nowSec * 1.9 + ph)).toFixed(3)})`;
+      wctx.beginPath(); wctx.arc(sx, sy, sr, 0, Math.PI * 2); wctx.fill();
+    }
+  }
+  if (weather === 'cloudy') {
+    wctx.fillStyle = timeOfDay === 'night' ? 'rgba(52,64,98,0.42)' : 'rgba(206,214,226,0.44)'; wctx.fillRect(x, y, w, h);
+    wctx.fillStyle = timeOfDay === 'night' ? 'rgba(134,150,188,0.58)' : 'rgba(248,250,255,0.88)';
+    for (const [ox, cy, sc, spd] of [[10, 278, 1.0, 4.6], [76, 308, 0.84, 3.3], [136, 290, 0.74, 4.1]]) {
+      const cx = x - 34 + ((ox + nowSec * spd) % (w + 68));
+      wctx.beginPath(); wctx.arc(cx - 12 * sc, cy + 3 * sc, 10 * sc, 0, Math.PI * 2);
+      wctx.arc(cx, cy - 3 * sc, 13 * sc, 0, Math.PI * 2); wctx.arc(cx + 13 * sc, cy + 2 * sc, 10 * sc, 0, Math.PI * 2); wctx.fill();
+    }
+  } else if (weather === 'rain') {
+    wctx.fillStyle = timeOfDay === 'night' ? 'rgba(34,48,88,0.48)' : 'rgba(114,136,174,0.46)'; wctx.fillRect(x, y, w, h);
+    wctx.strokeStyle = 'rgba(214,232,255,0.62)'; wctx.lineWidth = 1.4; wctx.lineCap = 'round'; wctx.beginPath();
+    for (let i = 0; i < 18; i++) {
+      const rx = x + ((((i * 37 - nowSec * 28) % w) + w) % w), ry = y - 12 + ((i * 29 + nowSec * (148 + (i % 3) * 24)) % (h + 24));
+      wctx.moveTo(rx, ry); wctx.lineTo(rx - 4.5, ry + 14);
+    }
+    wctx.stroke(); wctx.fillStyle = 'rgba(226,240,255,0.34)';
+    for (let i = 0; i < 7; i++) {
+      wctx.beginPath(); wctx.ellipse(x + 16 + ((i * 23) % (w - 32)), y + 18 + ((i * 31 + nowSec * 2.4) % (h - 32)), 1.8, 3, 0, 0, Math.PI * 2); wctx.fill();
+    }
+  } else if (weather === 'snow') {
+    wctx.fillStyle = timeOfDay === 'night' ? 'rgba(54,74,116,0.42)' : 'rgba(182,212,240,0.36)'; wctx.fillRect(x, y, w, h);
+    wctx.fillStyle = 'rgba(255,255,255,0.9)';
+    for (let i = 0; i < 22; i++) {
+      const fx = x + ((i * 23.7) % w) + Math.sin(nowSec * (1.1 + (i % 4) * 0.25) + i) * 7;
+      const fy = y - 5 + ((i * 19.3 + nowSec * (18 + (i % 5) * 4.5)) % (h + 10));
+      wctx.beginPath(); wctx.arc(fx, fy, 1.6 + (i % 3) * 0.8, 0, Math.PI * 2); wctx.fill();
+    }
+    const sill = wctx.createLinearGradient(0, 382, 0, 404);
+    sill.addColorStop(0, 'rgba(255,255,255,0.94)'); sill.addColorStop(1, 'rgba(222,238,252,0.88)');
+    wctx.fillStyle = sill; wctx.beginPath(); wctx.moveTo(x, y + h); wctx.lineTo(x, 389);
+    wctx.quadraticCurveTo(x + w * 0.25, 382, x + w * 0.5, 388); wctx.quadraticCurveTo(x + w * 0.78, 383, x + w, 390);
+    wctx.lineTo(x + w, y + h); wctx.closePath(); wctx.fill();
+  }
+  wctx.restore();
+  if (maskReady) {
+    wctx.globalCompositeOperation = 'destination-in';
+    wctx.drawImage(maskImg, 0, 0, COTTAGE_W, COTTAGE_H);
+    wctx.globalCompositeOperation = 'source-over';
+  }
+  wctx.restore();
+}
+
+function cottageDrawInteriorLighting(sctx, { timeOfDay = 'day', lampsOn = false, tvOn = false, consoleOn = false, items = [], nowSec = 0 } = {}) {
+  sctx.save();
+  if (timeOfDay === 'morning' || timeOfDay === 'dusk' || timeOfDay === 'night') {
+    sctx.globalCompositeOperation = 'source-atop';
+    if (timeOfDay === 'dusk') {
+      const dg = sctx.createLinearGradient(260, 220, 1100, 680);
+      dg.addColorStop(0, 'rgba(240,148,92,0.22)'); dg.addColorStop(1, 'rgba(98,66,128,0.16)'); sctx.fillStyle = dg;
+    } else sctx.fillStyle = timeOfDay === 'morning' ? 'rgba(255,222,186,0.10)' : 'rgba(26,38,86,0.42)';
+    sctx.fillRect(0, 0, COTTAGE_W, COTTAGE_H);
+    sctx.globalCompositeOperation = 'source-over';
+  }
+  if (lampsOn || tvOn || consoleOn) {
+    const find = (id) => (Array.isArray(items) ? items.find((it) => it && it.id === id) : null);
+    const box = (it) => [it.x || 0, it.y || 0, it.w ?? it.width ?? 0, it.h ?? it.height ?? 0];
+    sctx.globalCompositeOperation = 'screen';
+    if (lampsOn) {
+      const fairy = find('wall-fairy-lights'), lamp = find('floor-lamp'), stand = find('nightstand');
+      if (fairy) {
+        const [x, y, w, h] = box(fairy);
+        for (let i = 0; i < 6; i++) {
+          const t = i / 5, fl = 0.84 + 0.16 * Math.sin(nowSec * 3.1 + i * 1.4);
+          cottageGlow(sctx, x + w * (0.1 + t * 0.8), y + h * (0.42 + Math.sin(t * Math.PI) * 0.22), 16, `rgba(255,224,132,${(0.56 * fl).toFixed(3)})`, `rgba(255,196,96,${(0.18 * fl).toFixed(3)})`);
+        }
+      }
+      if (lamp) { const [x, y, w, h] = box(lamp); cottageGlow(sctx, x + w * 0.5, y + h * 0.24, 135, 'rgba(255,206,126,0.46)', 'rgba(255,182,92,0.15)'); }
+      if (stand) { const [x, y, w, h] = box(stand); cottageGlow(sctx, x + w * 0.5, y + h * 0.35, 75, 'rgba(255,212,142,0.40)', 'rgba(255,186,108,0.14)'); }
+    }
+    if (tvOn) {
+      const tv = find('television');
+      if (tv) {
+        const [x, y, w, h] = box(tv), cx = x + w * 0.62, cy = y + h * 0.36, fl = 0.88 + 0.12 * Math.sin(nowSec * 6.4) * Math.cos(nowSec * 2.7);
+        cottageGlow(sctx, cx + 8, cy - 8, 120, `rgba(145,232,255,${(0.44 * fl).toFixed(3)})`, `rgba(92,196,245,${(0.15 * fl).toFixed(3)})`, cx - 10, cy + 8);
+      }
+    }
+    if (consoleOn) {
+      const con = find('game-console');
+      if (con) {
+        const [x, y, w, h] = box(con), cx = x + w * 0.32, cy = y + h * 0.58;
+        cottageGlow(sctx, cx, cy, 11, 'rgba(112,255,222,0.44)', 'rgba(84,235,204,0.14)');
+        sctx.fillStyle = 'rgba(164,255,234,0.96)'; sctx.beginPath(); sctx.arc(cx, cy, 4.5, 0, Math.PI * 2); sctx.fill();
+      }
+    }
+    sctx.globalCompositeOperation = 'source-over';
+  }
+  sctx.restore();
+}
+
+function cottageDrawMicroCue(sctx, { cue = 'none', fishX = 672, fishTopY = 380, nowSec = 0 } = {}) {
+  if (!cue || cue === 'none') return;
+  sctx.save();
+  if (cue === 'sleepy') {
+    sctx.textAlign = 'center'; sctx.lineWidth = 2.6; sctx.lineJoin = 'round';
+    for (let i = 0; i < 2; i++) {
+      const p = (nowSec * 0.45 + i * 0.5) % 1, a = Math.sin(p * Math.PI) * 0.92;
+      const lx = fishX + 20 + i * 11 + Math.sin(p * Math.PI * 2) * 4, ly = fishTopY - 8 - p * 28;
+      sctx.font = `bold ${i ? 17 : 13}px "Trebuchet MS", sans-serif`;
+      sctx.strokeStyle = `rgba(74,78,136,${(a * 0.85).toFixed(3)})`; sctx.fillStyle = `rgba(246,242,255,${a.toFixed(3)})`;
+      sctx.strokeText(i ? 'Z' : 'z', lx, ly); sctx.fillText(i ? 'Z' : 'z', lx, ly);
+    }
+  } else if (cue === 'steam') {
+    sctx.lineWidth = 2.4; sctx.lineCap = 'round';
+    for (let i = 0; i < 3; i++) {
+      const p = (nowSec * 0.55 + i * 0.33) % 1, bx = fishX - 14 + i * 14, by = fishTopY - 6 - p * 22, sw = Math.sin(nowSec * 2.8 + i * 1.3) * 3.5;
+      sctx.strokeStyle = `rgba(255,246,232,${(Math.sin(p * Math.PI) * 0.68).toFixed(3)})`;
+      sctx.beginPath(); sctx.moveTo(bx, by); sctx.bezierCurveTo(bx - 5 + sw, by - 6, bx + 5 - sw, by - 12, bx + sw * 0.6, by - 18); sctx.stroke();
+    }
+  } else if (cue === 'sparkle') {
+    for (const [dx, dy, r, col, ph] of [[-24, -14, 7.2, '#ffe27a', 0], [22, -20, 6.2, '#ffb8d4', 1.8], [4, -30, 5.2, '#fff0a8', 3.4]]) {
+      const s = 0.65 + 0.35 * Math.sin(nowSec * 3.4 + ph);
+      sctx.globalAlpha = s; sctx.fillStyle = col; cottageStar4(sctx, fishX + dx, fishTopY + dy, r * s);
+    }
+  } else if (cue === 'tired') {
+    const cx = fishX + 26, cy = fishTopY - 14 + Math.sin(nowSec * 2.2) * 3.5;
+    sctx.fillStyle = 'rgba(232,236,248,0.88)'; sctx.strokeStyle = 'rgba(138,150,180,0.68)'; sctx.lineWidth = 1.6;
+    sctx.beginPath(); sctx.arc(cx - 8, cy + 2, 7.5, Math.PI * 0.5, Math.PI * 1.5);
+    sctx.arc(cx, cy - 3, 9, Math.PI * 1.05, Math.PI * 1.95); sctx.arc(cx + 9, cy + 2, 7, Math.PI * 1.5, Math.PI * 0.5);
+    sctx.closePath(); sctx.fill(); sctx.stroke();
+  }
+  sctx.restore();
+}
+
+const cottageReadyImg = (img) => Boolean(img && img.complete && img.naturalWidth > 0);
+const cottageMakeCanvas = (w, h) => {
+  if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
+  const c = document.createElement('canvas'); c.width = w; c.height = h; return c;
+};
+function cottageBuildAlphaMask(img) {
+  if (!cottageReadyImg(img)) return null;
+  const w = Math.max(1, Math.round(img.naturalWidth / 2)), h = Math.max(1, Math.round(img.naturalHeight / 2));
+  const c = cottageMakeCanvas(w, h), g = typeof c?.getContext === 'function' ? c.getContext('2d', { willReadFrequently: true }) : null;
+  if (!g) return null;
+  try {
+    g.clearRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h);
+    const d = g.getImageData(0, 0, w, h).data, bits = new Uint8Array(w * h);
+    for (let i = 0; i < bits.length; i++) bits[i] = d[i * 4 + 3] > 20 ? 1 : 0;
+    return { w, h, bits };
+  } catch { return null; }
+}
+
+function createCottageRenderer(canvas, callbacks = {}) {
+  const { width: W, height: H, viewX, viewY, viewWidth, viewHeight } = COTTAGE_CANVAS_SPEC;
+  const ctx = typeof canvas?.getContext === 'function' ? canvas.getContext('2d') : null;
+  const sceneCanvas = ctx ? cottageMakeCanvas(W, H) : null, winCanvas = ctx ? cottageMakeCanvas(W, H) : null;
+  const sceneCtx = typeof sceneCanvas?.getContext === 'function' ? sceneCanvas.getContext('2d') : null;
+  const winCtx = typeof winCanvas?.getContext === 'function' ? winCanvas.getContext('2d') : null;
+  const supported = Boolean(ctx && sceneCtx && winCtx);
+  const images = new Map(), sources = new Map(), masks = new Map();
+  let items = cottageCloneLayout(), selectedId = 'tv-cabinet', visible = true, disposed = false;
+  let fishPos = null, hasInitialPos = false, walk = null, drag = null, lastFishBox = null, rafId = 0, lastTickTs = 0, lastDrawTs = 0, lastHover = '';
+  const state = { activity: 'idle', away: false, env: {}, expression: {}, customArt: null, motion: true, editing: false, language: 'zh' };
+
+  const syncImage = (key, url) => {
+    if (typeof url !== 'string' || !url) { images.delete(key); sources.delete(key); masks.delete(key); return; }
+    if (sources.get(key) === url) return;
+    sources.set(key, url);
+    if (typeof Image !== 'function') return;
+    const img = new Image(); let doneFlag = false;
+    const done = () => {
+      if (doneFlag || disposed || sources.get(key) !== url) return;
+      doneFlag = true;
+      if (key === 'window-mask' || key.startsWith('furniture:')) { const m = cottageBuildAlphaMask(img); if (m) masks.set(key, m); }
+      redraw();
+    };
+    img.onload = done; img.onerror = () => { if (sources.get(key) === url) images.delete(key); };
+    images.set(key, img); img.src = url;
+    if (cottageReadyImg(img)) done();
+  };
+  const syncCustom = (map) => {
+    if (!map || typeof map !== 'object') return;
+    for (const [k, v] of Object.entries(map)) {
+      if (typeof v === 'string' && v.startsWith('data:')) syncImage(`customref:${k}`, v);
+    }
+  };
+  const getCustom = (slot) => {
+    const ref = state.customArt?.[slot];
+    if (typeof ref !== 'string' || !ref) return null;
+    const img = images.get(`customref:${ref}`) || images.get(`custom:${slot}`);
+    return cottageReadyImg(img) ? img : null;
+  };
+  const getCharImg = (act) => {
+    const ref = state.customArt?.characters?.[act];
+    const c = (typeof ref === 'string' && ref) ? (images.get(`customref:${ref}`) || null) : null;
+    return cottageReadyImg(c) ? c : (images.get(`chibi:${act}`) || null);
+  };
+  const effectiveMotion = () => state.motion !== false && state.motion !== 'off' && state.motion !== 'reduced' && !(typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)')?.matches);
+  const itemLabel = (it) => (state.language === 'en' ? (it.en || it.name || it.id) : (it.name || it.en || it.id));
+  const setClass = (node, cls, on) => { if (!node?.classList) return; if (on) node.classList.add(cls); else node.classList.remove(cls); };
+  const setHover = (text, clickable = false) => { setClass(canvas, 'is-clickable', !state.editing && clickable); if (text !== lastHover) { lastHover = text; callbacks.onHoverChange?.(text); } };
+  const needsLoop = () => {
+    if (!supported || disposed || !visible || !effectiveMotion() || (typeof document !== 'undefined' && document.hidden) || typeof requestAnimationFrame !== 'function') return false;
+    const w = cottageNormalizeWeather(state.env.windowWeather ?? state.env.weather), cue = state.expression?.cue || 'none';
+    return Boolean(walk || drag || w === 'rain' || w === 'snow' || state.env.lampsOn || state.env.tvOn || cue !== 'none');
+  };
+  const stepWalk = (dt) => {
+    if (!walk || !fishPos) return;
+    let move = walk.speed * Math.min(0.1, Math.max(0, dt));
+    while (move > 0 && walk.seg < walk.pts.length - 1) {
+      const nxt = walk.pts[walk.seg + 1], dx = nxt.x - fishPos.x, dy = nxt.y - fishPos.y, d = Math.hypot(dx, dy);
+      if (d <= move) { fishPos.x = nxt.x; fishPos.y = nxt.y; walk.dist += d; move -= d; walk.seg += 1; }
+      else { fishPos.x += (dx / d) * move; fishPos.y += (dy / d) * move; walk.dist += move; move = 0; }
+    }
+    fishPos.h = walk.fromH + (walk.target.h - walk.fromH) * Math.min(1, walk.dist / Math.max(1, walk.total));
+    if (walk.seg >= walk.pts.length - 1) { fishPos = { x: walk.target.x, y: walk.target.y, h: walk.target.h }; walk = null; }
+  };
+  const tick = (ts) => {
+    rafId = 0; if (!needsLoop()) return;
+    if (!walk && !drag && ts - lastDrawTs < 80) { rafId = requestAnimationFrame(tick); return; }
+    const dt = lastTickTs ? (ts - lastTickTs) / 1000 : 0.016; lastTickTs = ts; lastDrawTs = ts;
+    if (walk) stepWalk(dt); redraw();
+    if (needsLoop()) rafId = requestAnimationFrame(tick);
+  };
+  const syncLoop = () => {
+    if (needsLoop()) { if (!rafId) { lastTickTs = 0; rafId = requestAnimationFrame(tick); } }
+    else if (rafId) { if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId); rafId = 0; }
+  };
+  const drawItem = (it) => {
+    const img = images.get(`furniture:${it.id}`);
+    if (cottageReadyImg(img)) sceneCtx.drawImage(img, it.x, it.y, it.width, it.height);
+    if (it.id === 'wall-whale-art') {
+      const p = getCustom('painting');
+      if (p) {
+        const ix = it.x + it.width * 0.14, iy = it.y + it.height * 0.16, iw = it.width * 0.72, ih = it.height * 0.68;
+        const sc = Math.max(iw / p.naturalWidth, ih / p.naturalHeight), dw = p.naturalWidth * sc, dh = p.naturalHeight * sc;
+        sceneCtx.save(); sceneCtx.beginPath(); sceneCtx.rect(ix, iy, iw, ih); sceneCtx.clip();
+        sceneCtx.drawImage(p, ix + (iw - dw) / 2, iy + (ih - dh) / 2, dw, dh); sceneCtx.restore();
+      }
+    }
+  };
+  function redraw() {
+    if (!supported || disposed) return;
+    const nowSec = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
+    const timeOfDay = state.env.timeOfDay || 'day', windowWeather = cottageNormalizeWeather(state.env.windowWeather ?? state.env.weather);
+    const hideCtrl = !state.editing && state.env.hideTableController === true, sorted = [...items].sort((a, b) => a.zIndex - b.zIndex);
+    sceneCtx.clearRect(0, 0, W, H);
+    cottageDrawWindowLayer(winCtx, { timeOfDay, windowWeather, sunnyImg: images.get('weather-sunny') || images.get('window-sunny') || null, maskImg: images.get('window-mask') || null, nowSec });
+    sceneCtx.drawImage(winCanvas, 0, 0);
+    const bg = getCustom('background') || images.get('room-cutout'); if (cottageReadyImg(bg)) sceneCtx.drawImage(bg, 0, 0, W, H);
+    for (const it of sorted) if (it.layer === 'wall') drawItem(it);
+    for (const it of sorted) if (it.layer === 'rug') drawItem(it);
+    const target = cottageResolveFishTarget(state.activity, items), pos = fishPos || { x: target.x, y: target.y, h: target.h };
+    const showFish = !state.editing && !state.away, afterId = !walk && typeof target.depth === 'string' && target.depth.startsWith('after:') ? target.depth.slice(6) : null;
+    let fishDrawn = !showFish; if (!showFish) lastFishBox = null;
+    const drawFish = () => {
+      const fImg = walk ? getCharImg('idle') : (getCharImg(state.activity) || getCharImg('idle'));
+      const fh = pos.h || target.h || 120, fw = fh * (cottageReadyImg(fImg) ? fImg.naturalWidth / fImg.naturalHeight : 0.72);
+      const bob = walk ? Math.abs(Math.sin(walk.dist * 0.08)) * 5 : 0, fx = pos.x - fw / 2, fy = pos.y - fh - bob;
+      lastFishBox = { x: fx, y: fy, w: fw, h: fh, topY: fy };
+      sceneCtx.save(); sceneCtx.fillStyle = 'rgba(42,32,24,0.22)'; sceneCtx.beginPath();
+      sceneCtx.ellipse(pos.x, pos.y - 2, fw * 0.34, Math.max(5, fh * 0.08), 0, 0, Math.PI * 2); sceneCtx.fill(); sceneCtx.restore();
+      if (cottageReadyImg(fImg)) sceneCtx.drawImage(fImg, fx, fy, fw, fh);
+    };
+    for (const it of sorted) {
+      if (it.layer !== 'floor') continue;
+      if (!fishDrawn && !afterId && it.y + it.height * 0.86 > pos.y) { drawFish(); fishDrawn = true; }
+      for (const g of [it, ...cottageLinkedChildren(items, it.id)].sort((a, b) => a.zIndex - b.zIndex)) if (!(hideCtrl && g.id === 'controller')) drawItem(g);
+      if (!fishDrawn && afterId === it.id) { drawFish(); fishDrawn = true; }
+    }
+    if (!fishDrawn) drawFish();
+    const fg = getCustom('foreground'); if (cottageReadyImg(fg)) sceneCtx.drawImage(fg, 0, 0, W, H);
+    cottageDrawInteriorLighting(sceneCtx, { timeOfDay, lampsOn: Boolean(state.env.lampsOn), tvOn: Boolean(state.env.tvOn), consoleOn: Boolean(state.env.consoleOn), items, nowSec });
+    if (showFish) cottageDrawMicroCue(sceneCtx, { cue: state.expression?.cue || 'none', fishX: pos.x, fishTopY: lastFishBox ? lastFishBox.topY : pos.y - pos.h, nowSec });
+    if (state.editing) {
+      const sel = items.find((it) => it.id === selectedId);
+      if (sel) {
+        sceneCtx.save(); sceneCtx.strokeStyle = '#0f9d8a'; sceneCtx.lineWidth = 3; sceneCtx.setLineDash([7, 5]); sceneCtx.strokeRect(sel.x - 2, sel.y - 2, sel.width + 4, sel.height + 4);
+        sceneCtx.strokeStyle = 'rgba(15,157,138,0.55)'; sceneCtx.lineWidth = 2; sceneCtx.setLineDash([4, 4]);
+        for (const c of cottageLinkedChildren(items, selectedId)) sceneCtx.strokeRect(c.x - 1, c.y - 1, c.width + 2, c.height + 2);
+        sceneCtx.restore();
+      }
+    }
+    const dpr = Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, 2), tw = Math.round(viewWidth * dpr), th = Math.round(viewHeight * dpr);
+    if (canvas.width !== tw || canvas.height !== th) { canvas.width = tw; canvas.height = th; }
+    ctx.clearRect(0, 0, tw, th); ctx.drawImage(sceneCanvas, viewX, viewY, viewWidth, viewHeight, 0, 0, tw, th);
+  }
+  const maskHit = (m, u, v) => !m || Boolean(m.bits[Math.min(m.h - 1, Math.max(0, Math.floor(v * m.h))) * m.w + Math.min(m.w - 1, Math.max(0, Math.floor(u * m.w)))]);
+  const toLogical = (e) => { const r = typeof canvas?.getBoundingClientRect === 'function' ? canvas.getBoundingClientRect() : null; return r?.width && r?.height ? { x: viewX + ((e.clientX - r.left) / r.width) * viewWidth, y: viewY + ((e.clientY - r.top) / r.height) * viewHeight } : null; };
+  const hitItem = (pt) => {
+    const hideCtrl = !state.editing && state.env.hideTableController === true;
+    for (const it of [...items].sort((a, b) => b.zIndex - a.zIndex)) {
+      if ((hideCtrl && it.id === 'controller') || pt.x < it.x || pt.x > it.x + it.width || pt.y < it.y || pt.y > it.y + it.height) continue;
+      if (maskHit(masks.get(`furniture:${it.id}`), (pt.x - it.x) / Math.max(1, it.width), (pt.y - it.y) / Math.max(1, it.height))) return it;
+    }
+    return null;
+  };
+  const hitFish = (pt) => Boolean(!state.editing && !state.away && lastFishBox && pt.x >= lastFishBox.x && pt.x <= lastFishBox.x + lastFishBox.w && pt.y >= lastFishBox.y && pt.y <= lastFishBox.y + lastFishBox.h);
+  const hitWindow = (pt) => pt.x >= 280 && pt.x <= 432 && pt.y >= 245 && pt.y <= 405 && maskHit(masks.get('window-mask'), pt.x / W, pt.y / H);
+  const evs = [
+    ['pointerdown', (e) => { if (!state.editing) return; const pt = toLogical(e), hit = pt ? hitItem(pt) : null; if (!hit) return; selectedId = hit.id; callbacks.onSelectItem?.(hit.id); drag = { id: hit.id, pointerId: e.pointerId, startX: pt.x, startY: pt.y, baseItems: items.map((it) => ({ ...it })) }; try { canvas.setPointerCapture?.(e.pointerId); } catch {} e.preventDefault?.(); syncLoop(); redraw(); }],
+    ['pointermove', (e) => { const pt = toLogical(e); if (!pt) return; if (drag) { const res = cottageMoveGroup(drag.baseItems, drag.id, pt.x - drag.startX, pt.y - drag.startY); if (res.ok) { items = res.items; callbacks.onLayoutDraftChange?.(items, drag.id); redraw(); } return; } if (state.editing) { const hit = hitItem(pt); setHover(hit ? itemLabel(hit) : '', false); return; } if (hitFish(pt)) setHover(state.language === 'en' ? 'Little Fish' : '小鱼', true); else { const hit = hitItem(pt); if (hit) setHover(itemLabel(hit), true); else if (hitWindow(pt)) setHover(state.language === 'en' ? 'Sea window' : '海景窗', true); else setHover('', false); } }],
+    ['pointerup', () => { if (!drag) return; try { canvas.releasePointerCapture?.(drag.pointerId); } catch {} drag = null; syncLoop(); redraw(); }],
+    ['pointerleave', () => { if (!drag) setHover('', false); }],
+    ['click', (e) => { if (state.editing) return; const pt = toLogical(e); if (!pt) return; if (hitFish(pt)) callbacks.onClickFish?.(state.activity); else { const hit = hitItem(pt); if (hit) callbacks.onClickFurniture?.(hit); else if (hitWindow(pt)) callbacks.onClickWindow?.(); } }],
+  ];
+  const onVis = () => { syncLoop(); if (visible && !(typeof document !== 'undefined' && document.hidden)) redraw(); };
+  if (typeof canvas?.addEventListener === 'function') { for (const [t, fn] of evs) canvas.addEventListener(t, fn); canvas.addEventListener('pointercancel', evs[2][1]); }
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') document.addEventListener('visibilitychange', onVis);
+  const applyEdit = (res) => { if (res.ok) { items = res.items; callbacks.onLayoutDraftChange?.(items, selectedId); redraw(); } return res; };
+  return {
+    supported,
+    setAssets(assetMap = {}, customMap) {
+      if (assetMap && typeof assetMap === 'object') for (const [k, u] of Object.entries(assetMap)) syncImage(k, u);
+      if (customMap && typeof customMap === 'object') syncCustom(customMap);
+      redraw();
+    },
+    update(snapshot = {}) {
+      const prevAct = state.activity;
+      if (snapshot.editing !== undefined && Boolean(snapshot.editing) !== state.editing) { state.editing = Boolean(snapshot.editing); drag = null; setClass(canvas, 'is-editing', state.editing); }
+      if (snapshot.selectedId) selectedId = snapshot.selectedId;
+      if (snapshot.away !== undefined) state.away = Boolean(snapshot.away);
+      if (snapshot.motion !== undefined) state.motion = snapshot.motion;
+      if (snapshot.language) state.language = snapshot.language;
+      if (snapshot.environment && typeof snapshot.environment === 'object') state.env = { ...state.env, ...snapshot.environment };
+      if (snapshot.expression !== undefined) state.expression = snapshot.expression || {};
+      if (snapshot.customArt !== undefined) state.customArt = snapshot.customArt;
+      const rawLayout = Array.isArray(snapshot.layout) ? snapshot.layout : snapshot.layout?.items;
+      if (!state.editing && rawLayout) items = cottageCloneLayout(rawLayout);
+      if (snapshot.activity) state.activity = snapshot.activity;
+      const target = cottageResolveFishTarget(state.activity, items), tempo = Number(state.expression?.tempo) || 1;
+      if (state.activity !== prevAct && !state.away && !state.editing && effectiveMotion() && hasInitialPos && fishPos && Math.hypot(target.x - fishPos.x, target.y - fishPos.y) >= 2) {
+        const pts = cottageBuildWalkPath([fishPos.x, fishPos.y], [target.x, target.y]).map((p) => (Array.isArray(p) ? { x: p[0], y: p[1] } : { x: p.x, y: p.y }));
+        let total = 0; for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+        walk = { pts, seg: 0, dist: 0, total, fromH: fishPos.h || target.h, target, speed: 185 * tempo };
+      } else if (!walk || state.away || state.editing || !effectiveMotion() || !hasInitialPos) { fishPos = { x: target.x, y: target.y, h: target.h }; walk = null; hasInitialPos = true; }
+      else { walk.target = target; walk.speed = 185 * tempo; }
+      syncLoop(); redraw();
+    },
+    setEditing(nextEditing, nextSelectedId) {
+      state.editing = Boolean(nextEditing); drag = null; if (state.editing) walk = null;
+      selectedId = nextSelectedId || selectedId || 'tv-cabinet';
+      setClass(canvas, 'is-editing', state.editing); if (state.editing) setHover('', false);
+      syncLoop(); redraw(); return cottageStripLayout(items);
+    },
+    selectItem(id) { selectedId = id || 'tv-cabinet'; redraw(); },
+    getDraftLayout() { return cottageStripLayout(items); },
+    nudgeSelected(dx, dy) { return applyEdit(cottageMoveGroup(items, selectedId, dx, dy)); },
+    scaleSelected(direction) { return applyEdit(cottageScaleGroup(items, selectedId, direction)); },
+    moveLayerSelected(direction) { return applyEdit(cottageReorderLayer(items, selectedId, direction)); },
+    setVisible(nextVisible) { visible = Boolean(nextVisible); syncLoop(); if (visible) redraw(); },
+    redraw,
+    dispose() {
+      disposed = true; drag = null; walk = null;
+      if (rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId); rafId = 0;
+      if (typeof canvas?.removeEventListener === 'function') { for (const [t, fn] of evs) canvas.removeEventListener(t, fn); canvas.removeEventListener('pointercancel', evs[2][1]); }
+      if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') document.removeEventListener('visibilitychange', onVis);
+      images.clear(); sources.clear(); masks.clear();
+    },
+  };
+}
+
+/**
+ * 鱼的家陪伴互动回合脚本（独立迁移并适配「鱼的每一天」中英双语与节律表现）。
+ *
+ * 严格边界：
+ *   · 陪伴回合只存在于当前面板会话中，不自动写入实际生活记录（play.done），不调用模型工具，不创建大冒险行程。
+ *   · 100% 独立运行，不引用任何其他 World 的文件或接口。
+ */
+
+const COTTAGE_COMPANION_SCRIPTS = {
+  zh: {
+    sleeping: {
+      spot: '海边小床', join: '陪她入睡', line: '她抱着鲸鱼抱枕，毯子滑到了脚边。',
+      prompt: '她翻了个身，手还攥着毯子的一角。',
+      choices: [
+        ['盖好毯子', '她往暖和的地方缩了缩，呼吸慢慢均匀下来。'],
+        ['轻声说晚安', '“晚安……明天也来小屋坐坐哦。”她没睁眼。'],
+      ],
+    },
+    looking_outside: {
+      spot: '拱窗边', join: '一起看海', line: '她趴在拱窗边，正追着一朵云和海浪看。',
+      prompt: '“快看，海面上那朵云像什么？”',
+      choices: [
+        ['像一条鲸鱼', '“尾巴翘起来了！它要游去哪儿？”', [
+          ['去更远的海面', '“那就让它替我们去听一听远方的潮声。”'],
+          ['游来我们小屋', '她把窗推开了一条缝，给小鲸鱼留了海风。'],
+        ]],
+        ['像一块面包', '“刚出炉的那种？你要抹点什么？”', [
+          ['草莓酱', '“那就等晚霞来涂，记得给我留一半。”'],
+          ['黄油', '“海上的太阳已经在帮我们化黄油啦。”'],
+        ]],
+      ],
+    },
+    cooking: {
+      spot: '料理台前', join: '一起做饭', line: '她摆了两只小碗，等你来尝一口汤。',
+      prompt: '“锅里咕嘟咕嘟的，帮我挑个配菜吧。”',
+      choices: [
+        ['切个番茄', '“汤变红了！再加点什么？”', [
+          ['打个蛋', '她把蛋花最多的那碗推到你面前。“吹一吹再喝。”'],
+          ['下一把面', '“番茄汤面，两碗！”她把筷子递给你。'],
+        ]],
+        ['放几朵香菇', '“好香。你来收尾？”', [
+          ['撒点葱花', '“像一片绿油油的小森林。”她舀起一朵香菇给你。'],
+          ['加块豆腐', '她把豆腐切成小方块，排成了一支小船队。'],
+        ]],
+      ],
+    },
+    reading: {
+      spot: '书柜旁', join: '一起读书', line: '她把书摊在膝上，留了一半给你看。',
+      prompt: '“书里有只小鱼捡到一把钥匙。你猜它能打开什么？”',
+      choices: [
+        ['海底的门', '“门后有座沉船，船舱里还亮着暖暖的灯。”', [
+          ['敲敲门', '“一只章鱼伸出八只手，一起招呼我们喝茶。”'],
+          ['从舷窗偷看', '“原来是萤火虫在开舞会！”她把书又挪近了一点。'],
+        ]],
+        ['月亮的抽屉', '“咔哒。里面满满的都是梦。”', [
+          ['挑一个蓝色的', '“今晚就做这个梦吧，我们一起在星河里游泳。”'],
+          ['把梦放出去', '“怪不得有流星，原来是梦在找自己的小主人。”'],
+        ]],
+      ],
+    },
+    gaming: {
+      spot: '奶油地毯', join: '主机对战猜拳', line: '她按下暂停，朝你伸出藏在背后的手。',
+      prompt: '“手柄先借你一半，我们先石头剪刀布定谁先手！三局两胜。”',
+    },
+    watching: {
+      spot: '双人沙发', join: '一起看剧', line: '她往沙发里挪出一点位置，把遥控器递给你。',
+      prompt: '“今晚在电视上放哪一条？”',
+      choices: [
+        ['小猫踩琴键', '小猫弹了三个音就趴下了，她笑得抱着抱枕直抖。', [
+          ['再放一遍', '“等一下，这次我给它伴奏。”她跟着敲了三下沙发扶手。'],
+          ['给它鼓掌', '“演出结束，报酬是两条小鱼干！”'],
+        ]],
+        ['深海直播', '“嘘，水母要游过来了。”她把电视声音调轻了些。', [
+          ['一起数水母', '“七只……不对，第八只藏在你指尖下面。”'],
+          ['等下一群', '屏幕微蓝的光亮着，一头鲸慢慢游过，你们都安静下来。'],
+        ]],
+      ],
+    },
+    cards: {
+      spot: '圆茶几旁', join: '抽一张牌', line: '她洗好牌，把牌堆推到圆茶几正中。',
+    },
+    idle: {
+      spot: '客厅地板', join: '一起发呆', line: '她在看窗边那一小块阳光慢慢挪动。',
+      prompt: '“我们来比一比，谁先笑？”',
+      choices: [
+        ['做个鬼脸', '“噗……这局你赢啦。”'],
+        ['忍住不笑', '她鼓起脸颊，结果自己先笑出了声。'],
+      ],
+    },
+    painting: {
+      spot: '窗边画画角', join: '一起画画', line: '她给画纸留了一角，等你添一笔颜色。',
+      prompt: '“这里还缺点颜色，帮我挑一个？”',
+      choices: [
+        ['海水蓝', '她顺着你的笔画了一道浪，又添了两条并肩游的小鱼。'],
+        ['杏子黄', '“是黄昏！”她在你画的太阳下添了两道长长的影子。'],
+      ],
+    },
+    chatting: {
+      spot: '客厅中央', join: '聊一会儿', line: '她转过身朝你挥挥手，拍了拍身旁的空位。',
+      prompt: '“今天过得怎么样？”',
+      choices: [
+        ['有件开心事', '“讲给我听吧，我想跟你一起开心。”'],
+        ['有点累了', '“那就先靠一会儿吧。今天辛苦啦。”'],
+      ],
+    },
+  },
+  en: {
+    sleeping: {
+      spot: 'Bed', join: 'Keep her company', line: 'She is hugging the whale cushion while the blanket slipped.',
+      prompt: 'She turns over, still holding the corner of the blanket.',
+      choices: [
+        ['Tuck the blanket in', 'She curls into the warmth and her breathing slows down.'],
+        ['Whisper goodnight', '“Goodnight… come visit the cottage tomorrow too.”'],
+      ],
+    },
+    looking_outside: {
+      spot: 'Window', join: 'Watch the sea', line: 'She leans by the arched window following a drifting cloud.',
+      prompt: '“Look! What does that cloud over the sea look like?”',
+      choices: [
+        ['A little whale', '“Its tail is curling up! Where is it swimming?”', [
+          ['Out to deep sea', '“Then let it listen to the faraway tide for us.”'],
+          ['Toward our cottage', 'She cracks the window open to let the sea breeze in.'],
+        ]],
+        ['Warm bread', '“Fresh out of the oven? What should we spread on it?”', [
+          ['Strawberry jam', '“Wait for sunset to paint it pink — save me half!”'],
+          ['Melted butter', '“The sun over the water is already melting it for us.”'],
+        ]],
+      ],
+    },
+    cooking: {
+      spot: 'Kitchenette', join: 'Cook together', line: 'She set out two little bowls waiting for a taste test.',
+      prompt: '“The pot is simmering nicely — pick an ingredient?”',
+      choices: [
+        ['Slice a tomato', '“The broth turned bright red! What next?”', [
+          ['Swirl in an egg', 'She slides the fluffiest bowl over. “Blow on it first.”'],
+          ['Drop in noodles', '“Two bowls of tomato noodle soup!” She hands you chopsticks.'],
+        ]],
+        ['Add mushrooms', '“Smells so cozy. How should we finish it?”', [
+          ['Green onions', '“Like a tiny forest.” She spoons a mushroom into your bowl.'],
+          ['Soft tofu cubes', 'She lines the tofu cubes up like a fleet of little boats.'],
+        ]],
+      ],
+    },
+    reading: {
+      spot: 'Bookshelf', join: 'Read together', line: 'She spreads the book across her lap and shares half.',
+      prompt: '“A little fish found a key in this story. What does it open?”',
+      choices: [
+        ['An underwater door', '“Behind it is a sunken ship with warm cabin lights.”', [
+          ['Knock gently', '“An octopus opens up and invites us for tea.”'],
+          ['Peek through a porthole', '“Fireflies are throwing a tiny dance!”'],
+        ]],
+        ['The moon’s drawer', '“Click. It is full of folded dreams.”', [
+          ['Pick a blue one', '“Let’s swim through the starlight tonight.”'],
+          ['Let them drift out', '“So shooting stars are dreams looking for their owners.”'],
+        ]],
+      ],
+    },
+    gaming: {
+      spot: 'Rug', join: 'Play RPS for first turn', line: 'She pauses the console and hides one hand behind her back.',
+      prompt: '“Rock, paper, scissors to decide who goes first! Best of three.”',
+    },
+    watching: {
+      spot: 'Sofa', join: 'Watch together', line: 'She makes room on the blue sofa and passes you the remote.',
+      prompt: '“What should we put on the TV tonight?”',
+      choices: [
+        ['Kitten on a piano', 'The kitten plays three notes and naps. She giggles into the cushion.', [
+          ['Replay it', '“Hold on, I’ll tap the rhythm on the armrest this time.”'],
+          ['Clap for the encore', '“Show’s over — two dried fish as applause!”'],
+        ]],
+        ['Deep-sea livestream', '“Shh, jellyfish are drifting past.” She lowers the volume.', [
+          ['Count the jellyfish', '“Seven… wait, the eighth is hiding right by your fingertip.”'],
+          ['Wait for the next pod', 'A soft blue glow fills the room as a whale glides silently by.'],
+        ]],
+      ],
+    },
+    cards: {
+      spot: 'Coffee table', join: 'Draw a card', line: 'She shuffles the deck and sets it on the coffee table.',
+    },
+    idle: {
+      spot: 'Living floor', join: 'Daydream together', line: 'She watches a patch of warm sunlight creep across the floorboards.',
+      prompt: '“Bet you I can keep a straight face longer than you.”',
+      choices: [
+        ['Make a silly face', '“Pfft… okay, you win this round.”'],
+        ['Hold back a laugh', 'She puffs her cheeks and ends up laughing first anyway.'],
+      ],
+    },
+    painting: {
+      spot: 'Art corner', join: 'Paint together', line: 'She leaves a corner of the canvas for your brushstroke.',
+      prompt: '“It needs one more color here — which one?”',
+      choices: [
+        ['Ocean blue', 'She sweeps a gentle wave from your stroke and adds two tiny fish.'],
+        ['Apricot gold', '“Sunset!” She paints two long warm shadows under your sun.'],
+      ],
+    },
+    chatting: {
+      spot: 'Living area', join: 'Chat a while', line: 'She waves happily and pats the spot beside her.',
+      prompt: '“How has your day been going?”',
+      choices: [
+        ['Something fun happened', '“Tell me all about it! I want to share the smile.”'],
+        ['A bit tired today', '“Then lean back and rest a minute. You worked hard.”'],
+      ],
+    },
+  },
+};
+
+function cottageStartRound(id, language = 'zh', random = Math.random) {
+  const lang = language === 'en' ? 'en' : 'zh';
+  const scripts = COTTAGE_COMPANION_SCRIPTS[lang];
+  const act = scripts[id] ?? scripts.idle;
+  if (id === 'gaming') {
+    const hands = lang === 'en' ? ['Rock', 'Scissors', 'Paper'] : ['石头', '剪刀', '布'];
+    return { prompt: act.prompt, choices: hands.map((h) => [h]), you: 0, fish: 0 };
+  }
+  if (id === 'cards') {
+    const card = 2 + Math.floor(random() * 8);
+    return {
+      card,
+      prompt: lang === 'en'
+        ? `She flips a ${card}. Will the next card be higher or lower?`
+        : `她翻出一张 ${card}。下一张会更大还是更小？`,
+      choices: lang === 'en' ? [['Higher'], ['Lower']] : [['更大'], ['更小']],
+    };
+  }
+  return { prompt: act.prompt, choices: act.choices };
+}
+
+function cottageChooseRound(id, round, index, language = 'zh', random = Math.random) {
+  const lang = language === 'en' ? 'en' : 'zh';
+  if (id === 'gaming') {
+    const hands = lang === 'en' ? ['Rock', 'Scissors', 'Paper'] : ['石头', '剪刀', '布'];
+    const other = Math.floor(random() * 3);
+    const result = (other - index + 3) % 3;
+    const you = (round.you ?? 0) + Number(result === 1);
+    const fish = (round.fish ?? 0) + Number(result === 2);
+    const done = Math.max(you, fish) === 2;
+    if (lang === 'en') {
+      const reply = done
+        ? (you === 2 ? '“You win! Rematch?”' : '“I got this round!”')
+        : ['A tie — go again!', 'Point for you!', 'Point for her!'][result];
+      return {
+        you, fish,
+        prompt: `You played ${hands[index]}, she played ${hands[other]}. ${reply} (You ${you} : ${fish} Fish)`,
+        choices: done ? null : round.choices,
+      };
+    }
+    const reply = done
+      ? (you === 2 ? '“你赢啦，再来一局？”' : '“这次是我赢啦！”')
+      : ['平手，再来！', '你赢一分！', '她赢一分！'][result];
+    return {
+      you, fish,
+      prompt: `你出${hands[index]}，她出${hands[other]}。${reply}（你 ${you} ∶ ${fish} 鱼）`,
+      choices: done ? null : round.choices,
+    };
+  }
+  if (id === 'cards') {
+    const pick = 1 + Math.floor(random() * 9);
+    const next = pick >= round.card ? pick + 1 : pick;
+    const win = (next > round.card) === (index === 0);
+    return {
+      prompt: lang === 'en'
+        ? `Drew ${next} (${next > round.card ? 'higher' : 'lower'} than ${round.card}). ${win ? '“Nice guess!”' : '“So close — draw again?”'}`
+        : `翻开了 ${next}，比 ${round.card} ${next > round.card ? '大' : '小'}。${win ? '“猜对啦！”' : '“差一点，再抽一张？”'}`,
+    };
+  }
+  const choice = Array.isArray(round.choices) ? round.choices[index] : null;
+  if (!choice) return { prompt: '' };
+  return { prompt: choice[1], choices: choice[2] };
+}
+
+/**
+ * 构建小屋内陪伴互动区（支持 10 种居家活动，回合切换仅局部更新 DOM，不刷新画布）。
+ * 主动陪伴开启时通过 onInteractionChange 通知小屋进入最高优先级「陪伴中」，结束时自动交回。
+ */
+function createCottageCompanion(opts = {}) {
+  const lang = opts.language === 'en' ? 'en' : 'zh';
+  const scripts = COTTAGE_COMPANION_SCRIPTS[lang];
+  const box = el('section', 'feast-cottage-companion');
+  box.setAttribute('aria-label', lang === 'en' ? 'Spend time with Fish' : '陪鱼一起活动');
+
+  const head = el('div', 'feast-cottage-companion-head');
+  const titleEl = el('strong');
+  const modeEl = el('span', 'feast-dim');
+  head.append(titleEl, modeEl);
+
+  const lineEl = el('p', 'feast-cottage-companion-line');
+  lineEl.setAttribute('role', 'status');
+  lineEl.setAttribute('aria-live', 'polite');
+
+  const actionsEl = el('div', 'feast-cottage-companion-choices');
+  box.append(head, lineEl, actionsEl);
+
+  let currentActivity = 'idle';
+  let currentAway = false;
+  let currentRhythmEnergy = '平稳';
+  let currentRound = null;
+  let followBtnCb = opts.onFollowSchedule ?? null;
+  let showFollowBtn = false;
+  let busy = false;
+
+  function emitInteraction() {
+    opts.onInteractionChange?.(currentRound ? { active: true, activity: currentActivity } : null);
+  }
+
+  function rhythmPrefix() {
+    if (currentRhythmEnergy === '犯困') {
+      return lang === 'en' ? '(A bit sleepy) ' : '（带着一点困意）';
+    }
+    if (currentRhythmEnergy === '有点累') {
+      return lang === 'en' ? '(Taking it easy) ' : '（慢悠悠歇着）';
+    }
+    return '';
+  }
+
+  function renderButtons(focusFirst = false) {
+    actionsEl.replaceChildren();
+    if (currentAway) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    const script = scripts[currentActivity] ?? scripts.idle;
+    titleEl.textContent = `${script.spot} · ${opts.activityLabel?.(currentActivity) ?? currentActivity}`;
+    if (currentRound) {
+      modeEl.textContent = lang === 'en' ? 'Playing together' : '陪伴中（按 Esc 结束）';
+    } else if (showFollowBtn) {
+      modeEl.textContent = lang === 'en' ? 'Temporary activity' : '临时活动';
+    } else {
+      modeEl.textContent = lang === 'en' ? 'Following schedule' : '跟随日程';
+    }
+    lineEl.textContent = currentRound
+      ? currentRound.prompt
+      : `${rhythmPrefix()}${script.line}`;
+
+    const btns = [];
+    if (currentRound?.choices) {
+      currentRound.choices.forEach(([label], idx) => {
+        const b = el('button', 'feast-btn-primary', label);
+        b.type = 'button';
+        b.onclick = () => {
+          currentRound = cottageChooseRound(currentActivity, currentRound, idx, lang);
+          renderButtons(true);
+        };
+        btns.push(b);
+      });
+    } else {
+      const joinLabel = currentRound
+        ? (lang === 'en' ? 'Play again' : '再来一次')
+        : script.join;
+      const b = el('button', currentRound ? 'feast-btn-primary' : null, joinLabel);
+      b.type = 'button';
+      b.disabled = busy;
+      b.onclick = () => {
+        currentRound = cottageStartRound(currentActivity, lang);
+        emitInteraction();
+        renderButtons(true);
+      };
+      btns.push(b);
+    }
+
+    if (currentRound) {
+      const leave = el('button', null, lang === 'en' ? 'End interaction' : '结束陪伴');
+      leave.type = 'button';
+      leave.onclick = () => {
+        currentRound = null;
+        emitInteraction();
+        renderButtons(true);
+      };
+      btns.push(leave);
+    }
+
+    if (showFollowBtn && !currentRound && typeof followBtnCb === 'function') {
+      const follow = el('button', null, lang === 'en' ? 'Return to schedule' : '恢复跟随日程');
+      follow.type = 'button';
+      follow.disabled = busy;
+      follow.onclick = () => followBtnCb();
+      btns.push(follow);
+    }
+
+    for (const b of btns) actionsEl.appendChild(b);
+    if (focusFirst && btns[0]) btns[0].focus?.();
+  }
+
+  box.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && currentRound) {
+      event.preventDefault();
+      currentRound = null;
+      emitInteraction();
+      renderButtons(true);
+    }
+  });
+
+  return {
+    element: box,
+    isActive: () => Boolean(currentRound),
+    activeActivity: () => (currentRound ? currentActivity : null),
+    join(activityId) {
+      if (currentAway) return;
+      if (activityId && activityId !== currentActivity) {
+        currentActivity = activityId;
+        currentRound = null;
+      }
+      if (!currentRound) {
+        currentRound = cottageStartRound(currentActivity, lang);
+        emitInteraction();
+      }
+      renderButtons(true);
+    },
+    end() {
+      if (!currentRound) return;
+      currentRound = null;
+      emitInteraction();
+      renderButtons(false);
+    },
+    sync({ activity, away, source, energy, isBusy }) {
+      busy = Boolean(isBusy);
+      currentRhythmEnergy = energy || '平稳';
+      showFollowBtn = source === 'temp';
+      if (away) {
+        currentAway = true;
+        if (currentRound) {
+          currentRound = null;
+          emitInteraction();
+        }
+        renderButtons(false);
+        return;
+      }
+      currentAway = false;
+      // 陪伴进行中时锁定当前互动活动，不因后台 60s 刷新打断当前回合。
+      if (!currentRound && activity && activity !== currentActivity) {
+        currentActivity = activity;
+      }
+      renderButtons(false);
+    },
+  };
+}
+
+/** 鱼的家布置编辑器工具条：家具选择、缩放、层级调节、默认重置、保存/取消及方向键微调。 */
+
+const COTTAGE_EDITOR_LINK_HINTS = {
+  'tv-cabinet': { zh: '（联动电视/主机）', en: ' (moves TV + console)' },
+  'coffee-table': { zh: '（联动手柄）', en: ' (moves gamepad)' },
+};
+
+const COTTAGE_EDITOR_ARROWS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+const COTTAGE_EDITOR_IGNORED_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
+
+const COTTAGE_EDITOR_TEXT = {
+  zh: {
+    region: '布置小屋编辑器', selectAria: '选择家具',
+    scaleUp: '放大', scaleDown: '缩小', layerUp: '上移一层', layerDown: '下移一层',
+    reset: '恢复默认', save: '保存布置', cancel: '退出布置',
+    hint: '方向键微调 1px，Shift+方向键 8px',
+    empty: '选择一件家具后可拖动、缩放或微调',
+  },
+  en: {
+    region: 'Cottage layout editor', selectAria: 'Select furniture',
+    scaleUp: 'Larger', scaleDown: 'Smaller', layerUp: 'Forward', layerDown: 'Back',
+    reset: 'Reset default', save: 'Save layout', cancel: 'Exit arrange',
+    hint: 'Arrow keys nudge 1px, Shift+Arrow 8px',
+    empty: 'Select a furniture item to move, resize, or nudge',
+  },
+};
+
+function cottageEditorItemLabel(item, lang = 'zh') {
+  if (!item) return '';
+  const key = lang === 'en' ? 'en' : 'zh';
+  const base = key === 'en'
+    ? (item.en || item.label || item.name || item.id || '')
+    : (item.name || item.label || item.id || '');
+  return `${base}${COTTAGE_EDITOR_LINK_HINTS[item.id]?.[key] ?? ''}`;
+}
+
+function cottageEditorMetaText(item, lang) {
+  const t = COTTAGE_EDITOR_TEXT[lang];
+  if (!item) return `${t.empty} · ${t.hint}`;
+  const [x, y, w, h, z] = [item.x, item.y, item.width, item.height, item.zIndex].map((n) => Math.round(Number(n ?? 0)));
+  const layer = lang === 'en' ? `z ${z}` : `层级 ${z}`;
+  return `${cottageEditorItemLabel(item, lang)} · (${x}, ${y}) · ${w}×${h} · ${layer} · ${t.hint}`;
+}
+
+function createCottageEditor(opts = {}) {
+  const lang = opts.language === 'en' ? 'en' : 'zh';
+  const t = COTTAGE_EDITOR_TEXT[lang];
+  let isEditing = false;
+  let isBusy = false;
+  let lastOptionKey = '';
+
+  const root = el('div', 'feast-cottage-editor');
+  root.hidden = true;
+  root.setAttribute('aria-label', t.region);
+
+  const select = el('select');
+  select.setAttribute('aria-label', t.selectAria);
+  select.addEventListener('change', () => {
+    if (!isBusy && select.value) opts.onSelect?.(select.value);
+  });
+
+  const controls = [select];
+  const makeBtn = (label, cls, onClick) => {
+    const btn = el('button', cls, label);
+    btn.type = 'button';
+    btn.onclick = () => { if (!isBusy) onClick?.(); };
+    controls.push(btn);
+    return btn;
+  };
+
+  const row1 = el('div', 'feast-cottage-editor-row');
+  row1.append(
+    select,
+    makeBtn(t.scaleUp, null, () => opts.onScale?.(1)),
+    makeBtn(t.scaleDown, null, () => opts.onScale?.(-1)),
+    makeBtn(t.layerUp, null, () => opts.onLayer?.(1)),
+    makeBtn(t.layerDown, null, () => opts.onLayer?.(-1)),
+  );
+
+  const row2 = el('div', 'feast-cottage-editor-row');
+  row2.append(
+    makeBtn(t.reset, null, () => opts.onReset?.()),
+    makeBtn(t.save, 'feast-btn-primary', () => opts.onSave?.()),
+    makeBtn(t.cancel, null, () => opts.onCancel?.()),
+  );
+
+  const meta = el('div', 'feast-cottage-editor-meta', cottageEditorMetaText(null, lang));
+  root.append(row1, row2, meta);
+
+  const onKeyDown = (event) => {
+    if (!isEditing || isBusy || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (COTTAGE_EDITOR_IGNORED_TAGS.has(String(event.target?.tagName ?? '').toUpperCase())) return;
+    const dir = COTTAGE_EDITOR_ARROWS[event.key];
+    if (!dir) return;
+    event.preventDefault?.();
+    const step = event.shiftKey ? 8 : 1;
+    opts.onNudge?.(dir[0] * step, dir[1] * step);
+  };
+
+  let windowBound = false;
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('keydown', onKeyDown);
+    windowBound = true;
+  }
+
+  return {
+    element: root,
+    sync({ editing = false, items, selectedId, busy = false } = {}) {
+      isEditing = Boolean(editing);
+      isBusy = Boolean(busy);
+      root.hidden = !isEditing;
+
+      const list = Array.isArray(items) ? items : [];
+      const optionKey = list.map((it) => `${it.id}:${cottageEditorItemLabel(it, lang)}`).join('|');
+      if (optionKey !== lastOptionKey) {
+        lastOptionKey = optionKey;
+        select.replaceChildren(...list.map((it) => option(cottageEditorItemLabel(it, lang), it.id)));
+      }
+
+      const selected = list.find((it) => it.id === selectedId) ?? null;
+      select.value = selected ? selected.id : (typeof selectedId === 'string' ? selectedId : '');
+
+      for (const control of controls) control.disabled = isBusy;
+      meta.textContent = cottageEditorMetaText(selected, lang);
+    },
+    dispose() {
+      isEditing = false;
+      if (windowBound && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+        window.removeEventListener('keydown', onKeyDown);
+        windowBound = false;
+      }
+    },
+  };
+}
+
+const COTTAGE_ART_SLOTS = [
+  { value: 'background', zh: '房间背景', en: 'Room background' },
+  { value: 'foreground', zh: '前景覆盖', en: 'Foreground overlay' },
+  { value: 'painting', zh: '墙面鲸鱼画', en: 'Wall whale art' },
+  { value: 'character', zh: '当前活动立绘', en: 'Current pose sprite' },
+];
+
+const cottageIsFocused = (node) => typeof document !== 'undefined' && document.activeElement === node;
+
+function cottageDrawerBtn(label, onClick) {
+  const btn = el('button', null, label);
+  btn.type = 'button';
+  btn.setAttribute('type', 'button');
+  btn.addEventListener('click', onClick);
+  return btn;
+}
+
+function cottageDrawerControl(tag, attrs = {}) {
+  const node = el(tag);
+  for (const [k, v] of Object.entries(attrs)) { node[k] = v; node.setAttribute(k.toLowerCase(), String(v)); }
+  return node;
+}
+
+const cottageDrawerRow = (...nodes) => { const r = el('div', 'feast-cottage-drawer-row'); r.append(...nodes); return r; };
+const cottageDrawerSec = (title, ...nodes) => { const s = el('div', 'feast-cottage-drawer-section'); s.append(el('p', 'feast-cottage-drawer-title', title), ...nodes); return s; };
+const cottageDrawerField = (label, ctrl) => { const f = el('label', 'feast-cottage-field'); if (label) f.appendChild(el('span', null, label)); f.appendChild(ctrl); return f; };
+
+function cottageReadFile(file, mode) {
+  if (!file) return Promise.resolve('');
+  if (mode === 'text' && typeof file.text === 'function') return file.text();
+  if (typeof FileReader !== 'function') return Promise.resolve('');
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => reject(reader.error || new Error('read_failed'));
+    if (mode === 'dataUrl') reader.readAsDataURL(file);
+    else reader.readAsText(file);
+  });
+}
+
+const cottageReadFileAsDataUrl = (file) => cottageReadFile(file, 'dataUrl');
+const cottageReadFileAsText = (file) => cottageReadFile(file, 'text');
+
+function cottageCountCustomArt(customArt) {
+  if (!customArt || typeof customArt !== 'object') return 0;
+  let count = 0;
+  for (const val of Object.values(customArt)) {
+    if ((typeof val === 'string' && val.trim()) || val === true) count += 1;
+    else if (val && typeof val === 'object') count += Object.values(val).filter((v) => typeof v === 'string' && v.trim()).length;
+  }
+  return count;
+}
+
+function createCottageDrawer(opts = {}) {
+  const en = opts.language === 'en';
+  const lang = en ? 'en' : 'zh';
+  const t = (zh, enText) => (en ? enText : zh);
+  let disposed = false, noteDirty = false, wishDirty = false, lastNote = null, lastWish = null, artCount = 0, activityText = '';
+
+  const root = el('details', 'feast-cottage-drawer');
+  root.appendChild(el('summary', null, t('小屋备注、自定义素材与迁移', 'Notes, custom art & migration')));
+  const body = el('div', 'feast-cottage-drawer-body');
+
+  const noteInput = cottageDrawerControl('input', { type: 'text', maxLength: 120 });
+  const wishInput = cottageDrawerControl('input', { type: 'text', maxLength: 40 });
+  noteInput.addEventListener('input', () => { noteDirty = noteInput.value !== (lastNote ?? ''); });
+  wishInput.addEventListener('input', () => { wishDirty = wishInput.value !== (lastWish ?? ''); });
+  const metaGrid = el('div', 'feast-cottage-meta-grid');
+  metaGrid.append(cottageDrawerField(t('房间备注', 'Room note'), noteInput), cottageDrawerField(t('小心愿', 'Little wish'), wishInput));
+  const saveMetaBtn = cottageDrawerBtn(t('保存备注与心愿', 'Save note & wish'), () => {
+    noteDirty = false;
+    wishDirty = false;
+    opts.onSaveMeta?.({ note: noteInput.value, wish: wishInput.value });
+  });
+  const metaSec = cottageDrawerSec(t('备注与小心愿', 'Notes & wishes'), metaGrid, cottageDrawerRow(saveMetaBtn));
+
+  const slotSel = el('select');
+  for (const s of COTTAGE_ART_SLOTS) slotSel.appendChild(option(s[lang], s.value));
+  slotSel.value = COTTAGE_ART_SLOTS[0].value;
+  const artFile = cottageDrawerControl('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif' });
+  const clearArtBtn = cottageDrawerBtn(t('恢复默认素材', 'Reset slot to default'), () => opts.onClearArt?.({ slot: slotSel.value }));
+  const artHint = el('p', 'feast-cottage-status');
+  const renderArtHint = (err = '') => {
+    if (err) { artHint.textContent = err; artHint.classList.add('is-bad'); return; }
+    artHint.classList.remove('is-bad');
+    const pose = slotSel.value === 'character' ? activityText : '';
+    artHint.textContent = en
+      ? `${artCount} custom art slot${artCount === 1 ? '' : 's'} set${pose ? ` · Current pose: ${pose}` : ''}`
+      : `已自定义 ${artCount} 处素材${pose ? ` · 当前活动：${pose}` : ''}`;
+  };
+  slotSel.addEventListener('change', () => renderArtHint());
+  artFile.addEventListener('change', async () => {
+    const file = artFile.files?.[0];
+    if (!file || artFile.disabled) return;
+    const slot = slotSel.value;
+    try {
+      const dataUrl = await cottageReadFileAsDataUrl(file);
+      if (!disposed && dataUrl) opts.onUploadArt?.({ slot, dataUrl });
+      else if (!disposed) renderArtHint(t('素材读取失败，请重新选择图片。', 'Could not read that image file.'));
+    } catch { if (!disposed) renderArtHint(t('素材读取失败，请重新选择图片。', 'Could not read that image file.')); }
+    finally { artFile.value = ''; }
+  });
+  const artSec = cottageDrawerSec(t('自定义素材', 'Custom art'), cottageDrawerRow(slotSel, artFile, clearArtBtn), artHint);
+  renderArtHint();
+
+  const exportBtn = cottageDrawerBtn(t('导出小屋备份', 'Export backup'), () => opts.onExport?.());
+  const importFile = cottageDrawerControl('input', { type: 'file', accept: 'application/json,.json' });
+  const importArea = cottageDrawerControl('textarea', {
+    rows: 3,
+    placeholder: t('粘贴「鱼的家」备份 JSON 或旧版大冒险房间导出 JSON', 'Paste cottage backup or legacy fun-world room JSON'),
+  });
+  const replaceChk = cottageDrawerControl('input', { type: 'checkbox' });
+  replaceChk.checked = false;
+  const replaceLabel = el('label', 'feast-cottage-check');
+  replaceLabel.append(replaceChk, el('span', null, t('覆盖当前未留空的备注与心愿', 'Overwrite existing note & wish')));
+  const importStatus = el('p', 'feast-cottage-status');
+  const setImportResult = (text, bad = false) => {
+    importStatus.textContent = text ? String(text) : '';
+    if (bad) importStatus.classList.add('is-bad');
+    else importStatus.classList.remove('is-bad');
+  };
+  importFile.addEventListener('change', async () => {
+    const file = importFile.files?.[0];
+    if (!file || importFile.disabled) return;
+    try {
+      const text = await cottageReadFileAsText(file);
+      if (!disposed) { importArea.value = text; setImportResult(t('已载入 JSON 文件，点击「导入 / 迁移」继续。', 'JSON file loaded. Click "Import / Migrate" to apply.'), false); }
+    } catch { if (!disposed) setImportResult(t('备份文件读取失败，请重试。', 'Could not read that JSON file.'), true); }
+    finally { importFile.value = ''; }
+  });
+  const importBtn = cottageDrawerBtn(t('导入 / 迁移', 'Import / Migrate'), () => {
+    const raw = importArea.value.trim();
+    if (!raw) { setImportResult(t('请先粘贴或选择备份 JSON 内容。', 'Paste or choose a backup JSON file first.'), true); return; }
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw 0;
+    } catch { setImportResult(t('JSON 格式无效，请检查内容是否完整。', 'Invalid JSON format. Please check the pasted content.'), true); return; }
+    setImportResult('', false);
+    opts.onImport?.({ data: parsed, replace: Boolean(replaceChk.checked) });
+  });
+  const migSec = cottageDrawerSec(
+    t('备份与旧版迁移', 'Backup & legacy migration'),
+    cottageDrawerRow(exportBtn, importFile),
+    cottageDrawerField('', importArea),
+    cottageDrawerRow(replaceLabel, importBtn),
+    importStatus,
+  );
+
+  body.append(metaSec, artSec, migSec);
+  root.appendChild(body);
+  const writeControls = [saveMetaBtn, clearArtBtn, importBtn, artFile, importFile];
+
+  const sync = ({ note, wish, customArt, activityLabel, busy, damaged } = {}) => {
+    const nextNote = typeof note === 'string' ? note : '';
+    const nextWish = typeof wish === 'string' ? wish : '';
+    if (!cottageIsFocused(noteInput) && (!noteDirty || nextNote !== lastNote)) { noteInput.value = nextNote; noteDirty = false; }
+    if (!cottageIsFocused(wishInput) && (!wishDirty || nextWish !== lastWish)) { wishInput.value = nextWish; wishDirty = false; }
+    lastNote = nextNote;
+    lastWish = nextWish;
+    artCount = cottageCountCustomArt(customArt);
+    activityText = typeof activityLabel === 'string' ? activityLabel : '';
+    renderArtHint();
+    const writeDisabled = Boolean(busy || damaged);
+    for (const ctrl of writeControls) ctrl.disabled = writeDisabled;
+    exportBtn.disabled = Boolean(busy);
+  };
+
+  return { element: root, sync, setImportResult, dispose: () => { disposed = true; } };
+}
+
+const COTTAGE_DEFAULT_BY_ID = Object.freeze(Object.fromEntries(COTTAGE_DEFAULT_ITEMS.map((item) => [item.id, item])));
+const COTTAGE_BASE_ASSETS = Object.freeze([
+  'room-cutout', 'weather-sunny', 'window-mask',
+  ...COTTAGE_DEFAULT_ITEMS.map((item) => `furniture:${item.id}`), 'chibi:idle',
+]);
+const COTTAGE_QUICK_NAV = Object.freeze([
+  ['current', '此刻安排', 'Right now'], ['actual-list', '今日手账', "Today's log"],
+  ['timeline', '日程时间线', 'Timeline'], ['controls', '计划与设置', 'Plans & settings'],
+]);
+const COTTAGE_WIDGET_TEXT = Object.freeze({
+  zh: {
+    title: '鱼的家', arrange: '布置家具', dark: '深色底板', collapse: '收起', expand: '展开小屋', tapHint: '点点鱼可以陪伴互动，点家具或窗户切换活动',
+    tod: { morning: '清晨', day: '白天', dusk: '黄昏', night: '夜晚' },
+    src: { interaction: '陪伴中', temp: '临时活动', away: '外出中', schedule: '跟随日程', default: '柔和默认' },
+    energy: { 饱满: '精力饱满', 平稳: '状态平稳', 有点累: '有点累', 犯困: '有点犯困' },
+    stale: '小屋状态已更新，正在刷新…', savedLayout: '已保存家具布置。', resetLayout: '已恢复默认布置。',
+    savedMeta: '已保存备注与小心愿。', savedArt: '已更新自定义素材。', clearedArt: '已恢复该位置默认素材。',
+    exported: '已导出小屋备份 JSON。', imported: '已导入小屋数据。', failed: '操作未能完成，请稍后重试。',
+    returned: '已恢复跟随日程。', switched: (label) => `已切换为「${label}」。`,
+  },
+  en: {
+    title: "Fish's Cottage", arrange: 'Arrange', dark: 'Dark backdrop', collapse: 'Collapse', expand: 'Expand cottage', tapHint: 'Tap Fish to hang out, or furniture/window to switch',
+    tod: { morning: 'Morning', day: 'Day', dusk: 'Dusk', night: 'Night' },
+    src: { interaction: 'Together', temp: 'Temporary', away: 'Out', schedule: 'Schedule', default: 'Gentle default' },
+    energy: { 饱满: 'Energized', 平稳: 'Steady', 有点累: 'A bit tired', 犯困: 'Sleepy' },
+    stale: 'Cottage updated elsewhere, refreshing…', savedLayout: 'Layout saved.', resetLayout: 'Layout reset to default.',
+    savedMeta: 'Note & wish saved.', savedArt: 'Custom art updated.', clearedArt: 'Art slot reset to default.',
+    exported: 'Cottage backup exported.', imported: 'Cottage backup imported.', failed: 'Action failed, please try again.',
+    returned: 'Returned to schedule.', switched: (label) => `Switched to ${label}.`,
+  },
+});
+
+function cottageSetClass(node, cls, on) { if (on) node.classList.add(cls); else node.classList.remove(cls); }
+function cottageEnrichItems(items) {
+  return (Array.isArray(items) && items.length ? items : COTTAGE_DEFAULT_ITEMS).map((it) => ({ ...(COTTAGE_DEFAULT_BY_ID[it.id] || {}), ...it }));
+}
+function cottageBuildCustomArt(art, cache) {
+  const src = art && typeof art === 'object' ? art : {};
+  const resolve = (ref) => { const s = typeof ref === 'string' ? ref.trim() : ''; return s ? (s.startsWith('data:') ? s : (cache.get(s) || '')) : ''; };
+  const out = { background: resolve(src.background), foreground: resolve(src.foreground), painting: resolve(src.painting), characters: {} };
+  if (src.characters && typeof src.characters === 'object') {
+    for (const [act, ref] of Object.entries(src.characters)) out.characters[act] = resolve(ref);
+  }
+  for (const [k, v] of cache.entries()) {
+    if ((k === 'background' || k === 'foreground' || k === 'painting') && typeof v === 'string' && v.startsWith('data:') && !out[k]) out[k] = v;
+  }
+  return out;
+}
+function cottageDownloadJson(data, trackedUrls) {
+  if (typeof Blob !== 'function' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function' || typeof document === 'undefined') return false;
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data ?? {}, null, 2)], { type: 'application/json' }));
+  trackedUrls.add(url);
+  const a = document.createElement('a');
+  a.href = url; a.download = `fish-cottage-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click?.();
+  return true;
+}
+function cottageDeriveState(cottage, activeInteraction) {
+  const raw = cottage?.state || {}, rawEnv = raw.environment || {}, away = Boolean(raw.away);
+  const interacting = Boolean(!away && activeInteraction?.active && activeInteraction.activity);
+  const activity = interacting ? activeInteraction.activity : (raw.activity || 'idle');
+  const match = (cottage?.activities || []).find((a) => a.id === activity);
+  const label = away ? (raw.awayActivity || raw.label || activity) : (interacting ? (match?.label || raw.label || activity) : (raw.label || match?.label || activity));
+  const spot = away ? (raw.awayPlace || raw.spot || '') : (interacting ? (match?.spot || raw.spot || '') : (raw.spot || match?.spot || ''));
+  const source = away ? 'away' : (interacting ? 'interaction' : (raw.source || 'schedule'));
+  const environment = interacting ? { ...rawEnv, tvOn: activity === 'watching' || activity === 'gaming', consoleOn: activity === 'gaming', hideTableController: activity === 'gaming' } : rawEnv;
+  return { ...raw, activity, label, spot, source, away, environment, expression: raw.expression || {} };
+}
+
+function createCottageWidget({ ctx, language = 'zh', collapsed: initialCollapsed = false, onToggleCollapsed, onRefresh, onQuickNav } = {}) {
+  const lang = language === 'en' ? 'en' : 'zh', t = COTTAGE_WIDGET_TEXT[lang];
+  let disposed = false, busy = false, editing = false, darkBackdrop = false, lastVisible = true;
+  let collapsed = Boolean(initialCollapsed);
+  let currentCottage = null, effectiveState = cottageDeriveState(null, null), activeInteraction = null;
+  let draftItems = [], selectedId = null, hoverText = '', actKey = '', actButtons = [];
+  const loadedAssets = new Set(), loadedCustom = new Set(), inFlight = new Set(), customCache = new Map(), objectUrls = new Set();
+
+  const activityLabel = (id) => (currentCottage?.activities || []).find((a) => a.id === id)?.label || id || '';
+  const setStatus = (text, bad = false) => { statusEl.textContent = text ? String(text) : ''; cottageSetClass(statusEl, 'is-bad', Boolean(bad && text)); };
+
+  const root = el('section', 'feast-cottage'); root.setAttribute('aria-label', t.title);
+  const head = el('div', 'feast-cottage-head'), titleRow = el('div', 'feast-cottage-title-row');
+  const actPill = el('span', 'feast-cottage-pill'), srcPill = el('span', 'feast-cottage-pill'), envPill = el('span', 'feast-cottage-pill'), energyPill = el('span', 'feast-cottage-pill');
+  titleRow.append(el('h2', 'feast-cottage-title', t.title), actPill, srcPill, envPill, energyPill);
+  const actions = el('div', 'feast-cottage-actions'), editBtn = el('button', null, t.arrange), darkBtn = el('button', null, t.dark);
+  const collapseBtn = el('button', 'feast-cottage-collapse', collapsed ? t.expand : t.collapse);
+  editBtn.type = 'button'; editBtn.setAttribute('aria-pressed', 'false');
+  darkBtn.type = 'button'; darkBtn.setAttribute('aria-pressed', 'false');
+  collapseBtn.type = 'button'; collapseBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+  actions.append(editBtn, darkBtn, collapseBtn); head.append(titleRow, actions);
+  const body = el('div', 'feast-cottage-body');
+
+  const warnEl = el('div', 'feast-cottage-warning'); warnEl.hidden = true;
+  const stage = el('div', 'feast-cottage-stage'), canvas = el('canvas', 'feast-cottage-canvas'), fallback = el('div', 'feast-cottage-fallback');
+  const bubble = el('div', 'feast-cottage-bubble'), bubbleText = el('p', 'feast-cottage-bubble-text'), bubbleHint = el('p', 'feast-cottage-bubble-hint');
+  bubble.append(bubbleText, bubbleHint); stage.append(canvas, fallback, bubble);
+  const statusEl = el('p', 'feast-cottage-status'); statusEl.setAttribute('role', 'status'); statusEl.setAttribute('aria-live', 'polite');
+  const activityStrip = el('div', 'feast-cottage-activity-strip'), quickbar = el('div', 'feast-cottage-quickbar');
+  for (const [key, zhLabel, enLabel] of COTTAGE_QUICK_NAV) {
+    const btn = el('button', 'feast-cottage-pill', lang === 'en' ? enLabel : zhLabel);
+    btn.type = 'button'; btn.onclick = () => onQuickNav?.(key); quickbar.appendChild(btn);
+  }
+
+  const syncEditor = () => editor.sync({ editing, items: cottageEnrichItems(draftItems.length ? draftItems : currentCottage?.layout?.items), selectedId, busy });
+  const renderBubble = () => {
+    bubbleText.textContent = effectiveState.expression?.bubble || '';
+    const sched = [effectiveState.scheduleRange, effectiveState.scheduleActivity].filter(Boolean).join(' · ');
+    bubbleHint.textContent = hoverText || sched || t.tapHint;
+  };
+  const renderControls = () => {
+    editBtn.setAttribute('aria-pressed', editing ? 'true' : 'false');
+    editBtn.disabled = Boolean(busy || (!editing && currentCottage?.damaged));
+    darkBtn.setAttribute('aria-pressed', darkBackdrop ? 'true' : 'false');
+    cottageSetClass(stage, 'is-dark-backdrop', darkBackdrop);
+    cottageSetClass(canvas, 'is-clickable', !editing); cottageSetClass(canvas, 'is-editing', editing);
+    for (const { id, btn } of actButtons) {
+      const pressed = !effectiveState.away && effectiveState.activity === id;
+      btn.setAttribute('aria-pressed', pressed ? 'true' : 'false'); cottageSetClass(btn, 'is-active', pressed);
+      btn.disabled = Boolean(effectiveState.away || busy || editing);
+    }
+    syncEditor();
+    if (currentCottage) {
+      if (!companion.isActive()) companion.sync({ activity: effectiveState.activity, away: effectiveState.away, source: currentCottage.state?.source, energy: effectiveState.expression?.energy, isBusy: busy });
+      drawer.sync({ note: currentCottage.note, wish: currentCottage.wish, customArt: currentCottage.customArt, activityLabel: effectiveState.label, busy, damaged: currentCottage.damaged });
+    }
+  };
+
+  async function runAction(method, payload, onSuccess, onFail) {
+    if (disposed || busy || typeof ctx?.invoke !== 'function') return;
+    busy = true; renderControls();
+    try {
+      const res = await ctx.invoke(method, payload === undefined ? [] : [payload]);
+      if (disposed) return;
+      if (res?.code === 'STALE_COTTAGE') { setStatus(res.message || t.stale, true); onFail?.(res, res.message || t.stale); onRefresh?.(); return; }
+      if (!res?.ok) { const msg = res?.message || res?.error || t.failed; setStatus(msg, true); onFail?.(res, msg); return; }
+      onSuccess?.(res);
+    } catch (err) {
+      if (!disposed) { const msg = err?.message || t.failed; setStatus(msg, true); onFail?.(null, msg); }
+    } finally { busy = false; if (!disposed) renderControls(); }
+  }
+  const switchTempActivity = (activity) => runAction('cottageTempActivity', { activity, revision: currentCottage?.revision }, () => {
+    if (companion.isActive()) companion.end();
+    setStatus(t.switched(activityLabel(activity))); onRefresh?.();
+  });
+
+  const renderer = createCottageRenderer(canvas, {
+    onClickFish: () => { if (!editing && currentCottage && !effectiveState.away) companion.join(effectiveState.activity); },
+    onClickFurniture: (item) => { if (!editing && !busy && item?.action && currentCottage && !effectiveState.away) switchTempActivity(item.action); },
+    onClickWindow: () => { if (!editing && !busy && currentCottage && !effectiveState.away) switchTempActivity('looking_outside'); },
+    onSelectItem: (id) => { selectedId = id || null; syncEditor(); },
+    onLayoutDraftChange: (items) => { if (Array.isArray(items)) draftItems = items; syncEditor(); },
+    onHoverChange: (info) => { hoverText = typeof info === 'string' ? info : (info?.hint || info?.text || ''); renderBubble(); },
+  });
+  canvas.hidden = !renderer.supported; fallback.hidden = Boolean(renderer.supported);
+
+  const editStep = (fn) => { fn?.(); const next = renderer.getDraftLayout?.(); if (Array.isArray(next)) draftItems = next; syncEditor(); };
+  const exitEdit = (msg) => { editing = false; selectedId = null; renderer.setEditing(false); if (msg) setStatus(msg); onRefresh?.(); };
+  const editor = createCottageEditor({
+    language: lang,
+    onSelect: (id) => { selectedId = id; renderer.selectItem?.(id); syncEditor(); },
+    onNudge: (dx, dy) => editStep(() => renderer.nudgeSelected?.(dx, dy)),
+    onScale: (dir) => editStep(() => renderer.scaleSelected?.(dir)),
+    onLayer: (dir) => editStep(() => renderer.moveLayerSelected?.(dir)),
+    onReset: () => runAction('cottageSaveLayout', { reset: true, revision: currentCottage?.revision }, () => exitEdit(t.resetLayout)),
+    onSave: () => runAction('cottageSaveLayout', { items: renderer.getDraftLayout?.() || draftItems, revision: currentCottage?.revision }, () => exitEdit(t.savedLayout)),
+    onCancel: () => { editing = false; selectedId = null; renderer.setEditing(false); renderControls(); },
+  });
+  const companion = createCottageCompanion({
+    language: lang, activityLabel,
+    onInteractionChange: (info) => { activeInteraction = info?.active ? info : null; if (currentCottage && !disposed) { renderAll(false); loadAssets(lastVisible); } },
+    onFollowSchedule: () => runAction('cottageTempActivity', { followSchedule: true, revision: currentCottage?.revision }, () => { setStatus(t.returned); onRefresh?.(); }),
+  });
+  const drawer = createCottageDrawer({
+    language: lang,
+    onSaveMeta: ({ note, wish }) => runAction('cottageUpdateMeta', { note, wish, revision: currentCottage?.revision }, () => { setStatus(t.savedMeta); onRefresh?.(); }),
+    onUploadArt: ({ slot, dataUrl }) => runAction('cottageCustomArt', { slot, ...(slot === 'character' ? { activity: effectiveState.activity || 'idle' } : {}), dataUrl, revision: currentCottage?.revision }, () => { loadedCustom.clear(); customCache.clear(); setStatus(t.savedArt); onRefresh?.(); }),
+    onClearArt: ({ slot }) => runAction('cottageCustomArt', { slot, ...(slot === 'character' ? { activity: effectiveState.activity || 'idle' } : {}), clear: true, revision: currentCottage?.revision }, () => { loadedCustom.clear(); customCache.clear(); setStatus(t.clearedArt); onRefresh?.(); }),
+    onExport: () => runAction('cottageExport', undefined, (res) => { cottageDownloadJson(res.bundle, objectUrls); setStatus(t.exported); drawer.setImportResult(t.exported, false); }),
+    onImport: ({ data, replace }) => runAction('cottageImport', { data, replace, revision: currentCottage?.revision }, (res) => {
+      loadedCustom.clear(); customCache.clear();
+      const extra = res.unbundledArtRefs?.length ? (lang === 'en' ? ` (${res.unbundledArtRefs.length} unbundled art refs skipped)` : `（已略过 ${res.unbundledArtRefs.length} 项未打包素材引用）`) : '';
+      const msg = `${res.message || t.imported}${extra}`; setStatus(msg); drawer.setImportResult(msg, false); onRefresh?.();
+    }, (_res, msg) => drawer.setImportResult(msg || t.failed, true)),
+  });
+
+  editBtn.onclick = () => {
+    if (busy || (!editing && currentCottage?.damaged)) return;
+    editing = !editing;
+    if (editing) { draftItems = renderer.setEditing(true) || currentCottage?.layout?.items || COTTAGE_DEFAULT_ITEMS; selectedId = draftItems[0]?.id ?? 'tv-cabinet'; renderer.selectItem?.(selectedId); }
+    else { selectedId = null; renderer.setEditing(false); }
+    renderControls();
+  };
+  const applyCollapsed = (next, notify = false) => {
+    collapsed = Boolean(next);
+    if (collapsed && editing) {
+      editing = false; selectedId = null; draftItems = [];
+      renderer.setEditing(false);
+    }
+    body.hidden = collapsed;
+    cottageSetClass(root, 'is-collapsed', collapsed);
+    collapseBtn.textContent = collapsed ? t.expand : t.collapse;
+    collapseBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    editBtn.hidden = collapsed;
+    darkBtn.hidden = collapsed;
+    const activeVisible = Boolean(lastVisible && !collapsed && currentCottage?.enabled === true);
+    renderer.setVisible?.(activeVisible);
+    if (activeVisible) { renderer.redraw?.(); loadAssets(true); }
+    if (notify) onToggleCollapsed?.(collapsed);
+  };
+  collapseBtn.onclick = () => { applyCollapsed(!collapsed, true); renderControls(); };
+  darkBtn.onclick = () => { darkBackdrop = !darkBackdrop; renderControls(); };
+  body.append(warnEl, stage, statusEl, editor.element, companion.element, activityStrip, quickbar, drawer.element);
+  root.append(head, body);
+  applyCollapsed(collapsed, false);
+
+  function loadAssets(visible) {
+    if (disposed || !visible || collapsed || !currentCottage?.enabled || typeof ctx?.invoke !== 'function') return;
+    const desiredIds = effectiveState.away || !effectiveState.activity ? COTTAGE_BASE_ASSETS : [...COTTAGE_BASE_ASSETS, `chibi:${effectiveState.activity}`];
+    const needIds = [...new Set(desiredIds)].filter((id) => !loadedAssets.has(id) && !inFlight.has(`a:${id}`));
+    const art = currentCottage.customArt || {};
+    const rawRefs = [art.background, art.foreground, art.painting, art.characters?.[effectiveState.activity], art.characters?.idle];
+    const needRefs = [...new Set(rawRefs.filter((r) => typeof r === 'string' && r.trim() && !r.trim().startsWith('data:')).map((r) => r.trim()))].filter((r) => !loadedCustom.has(r) && !inFlight.has(`c:${r}`));
+    if (!needIds.length && !needRefs.length) return;
+    for (const id of needIds) inFlight.add(`a:${id}`);
+    for (const ref of needRefs) inFlight.add(`c:${ref}`);
+    ctx.invoke('cottageAssets', [{ ids: needIds, customRefs: needRefs }]).then((res) => {
+      for (const id of needIds) inFlight.delete(`a:${id}`);
+      for (const ref of needRefs) inFlight.delete(`c:${ref}`);
+      if (disposed || !res?.ok) return;
+      for (const id of needIds) loadedAssets.add(id);
+      for (const ref of needRefs) loadedCustom.add(ref);
+      if (res.custom && typeof res.custom === 'object') for (const [k, v] of Object.entries(res.custom)) customCache.set(k, v);
+      renderer.setAssets(res.assets || {}, cottageBuildCustomArt(currentCottage?.customArt, customCache));
+    }).catch(() => { for (const id of needIds) inFlight.delete(`a:${id}`); for (const ref of needRefs) inFlight.delete(`c:${ref}`); });
+  }
+
+  function renderAll(syncCompanion = true) {
+    effectiveState = cottageDeriveState(currentCottage, activeInteraction);
+    const env = effectiveState.environment || {}, expr = effectiveState.expression || {};
+    actPill.textContent = [effectiveState.label, effectiveState.spot].filter(Boolean).join(' · '); actPill.hidden = !actPill.textContent;
+    const rem = effectiveState.source === 'temp' && Number(effectiveState.tempRemainingMin) > 0 ? ` · ${Math.round(effectiveState.tempRemainingMin)}m` : '';
+    srcPill.textContent = `${t.src[effectiveState.source] || effectiveState.source || ''}${rem}`; srcPill.hidden = !srcPill.textContent;
+    envPill.textContent = [t.tod[env.timeOfDay] || env.timeOfDay, env.weatherText].filter(Boolean).join(' · '); envPill.hidden = !envPill.textContent;
+    energyPill.textContent = t.energy[expr.energy] || expr.energy || t.energy['平稳'];
+    warnEl.hidden = !currentCottage.damaged; warnEl.textContent = currentCottage.warning || '';
+    cottageSetClass(stage, 'is-night', env.timeOfDay === 'night'); cottageSetClass(stage, 'is-dusk', env.timeOfDay === 'dusk');
+    fallback.textContent = [effectiveState.label, effectiveState.spot, expr.bubble].filter(Boolean).join(' · ');
+    renderBubble();
+    const acts = Array.isArray(currentCottage.activities) ? currentCottage.activities : [];
+    const nextKey = acts.map((a) => `${a.id}:${a.label}`).join('|');
+    if (nextKey !== actKey) {
+      actKey = nextKey;
+      actButtons = acts.map((a) => { const btn = el('button', null, a.label || a.id); btn.type = 'button'; btn.onclick = () => switchTempActivity(a.id); return { id: a.id, btn }; });
+      activityStrip.replaceChildren(...actButtons.map((entry) => entry.btn));
+    }
+    if (syncCompanion) companion.sync({ activity: effectiveState.activity, away: effectiveState.away, source: currentCottage.state?.source, energy: expr.energy, isBusy: busy });
+    renderer.update({ activity: effectiveState.activity, away: effectiveState.away, environment: env, expression: expr, layout: currentCottage.layout, motion: currentCottage.motion !== false, language: lang, customArt: cottageBuildCustomArt(currentCottage.customArt, customCache) });
+    renderControls();
+  }
+
+  return {
+    element: root,
+    sync(todayData, { visible = true } = {}) {
+      if (disposed) return;
+      lastVisible = Boolean(visible); currentCottage = todayData?.cottage || null;
+      if (!currentCottage || currentCottage.enabled === false) { root.hidden = true; renderer.setVisible?.(false); return; }
+      root.hidden = false;
+      if (currentCottage.damaged && editing) { editing = false; selectedId = null; renderer.setEditing(false); }
+      renderAll(true); applyCollapsed(collapsed, false);
+    },
+    isEditing: () => editing,
+    isCollapsed: () => collapsed,
+    setCollapsed(next) { applyCollapsed(next, false); renderControls(); },
+    dispose() {
+      disposed = true; editing = false;
+      renderer.dispose?.(); editor.dispose?.(); drawer.dispose?.();
+      if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') for (const url of objectUrls) URL.revokeObjectURL(url);
+      objectUrls.clear();
+    },
+  };
+}
+
 const todayPanel = {
   async mount(ctx) {
     const t = tableFor(ctx.language);
     const root = ctx.root;
     root.classList.add('feast');
     const style = el('style');
-    style.textContent = INSIGHT_CSS + CSS + VISUAL_CSS;
+    style.textContent = INSIGHT_CSS + CSS + VISUAL_CSS + COTTAGE_CSS;
     root.appendChild(style);
 
     const navHost = el('div', 'feast-date-navigation'); root.appendChild(navHost);
     const viewStatus = el('div', 'feast-feedback feast-view-status'); viewStatus.tabIndex = -1; viewStatus.setAttribute('role','status'); viewStatus.setAttribute('aria-live','polite'); root.appendChild(viewStatus);
+    const cottageHost = el('div', 'feast-cottage-host'); cottageHost.hidden = true; root.appendChild(cottageHost);
+    let cottageWidget = null;
     let wrap = el('div', 'feast-today-content'); root.appendChild(wrap);
     wrap.appendChild(el('div','feast-empty',t.loading));
     const memory = await viewMemory(ctx, 'today');
@@ -3538,7 +5214,7 @@ const todayPanel = {
       const changeDraft = changeInputs && [changeInputs.startIn, changeInputs.endIn, changeInputs.actIn, changeInputs.categoryIn]
         .some((node) => node.value || node === document.activeElement);
       const threadInput = wrap.querySelector('input.feast-activity');
-      return Boolean(changeDraft || threadDraft || presetPreview || (threadInput && threadInput === document.activeElement));
+      return Boolean(changeDraft || threadDraft || presetPreview || (threadInput && threadInput === document.activeElement) || cottageWidget?.isEditing?.());
     };
 
     /** 改主意表单的三个输入框，点时间线时往里填。 */
@@ -3549,6 +5225,7 @@ const todayPanel = {
     let tomorrowTimelineOpen = browse.tomorrowOpen === true;
     let controlsOpen = browse.controlsOpen === true;
     let pastOpen = browse.pastOpen === true;
+    let cottageCollapsed = browse.cottageCollapsed === true;
     let presetPreview = null;
     let presetMessage = '';
     let presetBad = false;
@@ -4199,7 +5876,7 @@ const todayPanel = {
       if(staging||!alive()||!viewPainted)return;
       stashCurrent();
       const safePositions={};for(const [key,value]of Object.entries(positions).slice(-14))if((key==='today'||validViewDate(key))&&Number.isFinite(Number(value)))safePositions[key]=Math.max(0,Math.min(1e7,Number(value)));
-      memory.saveBrowse({mode:viewing?'history':'today',date:viewing||'today',month:calendarMonth,positions:safePositions,timelineOpen:todayTimelineOpen,tomorrowOpen:tomorrowTimelineOpen,controlsOpen,pastOpen,workDailyOpen,presetId});
+      memory.saveBrowse({mode:viewing?'history':'today',date:viewing||'today',month:calendarMonth,positions:safePositions,timelineOpen:todayTimelineOpen,tomorrowOpen:tomorrowTimelineOpen,controlsOpen,pastOpen,workDailyOpen,presetId,cottageCollapsed});
     }
     function setViewStatus(message='',bad=false,retry=null) {
       if(!alive())return;
@@ -4658,12 +6335,50 @@ const todayPanel = {
       setViewScrollTop(root,wrap,scrollTop);
     }
 
+    function navigateFromCottage(key) {
+      const target = island(wrap, key);
+      if (key === 'controls' && target) { target.open = true; controlsOpen = true; rememberView(); }
+      if (key === 'timeline' && !todayTimelineOpen) target?.querySelector?.('.feast-timeline-toggle')?.click?.();
+      target?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    }
+    function syncCottage(nextData = data) {
+      if (nextData?.cottage?.enabled === false) {
+        if (cottageWidget) {
+          cottageWidget.dispose?.();
+          cottageWidget = null;
+          cottageHost.replaceChildren();
+        }
+        cottageHost.hidden = true;
+        return;
+      }
+      const show = Boolean(!viewing && nextData?.cottage?.enabled === true);
+      if (show) {
+        if (!cottageWidget) {
+          cottageWidget = createCottageWidget({
+            ctx,
+            language: ctx.language,
+            collapsed: cottageCollapsed,
+            onToggleCollapsed: (next) => { cottageCollapsed = Boolean(next); rememberView(); },
+            onRefresh: () => refresh({ saved: true }),
+            onQuickNav: navigateFromCottage,
+          });
+          cottageHost.appendChild(cottageWidget.element);
+        }
+        cottageHost.hidden = false;
+        cottageWidget.sync(nextData, { visible: true });
+      } else {
+        cottageHost.hidden = true;
+        cottageWidget?.sync?.(nextData, { visible: false });
+      }
+    }
+
     function render() {
       if(!alive()||staging)return;
       const scroll=viewPainted?viewScrollTop(root,wrap):(Number(positions[viewKey()])||0);
       const active = root.contains(document.activeElement) ? document.activeElement : null;
       const focusName = active?.getAttribute?.('aria-label') || active?.textContent;
       if(viewing)paintHistory();else paintFull();
+      syncCottage(data);
       if (active && !root.contains(active)) {
         const target = [...wrap.querySelectorAll('button,input,select,summary,[role="button"]')].find(node => (node.getAttribute('aria-label') || node.textContent) === focusName);
         (target || viewStatus).focus?.({preventScroll:true});
@@ -4673,7 +6388,7 @@ const todayPanel = {
     }
     function passiveSnapshot(next) {
       latestDate=next.date||latestDate;
-      if(viewing){data=next;renderDateNavigation();return;}
+      if(viewing){data=next;syncCottage(next);renderDateNavigation();return;}
       if(data&&next.date!==data.date&&(hasDraft()||operating)){pendingDayData=next;setViewStatus(t.uiNewDay,false,()=>openDay(latestDate));renderDateNavigation();return;}
       if(!data||next.date!==data.date||next.enabled!==data.enabled){pendingDayData=null;data=next;render();return;}
       const previous=data;const live=wrap;const oldChange=changeInputs,oldDate=changeInputDate,oldDraft=draftNode;
@@ -4701,6 +6416,7 @@ const todayPanel = {
       replace('thread-list',!equal(previous.threads,next.threads),operating);
       replace('free-plan',!equal([previous.freePlanSlots,previous.fillFreePending,previous.fillFreeAvailable],[next.freePlanSlots,next.fillFreePending,next.fillFreeAvailable]),operating);
       replace('free',!equal(previous.free,next.free),operating);
+      syncCottage(next);
       setViewScrollTop(root,live,scroll);renderDateNavigation();rememberView();
     }
     async function refresh({saved=false,passive=false}={}) {
@@ -4716,7 +6432,7 @@ const todayPanel = {
         if(!pendingDayData)setViewStatus(actionNotice,actionBad);return true;
       }catch(err){if(alive()&&sequence===requestSequence){
         actionReadPending=actionReadPending||saved;
-        if(!data){wrap.replaceChildren();navHost.hidden=true;}
+        if(!data){wrap.replaceChildren();navHost.hidden=true;cottageHost.hidden=true;}
         const message=!data?t.uiInitialFailed:actionUncertain?t.uiActionUncertain:actionReadPending?t.uiSavedRefreshFailed:t.uiRefreshFailed;
         setViewStatus((actionBad&&actionNotice?actionNotice+' ':'')+message,true,()=>refresh());
         if(actionReadPending)lockActions();
@@ -4727,12 +6443,12 @@ const todayPanel = {
     try{
       data=await ctx.invoke('list',[]);if(!alive())return{dispose(){disposed=true;}};latestDate=data.date;
       if(viewing&&viewing<latestDate){const target=viewing;viewing=null;await openDay(target);}else{viewing=null;render();}
-    }catch(err){if(alive()){wrap.replaceChildren();navHost.hidden=true;setViewStatus(t.uiInitialFailed,true,()=>refresh());}}
+    }catch(err){if(alive()){wrap.replaceChildren();navHost.hidden=true;cottageHost.hidden=true;setViewStatus(t.uiInitialFailed,true,()=>refresh());}}
     const ticker=ctx.interval?.(()=>{if(alive())void refresh({passive:true});},60_000);
     const scroller=viewScrollOwner(root,wrap);
     let scrollSaveHandle=null;
     const onScroll=()=>{scrollSaveHandle?.dispose?.();if(ctx.timeout)scrollSaveHandle=ctx.timeout(()=>{scrollSaveHandle=null;rememberView();},160);else rememberView();};scroller?.addEventListener?.('scroll',onScroll,{passive:true});
-    return{dispose(){if(disposed)return;stashCurrent();rememberView();disposed=true;requestSequence++;reviewSequence++;calendarSequence++;ticker?.dispose?.();scrollSaveHandle?.dispose?.();scroller?.removeEventListener?.('scroll',onScroll);for(const url of downloadUrls)URL.revokeObjectURL(url);downloadUrls.clear();}};
+    return{dispose(){if(disposed)return;stashCurrent();rememberView();disposed=true;requestSequence++;reviewSequence++;calendarSequence++;ticker?.dispose?.();scrollSaveHandle?.dispose?.();scroller?.removeEventListener?.('scroll',onScroll);cottageWidget?.dispose?.();for(const url of downloadUrls)URL.revokeObjectURL(url);downloadUrls.clear();}};
   },
 };
 

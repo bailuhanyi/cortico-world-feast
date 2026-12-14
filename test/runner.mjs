@@ -32,6 +32,8 @@ const TEST_FILES = [
   'test/linked-config.test.mjs',
   'test/funlink.test.mjs',
   'test/storylink.test.mjs',
+  'test/cottage.test.mjs',
+  'test/cottage-ui.test.mjs',
   'test/world.test.mjs',
   'test/panels.test.mjs',
 ];

@@ -1,4 +1,5 @@
 import { readThreads } from '../life/threads.js';
+import { resolvePlaceSource } from '../life/places.js';
 import { DEFAULTS, text } from '../config.js';
 import { loadDishes } from '../dishes.js';
 import { foodContext } from '../insights.js';
@@ -29,17 +30,49 @@ export const runtimeMethods = {
       // 活对象同步一次：persist 会深合并进同一份 cfg，这里只是保险。
       Object.assign(this.cfg, patch);
       Object.assign(input, patch);
+      if (this.inputCfgSeen && typeof this.inputCfgSeen === 'object') Object.assign(this.inputCfgSeen, patch);
       this.host?.log?.info?.('鱼的每一天：配置段补齐了缺失的键', { keys });
     } catch (err) {
       this.host?.log?.warn?.('鱼的每一天：配置默认值未写入（运行时仍使用默认值）', { err: msg(err) });
     }
   },
 
+  /**
+   * 同步宿主热更新写入原 ctx.cfg（this.inputCfg）的变更：
+   * Coo 在设置页修改 x-hot 开关时会原地修改传入的 ctx.cfg；此处仅同步与上次快照不同的键，
+   * 既保证热开关立刻生效，又不覆盖测试直接修改 world.cfg 的值。
+   */
+  syncHotCfg() {
+    const raw = this.inputCfg;
+    if (!raw || typeof raw !== 'object' || raw === this.cfg) return;
+    const seen = this.inputCfgSeen ?? (this.inputCfgSeen = {});
+    let changed = false;
+    for (const key of Object.keys(raw)) {
+      if (raw[key] !== seen[key]) {
+        seen[key] = raw[key];
+        this.cfg[key] = raw[key];
+        changed = true;
+      }
+    }
+    for (const key of Object.keys(seen)) {
+      if (!(key in raw)) {
+        delete seen[key];
+        if (key in DEFAULTS) this.cfg[key] = DEFAULTS[key];
+        changed = true;
+      }
+    }
+    if (changed && ('lifePlaceSource' in raw || 'lifeStoryOn' in raw || 'lifeFreeFunOn' in raw)) {
+      this.cfg.lifePlaceSource = resolvePlaceSource(this.cfg);
+    }
+  },
+
   cfgNumber(key, min, max) {
+    this.syncHotCfg();
     return clampInt(this.cfg?.[key], min, max, Number(DEFAULTS[key]));
   },
 
   cfgBool(key) {
+    this.syncHotCfg();
     const v = this.cfg?.[key];
     return v === undefined || v === null ? Boolean(DEFAULTS[key]) : Boolean(v);
   },
@@ -54,6 +87,7 @@ export const runtimeMethods = {
   runTool(name, args) {
     return this.serial(async () => {
       try {
+        this.syncHotCfg();
         return await this.tool(name, args);
       } catch (err) {
         return { text: `[${name} 失败] ${msg(err)}`, failed: true };

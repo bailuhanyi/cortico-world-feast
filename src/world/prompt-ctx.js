@@ -47,6 +47,7 @@ export const promptCtxMethods = {
   },
 
   envPromptVars() {
+    this.syncHotCfg?.();
     // 天气是独立的：哪怕「她的一天」整个关着，也该让鱼知道外面什么天气。
     const weather = this.weatherLine();
     const mealOrigin = this.mealOriginHint();

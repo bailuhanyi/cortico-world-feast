@@ -14,6 +14,7 @@ export const eventsMethods = {
   },
 
   weatherOn() {
+    this.syncHotCfg?.();
     return this.cfg?.weatherEnabled === true
       && typeof this.cfg?.weatherCity === 'string'
       && this.cfg.weatherCity.trim().length > 0;
@@ -40,6 +41,7 @@ export const eventsMethods = {
 
   async tick() {
     if (!this.started || !this.state) return;
+    this.syncHotCfg?.();
     if (this.cfg?.enabled === false) return;
     const now = this.now();
     // 主状态损坏期间保留恢复入口，不运行可能写回空记录的饭点流程。

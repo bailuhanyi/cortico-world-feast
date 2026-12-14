@@ -50,6 +50,7 @@ export class FeastWorld {
     promptOverrideHint: '',
     uiScope: undefined,
     calendarCache: new Map(),
+    cottageStore: null,
     });
     for (const key of ["id","cfg","dataDir","language","timezone"]) {
       Object.defineProperty(this.#runtime, key, { get: () => this[key], set: (value) => { this[key] = value; } });
@@ -61,6 +62,7 @@ export class FeastWorld {
     // 配置段可能是手写的、只补了半截：和默认值合并一层，缺的键按默认值走，
     // 不让一个漏写的 mealReminder 悄悄把饭点关掉。
     this.#runtime.inputCfg = opts.cfg ?? {};
+    this.#runtime.inputCfgSeen = { ...this.#runtime.inputCfg };
     this.cfg = { ...DEFAULTS, ...this.#runtime.inputCfg };
     this.cfg.lifePlaceSource = resolvePlaceSource(this.cfg);
     this.dataDir = opts.dataDir ?? process.cwd();

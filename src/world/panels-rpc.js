@@ -1,7 +1,11 @@
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { mkdir, unlink } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { readStoredJson, writeStoredJson, inspectStoredJson, restoreStoredJson } from '../storage.js';
+import {
+  COTTAGE_ACTIVITIES, COTTAGE_ACTIVITY_META, COTTAGE_CANVAS, CottageStore,
+  cottageDir, cottageRoomFile, readCottageAssets, resolveCottageState, scheduleSegmentKey,
+} from '../cottage/index.js';
 import { readThreads } from '../life/threads.js';
 import { actualForDate } from '../life/actual.js';
 import { lifeRhythm } from '../life/rhythm.js';
@@ -18,6 +22,72 @@ import { dayIn, eatCount, effectiveMealSlots, newState, nextMealText, normalizeS
 import { togetherView } from '../together.js';
 
 export const panelsRpcMethods = {
+  cottageOn() {
+    this.syncHotCfg?.();
+    return this.cfg?.cottageEnabled !== false;
+  },
+
+  cottage() {
+    if (!this.cottageStore) {
+      this.cottageStore = new CottageStore({ dataDir: this.dataDir, now: () => this.now() });
+    }
+    return this.cottageStore;
+  },
+
+  async buildCottageView({ today, date, nowItem, nowKind, nowMinute, nowMs, rhythm, todayReactions, together, issues }) {
+    if (!this.cottageOn()) return { enabled: false };
+    const snap = await this.cottage().snapshot();
+    if (snap.damaged && Array.isArray(issues)) {
+      const target = this.recordTargets().find((item) => item.key === 'cottage');
+      const inspected = target ? await inspectStoredJson(target.file) : {};
+      issues.push({
+        key: 'cottage',
+        label: target?.label ?? '鱼的家布置存档',
+        ...inspected,
+        status: 'error',
+        message: snap.warning || inspected.message || '小屋存档损坏，原文件已保留。',
+      });
+    }
+    const weatherSnap = this.weather?.ok
+      ? { ...this.weather, text: weatherShort(this.weather) || '' }
+      : null;
+    const state = resolveCottageState({
+      today,
+      date,
+      nowItem,
+      nowKind,
+      nowMinute,
+      nowMs,
+      tz: this.timezone,
+      rhythm,
+      weather: weatherSnap,
+      todayReactions,
+      together,
+      tempActivity: snap.tempActivity,
+      roomNote: snap.note,
+      language: this.language,
+    });
+    return {
+      enabled: true,
+      motion: this.cfg?.cottageMotion !== false,
+      tempActivityMin: this.cfgNumber('cottageTempActivityMin', 5, 240),
+      revision: snap.revision,
+      damaged: snap.damaged,
+      warning: snap.warning,
+      canvas: COTTAGE_CANVAS,
+      state,
+      layout: snap.layout,
+      note: snap.note,
+      wish: snap.wish,
+      customArt: snap.customArt,
+      activities: COTTAGE_ACTIVITIES.map((id) => ({
+        id,
+        label: this.language === 'en' ? COTTAGE_ACTIVITY_META[id].en : COTTAGE_ACTIVITY_META[id].label,
+        spot: this.language === 'en' ? COTTAGE_ACTIVITY_META[id].spotEn : COTTAGE_ACTIVITY_META[id].spot,
+      })),
+    };
+  },
+
   panelCombo(combo, resolve = true, seed = '') {
     const size = comboSize(combo);
     const view = {
@@ -165,7 +235,7 @@ export const panelsRpcMethods = {
         { label: t.badgeNext, value: nextMealText(state, this.cfg, now, this.timezone, this.ownMealSlots()), tone: 'plain' },
       ],
       panels: [
-        { id: 'today', title: p.today.title, description: p.today.description, getMethods: ['list', 'day', 'work', 'workPolicy', 'review', 'calendar', 'viewState'] },
+        { id: 'today', title: p.today.title, description: p.today.description, getMethods: ['list', 'day', 'work', 'workPolicy', 'review', 'calendar', 'viewState', 'cottageAssets'] },
         { id: 'menu', title: p.menu.title, description: p.menu.description, getMethods: ['list', 'dish', 'random', 'recommend', 'pending', 'together', 'viewState'] },
         { id: 'together', title: p.together.title, description: p.together.description, getMethods: ['list', 'feed', 'invite', 'bite', 'take', 'accept', 'decline', 'reply', 'end', 'viewState'] },
         { id: 'combo', title: p.combo.title, description: p.combo.description, getMethods: ['list', 'viewState'] },
@@ -218,8 +288,27 @@ export const panelsRpcMethods = {
           }
         },
         clear: () => this.serial(() => this.clearLife()),
+      }, {
+        // 鱼的家布置与心愿独立一项：清日程或吃过的记录都不会抹掉小屋布置。
+        key: 'cottage',
+        label: t.storage.cottageLabel,
+        kind: 'disk',
+        location: cottageDir(this.dataDir),
+        danger: true,
+        note: t.storage.cottageNote,
+        stat: () => {
+          if (!this.cottageOn()) return '小屋模块已关闭';
+          return existsSync(cottageRoomFile(this.dataDir)) ? '已保存自定义小屋存档' : '默认 16 件布置（尚未修改）';
+        },
+        clear: () => this.serial(() => this.clearCottage()),
       }],
     };
+  },
+
+  async clearCottage() {
+    const out = await this.cottage().clear();
+    this.host?.log?.info?.('鱼的每一天：鱼的家数据已清空');
+    return out;
   },
 
   async clearLife() {
@@ -267,6 +356,7 @@ export const panelsRpcMethods = {
       { key: 'tomorrow', label: '明天的安排', file: join(this.lifeDirectory(), `${addDays(date, 1)}.json`) },
       { key: 'play', label: '今天留下的事', file: join(this.lifeDirectory(), `play-${date}.json`) },
       { key: 'threads', label: '还想继续的小事', file: join(this.dataDir, 'feast', 'threads.json') },
+      ...(this.cottageOn() ? [{ key: 'cottage', label: '鱼的家布置存档', file: cottageRoomFile(this.dataDir) }] : []),
     ];
   },
 
@@ -297,6 +387,9 @@ export const panelsRpcMethods = {
         await this.workSchedulingEnabled();
       } else if (target.key === 'threads') {
         await readThreads(this.dataDir);
+      } else if (target.key === 'cottage') {
+        const snap = await this.cottage().snapshot();
+        if (snap.damaged) throw new Error(snap.warning || '小屋存档损坏。');
       } else {
         const date = zonedNow(this.timezone, this.now()).date;
         const day = await readDay(this.dataDir, target.key === 'today' ? date : addDays(date, 1));
@@ -313,6 +406,7 @@ export const panelsRpcMethods = {
   },
 
   async todayData() {
+    this.syncHotCfg?.();
     const now = this.now();
     const z = zonedNow(this.timezone, now);
     const issues = [];
@@ -393,12 +487,20 @@ export const panelsRpcMethods = {
     const actual = actualForDate(eaten, play, z.date, this.timezone).filter((entry) => entry.at <= now);
     const rhythm = lifeRhythm({ today, tz: this.timezone, nowMs: now, actual, threads,
       todayMeals: eaten, todayReactions: this.stateLoaded ? this.state.reactions : [] });
+    const nowItem = i >= 0 ? { ...today.items[i], displayCategory: categoryOf(today.items[i]) } : null;
+    const nowKind = classifyItem(i >= 0 ? today.items[i] : null);
+    const togetherSnap = this.stateLoaded ? this.togetherView() : null;
+    const cottageData = await this.buildCottageView({
+      today, date: z.date, nowItem, nowKind, nowMinute: z.minute, nowMs: now,
+      rhythm, todayReactions: this.stateLoaded ? this.state.reactions : [], together: togetherSnap, issues,
+    });
     return {
       enabled: this.lifeOn(), date: z.date, tomorrowDate: addDays(z.date, 1), nowMinute: z.minute, nowHm: z.hm,
       timezone: this.timezone,
       weather: this.weather?.ok && this.weather.kind ? { kind: this.weather.kind, text: weatherShort(this.weather) || '' } : null,
-      nowItem: i >= 0 ? { ...today.items[i], displayCategory: categoryOf(today.items[i]) } : null,
-      nowKind: classifyItem(i >= 0 ? today.items[i] : null),
+      nowItem,
+      nowKind,
+      cottage: cottageData,
       today: this.presentDay(today), tomorrow: this.presentDay(tomorrow), recent,
       upcoming: (today?.items ?? []).slice(i < 0 ? 0 : i + 1, (i < 0 ? 0 : i + 1) + 3)
         .map((item) => ({ ...item, displayCategory: categoryOf(item) })),
@@ -409,7 +511,7 @@ export const panelsRpcMethods = {
         && (!today?.freePlanRequest || now - today.freePlanRequest.at >= REWRITE_COOLDOWN_MS),
       actual, threads, rhythm, lifePresets: LIFE_PRESETS, canApplyLifePreset: Boolean(this.persist), storageIssues: issues,
       pending: this.stateLoaded ? this.servedView() : null,
-      together: this.stateLoaded ? this.togetherView() : null,
+      together: togetherSnap,
       planRetryAvailable: tomorrow?.source === 'pending' && now - tomorrow.generatedAt >= REWRITE_COOLDOWN_MS
         && now - (this.lifeRewriteAt[tomorrow.date] ?? 0) >= REWRITE_COOLDOWN_MS,
       mealSlots,
@@ -446,6 +548,7 @@ export const panelsRpcMethods = {
 
   async invoke(panel, method, args) {
     this.ensureStarted();
+    this.syncHotCfg?.();
     if (method === 'viewState' && ['today', 'menu', 'together', 'combo', 'history'].includes(panel)) {
       const now = this.now();
       return { ok: true, scope: this.uiScope, date: dayIn(this.timezone, now), timezone: this.timezone };
@@ -912,6 +1015,130 @@ export const panelsRpcMethods = {
           }, { deliver: true, trigger: 'flush' });
           if (result === false || result?.ok === false) throw new Error(result?.message || '宿主未确认自由时间推送成功');
           return { ok: true, message: '行，这会儿就由她自己安排。', rhythm };
+        }
+        case 'cottageAssets': {
+          if (!this.cottageOn()) return { ok: false, message: '「鱼的家」模块当前已关闭。' };
+          const opts = args[0] && typeof args[0] === 'object' ? args[0] : {};
+          const assets = await readCottageAssets(opts.ids);
+          const custom = {};
+          if (Array.isArray(opts.customRefs)) {
+            for (const ref of opts.customRefs.slice(0, 16)) {
+              const found = await this.cottage().readCustomArt(ref);
+              if (found) custom[ref] = found.dataUrl;
+            }
+          }
+          return { ok: true, assets, custom };
+        }
+        case 'cottageTempActivity': {
+          if (!this.cottageOn()) return { ok: false, message: '「鱼的家」模块当前已关闭。' };
+          const opts = args[0] && typeof args[0] === 'object' ? args[0] : {};
+          try {
+            const now = this.now();
+            const z = zonedNow(this.timezone, now);
+            let today = null;
+            try { today = await readDay(this.dataDir, z.date); } catch { /* 读不到日程仍可临时切展示 */ }
+            const i = findItem(today, z.minute);
+            const cur = i >= 0 ? today.items[i] : null;
+            const scheduleKey = scheduleSegmentKey(z.date, cur);
+            const ttlMin = this.cfgNumber('cottageTempActivityMin', 5, 240);
+            const updated = await this.cottage().setTempActivity({
+              activity: opts.activity,
+              note: opts.note,
+              scheduleKey,
+              ttlMin,
+              followSchedule: opts.followSchedule === true,
+              revision: opts.revision,
+            });
+            return {
+              ok: true,
+              revision: updated.revision,
+              message: opts.followSchedule === true ? '已恢复跟随日程。' : `已临时切换小屋活动，约 ${ttlMin} 分钟后或换时段自动恢复跟随日程。`,
+            };
+          } catch (err) {
+            return { ok: false, code: err.code || 'COTTAGE_ERROR', message: msg(err) };
+          }
+        }
+        case 'cottageSaveLayout': {
+          if (!this.cottageOn()) return { ok: false, message: '「鱼的家」模块当前已关闭。' };
+          const opts = args[0] && typeof args[0] === 'object' ? args[0] : {};
+          try {
+            const updated = await this.cottage().saveLayout({
+              items: opts.items,
+              reset: opts.reset === true,
+              revision: opts.revision,
+            });
+            return {
+              ok: true,
+              revision: updated.revision,
+              layout: updated.layout,
+              message: opts.reset === true ? '已恢复默认 16 件布置。' : '家具布置已保存。',
+            };
+          } catch (err) {
+            return { ok: false, code: err.code || 'COTTAGE_ERROR', message: msg(err) };
+          }
+        }
+        case 'cottageUpdateMeta': {
+          if (!this.cottageOn()) return { ok: false, message: '「鱼的家」模块当前已关闭。' };
+          const opts = args[0] && typeof args[0] === 'object' ? args[0] : {};
+          try {
+            const updated = await this.cottage().updateMeta({
+              note: opts.note,
+              wish: opts.wish,
+              revision: opts.revision,
+            });
+            return { ok: true, revision: updated.revision, note: updated.note, wish: updated.wish, message: '小屋备注与心愿已保存。' };
+          } catch (err) {
+            return { ok: false, code: err.code || 'COTTAGE_ERROR', message: msg(err) };
+          }
+        }
+        case 'cottageCustomArt': {
+          if (!this.cottageOn()) return { ok: false, message: '「鱼的家」模块当前已关闭。' };
+          const opts = args[0] && typeof args[0] === 'object' ? args[0] : {};
+          try {
+            const updated = await this.cottage().setCustomArt({
+              slot: opts.slot,
+              activity: opts.activity,
+              dataUrl: opts.dataUrl,
+              clear: opts.clear === true,
+              revision: opts.revision,
+            });
+            return {
+              ok: true,
+              revision: updated.revision,
+              customArt: updated.customArt,
+              message: opts.clear === true ? '已恢复默认素材。' : '自定义素材已保存。',
+            };
+          } catch (err) {
+            return { ok: false, code: err.code || 'COTTAGE_ERROR', message: msg(err) };
+          }
+        }
+        case 'cottageExport': {
+          if (!this.cottageOn()) return { ok: false, message: '「鱼的家」模块当前已关闭。' };
+          try {
+            return { ok: true, bundle: await this.cottage().exportBundle() };
+          } catch (err) {
+            return { ok: false, code: err.code || 'COTTAGE_ERROR', message: msg(err) };
+          }
+        }
+        case 'cottageImport': {
+          if (!this.cottageOn()) return { ok: false, message: '「鱼的家」模块当前已关闭。' };
+          const opts = args[0] && typeof args[0] === 'object' ? args[0] : {};
+          try {
+            const out = await this.cottage().importBundle(opts.data ?? opts.bundle ?? opts, {
+              replace: opts.replace === true,
+              revision: opts.revision,
+            });
+            return {
+              ok: true,
+              revision: out.state.revision,
+              migrated: out.migrated,
+              skipped: out.skipped,
+              unbundledArtRefs: out.unbundledArtRefs,
+              message: out.migrated.length ? `已导入：${out.migrated.join('、')}。` : '导入完成。',
+            };
+          } catch (err) {
+            return { ok: false, code: err.code || 'COTTAGE_ERROR', message: msg(err) };
+          }
         }
         default:
           return { ok: false, message: `今天面板没有这个方法：${method}` };

@@ -3,17 +3,21 @@ import { rhythmStrip } from '../insights.js';
 import { INSIGHT_CSS, VISUAL_CSS } from '../styles.js';
 import { svgNode } from '../shared.js';
 import { groupMealEntries, mealGroupContent } from '../shared.js';
+import { COTTAGE_CSS } from '../cottage/styles.js';
+import { createCottageWidget } from '../cottage/widget.js';
 export const todayPanel = {
   async mount(ctx) {
     const t = tableFor(ctx.language);
     const root = ctx.root;
     root.classList.add('feast');
     const style = el('style');
-    style.textContent = INSIGHT_CSS + CSS + VISUAL_CSS;
+    style.textContent = INSIGHT_CSS + CSS + VISUAL_CSS + COTTAGE_CSS;
     root.appendChild(style);
 
     const navHost = el('div', 'feast-date-navigation'); root.appendChild(navHost);
     const viewStatus = el('div', 'feast-feedback feast-view-status'); viewStatus.tabIndex = -1; viewStatus.setAttribute('role','status'); viewStatus.setAttribute('aria-live','polite'); root.appendChild(viewStatus);
+    const cottageHost = el('div', 'feast-cottage-host'); cottageHost.hidden = true; root.appendChild(cottageHost);
+    let cottageWidget = null;
     let wrap = el('div', 'feast-today-content'); root.appendChild(wrap);
     wrap.appendChild(el('div','feast-empty',t.loading));
     const memory = await viewMemory(ctx, 'today');
@@ -67,7 +71,7 @@ export const todayPanel = {
       const changeDraft = changeInputs && [changeInputs.startIn, changeInputs.endIn, changeInputs.actIn, changeInputs.categoryIn]
         .some((node) => node.value || node === document.activeElement);
       const threadInput = wrap.querySelector('input.feast-activity');
-      return Boolean(changeDraft || threadDraft || presetPreview || (threadInput && threadInput === document.activeElement));
+      return Boolean(changeDraft || threadDraft || presetPreview || (threadInput && threadInput === document.activeElement) || cottageWidget?.isEditing?.());
     };
 
     /** 改主意表单的三个输入框，点时间线时往里填。 */
@@ -78,6 +82,7 @@ export const todayPanel = {
     let tomorrowTimelineOpen = browse.tomorrowOpen === true;
     let controlsOpen = browse.controlsOpen === true;
     let pastOpen = browse.pastOpen === true;
+    let cottageCollapsed = browse.cottageCollapsed === true;
     let presetPreview = null;
     let presetMessage = '';
     let presetBad = false;
@@ -728,7 +733,7 @@ export const todayPanel = {
       if(staging||!alive()||!viewPainted)return;
       stashCurrent();
       const safePositions={};for(const [key,value]of Object.entries(positions).slice(-14))if((key==='today'||validViewDate(key))&&Number.isFinite(Number(value)))safePositions[key]=Math.max(0,Math.min(1e7,Number(value)));
-      memory.saveBrowse({mode:viewing?'history':'today',date:viewing||'today',month:calendarMonth,positions:safePositions,timelineOpen:todayTimelineOpen,tomorrowOpen:tomorrowTimelineOpen,controlsOpen,pastOpen,workDailyOpen,presetId});
+      memory.saveBrowse({mode:viewing?'history':'today',date:viewing||'today',month:calendarMonth,positions:safePositions,timelineOpen:todayTimelineOpen,tomorrowOpen:tomorrowTimelineOpen,controlsOpen,pastOpen,workDailyOpen,presetId,cottageCollapsed});
     }
     function setViewStatus(message='',bad=false,retry=null) {
       if(!alive())return;
@@ -1187,12 +1192,50 @@ export const todayPanel = {
       setViewScrollTop(root,wrap,scrollTop);
     }
 
+    function navigateFromCottage(key) {
+      const target = island(wrap, key);
+      if (key === 'controls' && target) { target.open = true; controlsOpen = true; rememberView(); }
+      if (key === 'timeline' && !todayTimelineOpen) target?.querySelector?.('.feast-timeline-toggle')?.click?.();
+      target?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    }
+    function syncCottage(nextData = data) {
+      if (nextData?.cottage?.enabled === false) {
+        if (cottageWidget) {
+          cottageWidget.dispose?.();
+          cottageWidget = null;
+          cottageHost.replaceChildren();
+        }
+        cottageHost.hidden = true;
+        return;
+      }
+      const show = Boolean(!viewing && nextData?.cottage?.enabled === true);
+      if (show) {
+        if (!cottageWidget) {
+          cottageWidget = createCottageWidget({
+            ctx,
+            language: ctx.language,
+            collapsed: cottageCollapsed,
+            onToggleCollapsed: (next) => { cottageCollapsed = Boolean(next); rememberView(); },
+            onRefresh: () => refresh({ saved: true }),
+            onQuickNav: navigateFromCottage,
+          });
+          cottageHost.appendChild(cottageWidget.element);
+        }
+        cottageHost.hidden = false;
+        cottageWidget.sync(nextData, { visible: true });
+      } else {
+        cottageHost.hidden = true;
+        cottageWidget?.sync?.(nextData, { visible: false });
+      }
+    }
+
     function render() {
       if(!alive()||staging)return;
       const scroll=viewPainted?viewScrollTop(root,wrap):(Number(positions[viewKey()])||0);
       const active = root.contains(document.activeElement) ? document.activeElement : null;
       const focusName = active?.getAttribute?.('aria-label') || active?.textContent;
       if(viewing)paintHistory();else paintFull();
+      syncCottage(data);
       if (active && !root.contains(active)) {
         const target = [...wrap.querySelectorAll('button,input,select,summary,[role="button"]')].find(node => (node.getAttribute('aria-label') || node.textContent) === focusName);
         (target || viewStatus).focus?.({preventScroll:true});
@@ -1202,7 +1245,7 @@ export const todayPanel = {
     }
     function passiveSnapshot(next) {
       latestDate=next.date||latestDate;
-      if(viewing){data=next;renderDateNavigation();return;}
+      if(viewing){data=next;syncCottage(next);renderDateNavigation();return;}
       if(data&&next.date!==data.date&&(hasDraft()||operating)){pendingDayData=next;setViewStatus(t.uiNewDay,false,()=>openDay(latestDate));renderDateNavigation();return;}
       if(!data||next.date!==data.date||next.enabled!==data.enabled){pendingDayData=null;data=next;render();return;}
       const previous=data;const live=wrap;const oldChange=changeInputs,oldDate=changeInputDate,oldDraft=draftNode;
@@ -1230,6 +1273,7 @@ export const todayPanel = {
       replace('thread-list',!equal(previous.threads,next.threads),operating);
       replace('free-plan',!equal([previous.freePlanSlots,previous.fillFreePending,previous.fillFreeAvailable],[next.freePlanSlots,next.fillFreePending,next.fillFreeAvailable]),operating);
       replace('free',!equal(previous.free,next.free),operating);
+      syncCottage(next);
       setViewScrollTop(root,live,scroll);renderDateNavigation();rememberView();
     }
     async function refresh({saved=false,passive=false}={}) {
@@ -1245,7 +1289,7 @@ export const todayPanel = {
         if(!pendingDayData)setViewStatus(actionNotice,actionBad);return true;
       }catch(err){if(alive()&&sequence===requestSequence){
         actionReadPending=actionReadPending||saved;
-        if(!data){wrap.replaceChildren();navHost.hidden=true;}
+        if(!data){wrap.replaceChildren();navHost.hidden=true;cottageHost.hidden=true;}
         const message=!data?t.uiInitialFailed:actionUncertain?t.uiActionUncertain:actionReadPending?t.uiSavedRefreshFailed:t.uiRefreshFailed;
         setViewStatus((actionBad&&actionNotice?actionNotice+' ':'')+message,true,()=>refresh());
         if(actionReadPending)lockActions();
@@ -1256,12 +1300,12 @@ export const todayPanel = {
     try{
       data=await ctx.invoke('list',[]);if(!alive())return{dispose(){disposed=true;}};latestDate=data.date;
       if(viewing&&viewing<latestDate){const target=viewing;viewing=null;await openDay(target);}else{viewing=null;render();}
-    }catch(err){if(alive()){wrap.replaceChildren();navHost.hidden=true;setViewStatus(t.uiInitialFailed,true,()=>refresh());}}
+    }catch(err){if(alive()){wrap.replaceChildren();navHost.hidden=true;cottageHost.hidden=true;setViewStatus(t.uiInitialFailed,true,()=>refresh());}}
     const ticker=ctx.interval?.(()=>{if(alive())void refresh({passive:true});},60_000);
     const scroller=viewScrollOwner(root,wrap);
     let scrollSaveHandle=null;
     const onScroll=()=>{scrollSaveHandle?.dispose?.();if(ctx.timeout)scrollSaveHandle=ctx.timeout(()=>{scrollSaveHandle=null;rememberView();},160);else rememberView();};scroller?.addEventListener?.('scroll',onScroll,{passive:true});
-    return{dispose(){if(disposed)return;stashCurrent();rememberView();disposed=true;requestSequence++;reviewSequence++;calendarSequence++;ticker?.dispose?.();scrollSaveHandle?.dispose?.();scroller?.removeEventListener?.('scroll',onScroll);for(const url of downloadUrls)URL.revokeObjectURL(url);downloadUrls.clear();}};
+    return{dispose(){if(disposed)return;stashCurrent();rememberView();disposed=true;requestSequence++;reviewSequence++;calendarSequence++;ticker?.dispose?.();scrollSaveHandle?.dispose?.();scroller?.removeEventListener?.('scroll',onScroll);cottageWidget?.dispose?.();for(const url of downloadUrls)URL.revokeObjectURL(url);downloadUrls.clear();}};
   },
 };
 

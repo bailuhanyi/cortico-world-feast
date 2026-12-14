@@ -59,6 +59,7 @@ export const toolsLifeMethods = {
   },
 
   lifeOn() {
+    this.syncHotCfg?.();
     return this.cfg?.lifeEnabled !== false;
   },
 
@@ -619,6 +620,7 @@ export const toolsLifeMethods = {
 
   async styleAction(opts = {}) {
     try {
+      this.syncHotCfg?.();
       if (opts.action === 'list') return { ok: true, presets: LIFE_PRESETS, canApply: Boolean(this.persist) };
       const preview = lifePresetPreview(this.cfg, opts.preset);
       if (opts.action === 'preview') return { ok: true, ...preview, canApply: Boolean(this.persist) };
@@ -630,6 +632,7 @@ export const toolsLifeMethods = {
         if (result === false || result?.ok === false) throw new Error(result?.message || '宿主未能保存生活设置。');
         Object.assign(this.cfg, patch);
         if (this.inputCfg && typeof this.inputCfg === 'object') Object.assign(this.inputCfg, patch);
+        if (this.inputCfgSeen && typeof this.inputCfgSeen === 'object') Object.assign(this.inputCfgSeen, patch);
       }
       return { ok: true, preset: opts.preset, changed: Object.keys(patch), message: '生活设置已保存。已有日程和工作规则保持原样。' };
     } catch (err) { return { ok: false, message: msg(err), stale: err.code === 'LIFE_PRESET_REVISION_MISMATCH' }; }

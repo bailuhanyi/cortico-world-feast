@@ -1,9 +1,9 @@
 # PROJECT_STATE · 鱼的每一天（cortico-world-feast）
 
-- **当前里程碑**：`v1.4.0` 🟢 **已验收结项**（菜单双轨推荐、含甜品饮品套餐、整桌直吃与面板同顿聚合展示）
-- **当前版本**：`1.4.0`
+- **当前里程碑**：`v1.5.0` **「鱼的家」2.5D 分层海边小屋迁移重构（阶段一～四 + 开关热生效 + 折叠栏）** 🟢 **用户已验收拍板，执行 Git 提交、升版与 npm 发包**
+- **当前版本**：`1.5.0`
 - **核心目录**：`E:\deep seek\feed-world`
-- **测试命令**：`cmd /c npm test`、`node tools/selfcheck.mjs`、`node tools/make-describe.mjs --check`、`node tools/build-webui.mjs --check`、`node tools/validate-dishes.mjs`
+- **测试命令**：`cmd /c npm test`、`node tools/selfcheck.mjs`、`node tools/make-describe.mjs --check`、`node tools/build-webui.mjs --check`、`node tools/validate-dishes.mjs`、`node tools/check-install.mjs`
 
 ## 👤 用户已拍板决策（2026-12-01）
 
@@ -99,3 +99,25 @@
   - **工单 1B（工具与饭点事件）**：`src/world/events.js` 饭点推送改为 1 套随机套餐 + 3~4 道多样单点；`src/world/tools-food.js`、`tool-decls.js`、`ENV_PROMPT.md`、`describe.json` 接入 `feast_menu` 双轨菜单、`feast_combo({ eat: true })` 与 `feast_eat({ dishes })`。
   - **工单 2（面板同顿聚合）**：`src/life/actual.js`（不改原 SHA-256 ID）与 `src/world/panels-rpc.js` 透传可选 `table`；`webui/shared.js`、`styles.js`、`panels/today.js`、`panels/history.js` 聚合同顿/同桌菜品并重新生成 `dist/webui.js`。
   - **主控全量集成验收（2026-12-10）**：`build-webui --check`、`make-describe --check`（19 工具 / 7 事件）、`validate-dishes`（28 组 / 824 道菜）、`selfcheck`（12/12，0 警告）与 `cmd /c npm test`（22/22 文件通过，含 `panels` 142/142）全部通过。
+
+## 📌 v1.5.0 2.5D 分层小屋「鱼的家」迁移重构（2026-12-14，🟢 已验收结项）
+
+- **👤 用户已拍板决策（2026-12-13）**：
+  1. **架构归属与独立性**：将「鱼的家」从「从0开始的肥鱼大冒险」迁移到「鱼的每一天」作为核心视觉入口，与日程、饮食、生活节律共用数据；两个插件保持独立安装、独立运行，不跨 World 读目录或写文件。
+  2. **美术与轻量技术路线**：沿用现有 Q 版海边小屋 2.5D 分层插画与 16 件家具/道具（含电视、电视柜、游戏主机、手柄）及原版鱼立绘；不重绘、不引入 3D 引擎、不擅自调用外部生图服务；优先使用轻量 Canvas 2D、WebP、按需加载与事件驱动渲染。
+  3. **统一活动状态与事实红线**：不另建固定时段作息表与日程竞争；活动优先级固定为 **主动陪伴互动 > 临时活动（可超时/换段自动恢复） > 当前有效日程（含外出识别） > 无日程默认行为**；严格区分「计划」「当前展示」「真实经历」，切活动与陪伴绝不伪造实际生活记录或大冒险行程。
+  4. **节律联动与功能边界**：复用现有 `lifeRhythm` 四档精力（饱满/平稳/有点累/犯困）与近期喜欢食物反馈，不新增独立情绪/饥饿/疲劳/好感数值；保留现有 5 面板架构，不新增多余面板；提供独立开关，关闭后不加载小屋素材且原功能不受影响。
+  5. **数据安全与迁移**：保持 v1.4.0 数据无损兼容；小屋布局采用独立存储 schema，拒绝直接把试玩 JSON 写入正式存档；旧版大冒险小屋通过用户主动导出/导入迁移备注、心愿与自定义素材；未经明确授权不提交 Git、不升版、不发布、不删旧数据。
+- **🔧 工人 / 实现备注（主控 + 微子代理分阶段完成，待用户真机验收）**：
+  - **素材与后端底座**：29 份运行 WebP/PNG 落盘 `assets/cottage/`（共 716.4 KB）；新增 `src/cottage/{catalog,activity,store,assets,index}.js`，并在 `src/config.js`（新增独立 `cottage` 配置组 3 项：`cottageEnabled`/`cottageMotion`/`cottageTempActivityMin`）、`src/world.js`、`src/world/panels-rpc.js`（新增 7 个 today 面板小屋 RPC 与独立 `cottage` 存储项）与 `install.ps1`（49 项同步、保留 UTF-8 BOM）完成接入；零新增工具、零新增提示词开销（`envPrompt` 保持 197 token 绿档）。
+  - **前端分层渲染与交互**：拆分 `webui/cottage/{geometry,effects,renderer,together,companion,editor,drawer,widget,styles}.js` 并接入 `webui/panels/today.js` 顶部持久化宿主（60 秒轮询不重置画布、行走或陪伴回合；关闭开关或查看往期自动停帧且零素材请求）；支持电视柜/电视/主机与茶几/手柄联动移动缩放、打游戏隐藏桌面手柄、安全走廊自主寻路、晨/昼/昏/夜光照与晴/阴/雨/雪拱窗天气、灯串/落地灯/床头灯/电视/主机光效、深色底板、备注心愿/4 槽位自定义素材与旧版大冒险导入迁移；重新打包 `dist/webui.js`（394.9 KB）。
+  - **全量自动化验证与视觉质检**：
+    - `node tools/build-webui.mjs --check`、`node tools/make-describe.mjs --check`（19 工具 / 7 事件）、`node tools/validate-dishes.mjs`（28 组 / 824 道菜）、`node tools/selfcheck.mjs`（13/13，0 警告）、`node tools/check-install.mjs`（49/49 一致，UTF-8 BOM）、`node tools/publish-check.mjs`（17 项通过，0 失败，解包 4.1 MB）；
+    - `npm test` **24/24 测试文件全绿**（含新增 `test/cottage.test.mjs` 7/7、`test/cottage-ui.test.mjs` 7/7、`test/panels.test.mjs` 142/142、`test/world.test.mjs` 89/89、`test/storage.test.mjs` 8/8 与 `test/life-world.test.mjs` 106/106 全通过；注：沙箱内 `fs.link` 受限的 3 份存储恢复测试已在沙箱外独立复核全绿）；
+    - 使用真实 Chromium（Headless Edge）实拍核验 `day-watching`、`night-gaming`、`rain-dusk`、`snow-morning`、`away`、`edit-dark` 及折叠/展开态共 8 组真实渲染图，确认透明轮廓无白边、拱窗天气严格裁切、夜间灯效/电视主机光效正常、打游戏隐藏桌面手柄、布置编辑框与深色底板无异常、收起态仅留单行状态条。
+  - **真机反馈热修与折叠优化（2026-12-14）**：
+    - 修复 Coo 设置页热关闭 `cottageEnabled` 后小屋仍显示的问题：`src/world.js` 与 `src/world/runtime.js` 新增 `syncHotCfg()` 增量同步宿主原地更新的 `ctx.cfg`，并在面板/日程/天气/提示词入口统一调用；`webui/panels/today.js` 在收到 `cottage.enabled === false` 时立即销毁小屋画布并清空宿主节点。
+    - 新增「鱼的家」折叠能力：`webui/cottage/widget.js`、`styles.js` 与 `webui/panels/today.js` 在小屋顶部栏新增「收起 / 展开小屋」按钮（双语），收起时自动退出布置模式、保留标题与状态徽章、暂停画布渲染且不请求小屋素材，并通过 `viewMemory` 跨刷新/切页记住折叠状态。
+- **📌 验收与发布记录（2026-12-14）**：
+  - [x] 用户在 Coo 实机完成分层小屋视觉、互动、热关闭开关与折叠栏验收
+  - [x] 用户明确拍板「提交 Git、升版，发包」，升级至 `v1.5.0` 并执行 Git 提交与 npm 发包

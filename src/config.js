@@ -140,6 +140,14 @@ export const DEFAULTS = Object.freeze({
   weatherCity: '',
   /** 多久刷一次真实天气（分钟）。一天变一两次就够，别把 open-meteo 当心跳打。 */
   weatherRefreshMin: 30,
+
+  // ---- 鱼的家（2.5D 分层海边小屋模块）----
+  /** 可选小屋模块总开关。关闭后不加载小屋素材、不渲染画布、不增加提示词开销，原日程与饮食功能不受影响。 */
+  cottageEnabled: true,
+  /** 是否启用小屋内的走动与柔和动态光效（关闭后按静态事件驱动重绘，省 CPU）。 */
+  cottageMotion: true,
+  /** 主人临时点家具切换活动后的自动恢复时长（分钟）；到时或日程切换时段后自动恢复跟随日程。 */
+  cottageTempActivityMin: 45,
 });
 
 const ZH = {
@@ -158,6 +166,7 @@ const ZH = {
     free: '她自己的时间',
     wardrobe: '生图联动',
     weather: '天气',
+    cottage: '鱼的家',
   },
   config: {
     title: '鱼的每一天',
@@ -251,6 +260,12 @@ const ZH = {
     weatherCityDesc: '填你自己的城市名，中文就行（如「上海」「贵阳」「成都」），鱼的每一天会去查经纬度再取当地天气。这是每个人各自的配置，不影响别人。留空 = 不提天气；填错查不到也静默跳过。不会自动探测你的 IP，也不会向外发你的位置以外的东西。',
     weatherRefreshMin: '多久看一次天气',
     weatherRefreshMinDesc: '隔多少分钟重取一次真实天气。30 分钟足够，改小没有意义还费接口。取不到就沿用上一次的；一次都没取到就一直不提天气。',
+    cottageEnabled: '启用「鱼的家」分层小屋',
+    cottageEnabledDesc: '在「今天」面板顶部展示 Q 版海边分层小屋，跟随日程与生活节律自主活动并支持家具布置与陪伴互动。关闭后不加载小屋素材与画布，原有日程、饮食和记录功能照常使用。',
+    cottageMotion: '小屋走动与动态光效',
+    cottageMotionDesc: '开启时，小鱼会在家具之间平滑走动并保留轻柔呼吸与窗外雨雪微动；关闭（或系统开启减少动态效果）时仅在状态变化时静态重绘，更省 CPU。',
+    cottageTempActivityMin: '临时活动自动恢复时间',
+    cottageTempActivityMinDesc: '点家具临时切换活动后，最长保持多少分钟；超时或日程进入下一时段时自动恢复跟随日程，避免永久覆盖。',
   },
   storage: {
     label: '吃过的记录',
@@ -259,6 +274,8 @@ const ZH = {
     combosNote: '这是主人自己攒的桌。清掉之后套餐面板只剩内置的那几套；她吃过的记录不受影响。',
     lifeLabel: '她的一天',
     lifeNote: '清掉之后今天和往期的日程、她写过的标题和心情都会重来；吃过的记录、口味画像和主人攒的套餐都不受影响。',
+    cottageLabel: '鱼的家布置与心愿',
+    cottageNote: '清掉之后家具恢复默认 16 件布置，房间备注、心愿和导入的自定义图片会一并清掉；吃过的记录、套餐与日程都不受影响。',
   },
 };
 
@@ -279,6 +296,7 @@ const EN = {
     free: 'Her own time',
     wardrobe: 'Image-gen link',
     weather: 'Weather',
+    cottage: 'Fish Cottage',
   },
   config: {
     title: 'Fish Every Day',
@@ -372,6 +390,12 @@ const EN = {
     weatherCityDesc: 'Your own city name, Chinese works fine (e.g. 上海, 贵阳, 成都); Fish Every Day resolves it to coordinates and fetches local weather. This is per-install config and does not affect other users. Blank = no weather; an unknown city is skipped silently. Your IP is never probed and nothing else about your location is sent.',
     weatherRefreshMin: 'Weather refresh interval',
     weatherRefreshMinDesc: 'How often to re-fetch real weather, in minutes. 30 is plenty; lower only wastes the API. A failure keeps the last snapshot; if none ever succeeded, weather stays unmentioned.',
+    cottageEnabled: 'Enable Fish Cottage',
+    cottageEnabledDesc: 'Show the 2.5D layered seaside cottage at the top of the Today panel, synced with her schedule and life rhythm with furniture placement and companion play. Turning it off skips loading cottage assets and canvas while keeping schedules, meals and records intact.',
+    cottageMotion: 'Cottage motion and ambient effects',
+    cottageMotionDesc: 'When on, she walks smoothly between furniture with gentle idle motion and window weather; when off (or with reduced motion), the canvas only redraws on state changes to save CPU.',
+    cottageTempActivityMin: 'Temporary activity auto-return',
+    cottageTempActivityMinDesc: 'Maximum minutes a clicked temporary activity lasts before automatically returning to follow her schedule (also resets when the next schedule block begins).',
   },
   storage: {
     label: 'Eating history',
@@ -380,6 +404,8 @@ const EN = {
     combosNote: 'Set meals you put together yourself. Clearing this leaves only the built-in sets; her eating history is untouched.',
     lifeLabel: 'Her day',
     lifeNote: 'Clearing this erases today and all past days, including titles and moods she wrote. Eating history, taste profile and your saved set meals are untouched.',
+    cottageLabel: 'Fish Cottage layout & notes',
+    cottageNote: 'Clearing this resets the 16 furniture pieces to default and clears cottage notes, wishes, and imported custom art. Eating history, set meals, and schedules are untouched.',
   },
 };
 
@@ -716,6 +742,27 @@ function configProperties(language = 'zh') {
           'x-suffix': units.minute,
           'x-hot': true,
         },
+        [`${K}.cottageEnabled`]: {
+          type: 'boolean',
+          title: t.cottageEnabled,
+          description: t.cottageEnabledDesc,
+          'x-hot': true,
+        },
+        [`${K}.cottageMotion`]: {
+          type: 'boolean',
+          title: t.cottageMotion,
+          description: t.cottageMotionDesc,
+          'x-hot': true,
+        },
+        [`${K}.cottageTempActivityMin`]: {
+          type: 'integer',
+          title: t.cottageTempActivityMin,
+          description: t.cottageTempActivityMinDesc,
+          minimum: 5,
+          maximum: 240,
+          'x-suffix': units.minute,
+          'x-hot': true,
+        },
   };
 }
 
@@ -755,6 +802,10 @@ export const CONFIG_GROUPS = Object.freeze([
   {
     key: 'weather',
     pick: (k) => k.startsWith('weather'),
+  },
+  {
+    key: 'cottage',
+    pick: (k) => k.startsWith('cottage'),
   },
 ]);
 

@@ -182,6 +182,9 @@ $defaults = [ordered]@{
   weatherEnabled     = $false
   weatherCity         = ''
   weatherRefreshMin  = 30
+  cottageEnabled     = $true
+  cottageMotion      = $true
+  cottageTempActivityMin = 45
 }
 if (-not (Test-Path $companionCfg)) {
   Say "WARN 没找到 $companionCfg（Coo 还没初始化过？先启动一次 Coo 再装）"
