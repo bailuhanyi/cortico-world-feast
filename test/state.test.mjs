@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test, report } from './harness.mjs';
 import {
-  dayIn, eatenMarkOf, eatenSince, eatenTodayText, eatCount, effectiveMealSlots, hmIn, lastEaten, markNudged,
+  dayIn, EATEN_KEEP, eatenMarkOf, eatenSince, eatenTodayText, eatCount, effectiveMealSlots, hmIn, lastEaten, markNudged,
   minutesIn, newState, nextMealText, normalizeState, parseSlots, planTick, recordEat, recordReaction, rollover,
   servedStillFresh, servedRemaining, setServed, skipToday, statusLine, WISHLIST_LIMIT,
 } from '../src/state.js';
@@ -275,6 +275,18 @@ test('新形状的 served 也照样读得回来', () => {
   assert.deepEqual(s.served.ids, ['a', 'b'], '去重');
   assert.equal(s.served.name, '我的桌');
   assert.equal(s.served.comboId, 'my-table');
+});
+
+test('饮食记录满了继续喂一口，陪吃仍然只统计开桌后真正吃的菜', () => {
+  const state = newState('2026-11-05');
+  const meal = { nowMs: 1000, dish: { id: 'rice' } };
+  for (let index = 0; index < EATEN_KEEP; index++) recordEat(state, meal);
+  Object.assign(state.together, { at: 1000, mark: state.eaten.length, company: 'pet' });
+  const count = () => eatenSince(state, state.together.at, { mark: state.together.mark });
+  recordEat(state, { ...meal, bite: true });
+  assert.equal(count(), 0);
+  recordEat(state, meal);
+  assert.equal(count(), 1);
 });
 
 test('同一毫秒里端上来的菜，不会被当成「已经吃过」', () => {

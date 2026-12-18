@@ -48,6 +48,8 @@ const normalizeState = (state) => {
     }
     if (!validDate(item.sourceDate)) fail('sourceDate 必须是合法的 YYYY-MM-DD 日期');
     if (!SOURCES.has(item.source)) fail('source 必须是 coo 或 owner');
+    if (item.meeting && (!SOURCES.has(item.meeting.proposedBy) || typeof item.meeting.confirmed !== 'boolean'
+      || !meetingTime(item.meeting.when))) fail('约定信息无效');
     if (!STATUSES.has(item.status)) fail('status 必须是 active、done 或 dropped');
     for (const field of ['createdAt', 'updatedAt']) {
       if (!Number.isFinite(item[field])) fail(`${field} 必须是有限时间戳数字`);
@@ -126,6 +128,9 @@ export function updateThread(state, { id, status, now } = {}) {
   const index = state.items.findIndex((item) => item.id === id);
   if (index < 0) throw new Error(`unknown thread id: ${id}`);
   if (state.items[index].status === status) return state;
+  const prior = state.items[index];
+  if (prior.meeting && (prior.status !== 'active' || status === 'active'
+    || (status === 'done' && !prior.meeting.confirmed))) throw new Error('只在双方确认并实际赴约后记录完成。');
   const items = state.items.map((item, i) => i === index ? { ...item, status, updatedAt } : item);
   const active = items.filter((item) => item.status === 'active');
   if (active.length > ACTIVE_LIMIT) throw new RangeError('最多只能保留 8 件进行中的小事。');
@@ -133,10 +138,40 @@ export function updateThread(state, { id, status, now } = {}) {
   return normalizeState({ ...state, items: [...active, ...history.slice(0, HISTORY_LIMIT)] });
 }
 
+function meetingTime(value) {
+  return value === 'rain' || value === 'later' || (typeof value === 'string' && validDate(value.slice(0, 10))
+    && /^\d{4}-\d\d-\d\d ([01]\d|2[0-3]):[0-5]\d$/.test(value));
+}
+
+export function arrangeMeeting(state, { action, text, id, when = 'later', source, now, date, hm }) {
+  normalizeState(state);
+  const local = `${date} ${hm}`;
+  if (action !== 'agree' && (!meetingTime(when) || (when.includes(' ') && when <= local))) {
+    throw new Error('请选未来的本地时间 YYYY-MM-DD HH:mm、rain（下雨时）或 later（改天）。');
+  }
+  if (action === 'propose') {
+    const next = addThread(state, { text, source, now, sourceDate: date, sourceActivity: source === 'owner' ? '我提的邀请' : '她提的邀请' });
+    if (next === state) throw new Error('这件事已留过，先看看原来的记录。');
+    next.items.at(-1).meeting = { proposedBy: source, when, confirmed: false };
+    return normalizeState(next);
+  }
+  const item = state.items.find(entry => entry.id === id && entry.status === 'active');
+  if (!item?.meeting) throw new Error('这次邀请有变化，请重新查看。');
+  let replacement;
+  if (action === 'agree') {
+    if (item.meeting.proposedBy === source || item.meeting.confirmed) throw new Error('要等另一方明确答应，不能替对方确认。');
+    if (item.meeting.when.includes(' ') && item.meeting.when < local) throw new Error('原来的时间已经过去，可以另约时间。');
+    replacement = { ...item, updatedAt: now, meeting: { ...item.meeting, confirmed: true } };
+  } else {
+    replacement = { ...item, updatedAt: now, id: randomUUID(), meeting: { proposedBy: source, when, confirmed: false } };
+  }
+  return normalizeState({ items: state.items.map(entry => entry === item ? replacement : entry) });
+}
+
 /** A short invitation cue; evidence is explicitly not proof of completion. */
 export function threadHint(state) {
   normalizeState(state);
-  const active = state.items.filter((item) => item.status === 'active');
+  const active = state.items.filter((item) => item.status === 'active' && !item.meeting);
   if (!active.length) return '';
   const lines = active.map((item) => `- [${item.id}] ${item.text}（${item.sourceDate}；仅关联线索）`);
   return `可继续也可不选的小事，不催促、不把计划当完成：\n${lines.join('\n')}\n明确完成或放下时用 feast_life_thread 的 done/drop，并传 id。`;

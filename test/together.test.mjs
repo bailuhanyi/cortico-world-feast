@@ -92,6 +92,28 @@ test('开席：重置这一顿的痕迹，记住谁起的头，把挂着的邀�
   assert.equal(t2.starter, 'owner', '默认是主人起的头');
 });
 
+test('陪吃方式只属于当前这一桌，旧档和损坏字段按普通桌处理', () => {
+  for (const raw of [{ at: T0 }, { at: T0, company: 'unknown', mark: -3 }, { at: 0, company: 'pet', mark: 5 }]) {
+    const restored = normalizeTogether(raw);
+    assert.equal(restored.company, '');
+    assert.equal(restored.mark, null);
+  }
+  for (const company of ['owner', 'pet']) {
+    const table = startTogether(newTogether(), { nowMs: T0, company, mark: 8 });
+    const restored = normalizeTogether(table);
+    assert.equal(togetherView(restored, { nowMs: T0 }).company, company);
+    assert.equal(restored.mark, 8);
+    addBack(restored, { nowMs: T0, dish: dish('a') });
+    finishTogether(restored, { nowMs: T0 + MIN });
+    assert.equal(restored.company, '');
+    assert.equal(restored.mark, null);
+    assert.equal(togetherView(restored, { nowMs: T0 + MIN }).backPending, null);
+    startTogether(restored, { nowMs: T0 + MIN });
+    assert.equal(restored.company, '');
+    assert.deepEqual(restored.back, []);
+  }
+});
+
 test('喂一口：这一顿记得住第几口，同一道喂两次算两口', () => {
   const t = newTogether();
   startTogether(t, { nowMs: T0 });

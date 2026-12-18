@@ -225,8 +225,9 @@ function queryOrder(pool, query) {
     const name = d.name.toLowerCase();
     const alias = d.alias.toLowerCase();
     if (name === q || alias === q) return 0;
-    if (name.startsWith(q) || alias.startsWith(q)) return 1;
-    return 2;
+    if (name.startsWith(q) || name.endsWith(q)) return 1;
+    if (name.includes(q) || alias.startsWith(q)) return 2;
+    return alias.includes(q) ? 3 : 4;
   };
   return pool.map((dish, index) => ({ dish, index, score: score(dish) }))
     .sort((a, b) => a.score - b.score || a.index - b.index)

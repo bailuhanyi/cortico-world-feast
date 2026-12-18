@@ -59,6 +59,7 @@ export function cleanDay(raw, date, opts = {}) {
       at: Number(c.at) || Date.now(),
       by: str(c.by, 20) || 'coo',
       note: str(c.note, 120),
+      ...(str(c.nowLocation, 30) ? { nowLocation: str(c.nowLocation, 30) } : {}),
     }))
     : [];
   return {
@@ -197,12 +198,24 @@ export function playPath(dataDir, date) {
 export async function readPlay(dataDir, date) {
   if (!isDateKey(date)) return null;
   const raw = await readStoredJson(playPath(dataDir, date));
-  return raw === null ? null : cleanPlay(raw, date);
+  if (raw === null) return null;
+  if ((raw.date !== undefined && raw.date !== date) || (raw.done !== undefined && !Array.isArray(raw.done))) {
+    throw new Error(`活动记录结构无效，已保留 ${date} 原档。`);
+  }
+  const play = cleanPlay(raw, date);
+  if (raw.done?.some((entry, index) => !entry || typeof entry.activity !== 'string' || !entry.activity.trim()
+    || !Number.isSafeInteger(Number(entry.at)) || (entry.moment && !play.done[index]?.moment)
+    || (entry.phase && entry.phase !== play.done[index]?.phase)
+    || (entry.piece && (entry.piece !== play.done[index]?.piece || !play.done[index]?.note)))) {
+    throw new Error(`活动记录存在无法辨认的条目，已保留 ${date} 原档。`);
+  }
+  return play;
 }
 
 export async function writePlay(dataDir, play) {
   if (!play || !isDateKey(play.date)) throw new Error('写自由时间记录要先有合法日期');
   const file = playPath(dataDir, play.date);
+  await readPlay(dataDir, play.date);
   await mkdir(lifeDir(dataDir), { recursive: true });
   await writeStoredJson(file, play);
   return play;

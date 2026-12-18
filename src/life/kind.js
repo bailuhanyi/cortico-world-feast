@@ -72,3 +72,8 @@ export function categoryOf(item) {
   return 'personal';
 }
 
+export function isReturnTrip(item) {
+  return categoryOf(item) === 'personal' && classifyItem(item) === 'free'
+    && /往家(?:里)?(?:走|赶|去)|回家(?:的)?(?:路上|途中)|走回家|坐车回家|^回家$|^返程$|^返家$/.test(activityOf(item));
+}
+

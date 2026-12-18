@@ -1,17 +1,28 @@
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readStoredJson } from '../storage.js';
-import { readThreads, writeThreads, addThread, updateThread } from '../life/threads.js';
+import { readThreads, writeThreads, addThread, updateThread, arrangeMeeting } from '../life/threads.js';
+import { sharedTables } from '../household.js';
 import { actualForDate } from '../life/actual.js';
+import {
+  annotateActualSharedDates,
+  buildDayDiary,
+  readJournalFavorites,
+  resolveJournalFavorites,
+} from '../life/journal.js';
 import { lifeRhythm } from '../life/rhythm.js';
-import { freeRhythmLine } from '../life/free.js';
+import { departureChange, freeRhythmLine, invitationKind, mealLocationChange, outingDestination, scheduleForPlay } from '../life/free.js';
+import { isReturnTrip } from '../life/kind.js';
 import { LIFE_PRESETS, lifePresetPreview, assertLifePresetRevision } from '../life/presets.js';
 import { DEFAULTS, EVENT_LIFE_MOMENT, EVENT_LIFE_PLAN, text } from '../config.js';
+import { intentionOnly, sessionUpdate, phaseLabel } from '../life/moments.js';
+import { attachPiece } from '../life/album.js';
 import { addDays, applyChange, classifyItem, cleanDay, cleanMealSlots, dateLabel, dayTypesFor, dayText, findItem, isAsleepActivity, isDateKey, isWorkDayType, MAX_OWN_MEAL_SLOTS, momentLine, newPlay, normalizePlan, nowText, parseClock, pendingDay, pickDayType, playDoneText, readDay, readPlay, removeWorkEvents, isWorkEvent, workScheduleKey, categoryOf, validCategory, clock, recordPlay, segmentKey, skipFreeToday, linkedMenu, storyLinkOn, STORY_RECORD_TAIL, writeDay, writePlay, zonedNow } from '../life/index.js';
-import { emptyWardrobe, enrichItems, loadWardrobe } from '../life/wardrobe.js';
 import { weatherFreeHint, weatherShort } from '../weather.js';
 import { dayIn } from '../state.js';
+import { tableFact } from '../together.js';
 
 export const toolsLifeMethods = {
   lifeMaxItems() {
@@ -69,23 +80,6 @@ export const toolsLifeMethods = {
     return Array.isArray(slots) && slots.length ? slots : null;
   },
 
-  wardrobeOn() {
-    return this.lifeOn() && this.cfg?.lifeWardrobeOn !== false;
-  },
-
-  wardrobeAutoOutfit() {
-    return this.cfg?.lifeWardrobeAutoOutfit !== false;
-  },
-
-  async refreshWardrobe() {
-    if (!this.wardrobeOn()) { this.wardrobe = emptyWardrobe(); return; }
-    try {
-      this.wardrobe = await loadWardrobe(this.dataDir, { cfgDir: this.cfg?.lifeWardrobeDir });
-    } catch {
-      this.wardrobe = emptyWardrobe();
-    }
-  },
-
   async lifeAskAgain(now, { retry = false } = {}) {
     const z = zonedNow(this.timezone, now);
     const date = addDays(z.date, 1);
@@ -140,8 +134,12 @@ export const toolsLifeMethods = {
     const i = findItem(this.lifeToday, z.minute);
     const cur = this.lifeToday.items[i];
     if (!cur || isAsleepActivity(cur)) return '';
+    if (this.ateDuringMeal(this.lifeToday, i, now)) return '这段已有实吃记录，别凭用餐计划推断现在的位置或动作。';
+    if (isReturnTrip(cur)) return '原计划这会儿返程，实际位置以你知道的为准。';
     const where = cur.scene || cur.location ? `（${cur.scene || cur.location}）` : '';
-    return `你这会儿本来在${cur.activity}${where}，正好到饭点了。`;
+    const moment = this.liveMoment(now, cur);
+    return moment ? `刚才开始了${moment.activity}，这会儿到饭点了。`
+      : `原安排是${cur.activity}${where}，这会儿到饭点了。`;
   },
 
   async lifeRhythm(now, { today = this.lifeToday, play, threads } = {}) {
@@ -156,18 +154,59 @@ export const toolsLifeMethods = {
     }
     const eaten = this.stateLoaded ? this.state?.eaten : [];
     return lifeRhythm({
-      today, tz: this.timezone, nowMs: now, threads,
-      actual: actualForDate(eaten, play, date, this.timezone),
-      todayMeals: eaten, todayReactions: this.stateLoaded ? this.state?.reactions : [],
+      today, tz: this.timezone, nowMs: now, threads, moment: this.liveMoment(now, this.lifeNow(now).item, play),
+      actual: actualForDate(eaten, play, date, this.timezone, now),
+      todayMeals: eaten, shared: this.stateLoaded ? sharedTables(this.state, now) : [],
+      todayReactions: this.stateLoaded ? this.state?.reactions : [],
     });
   },
 
   async lifeNowTool() {
     if (!this.lifeOn()) return { text: '「她的一天」现在关着。' };
     const now = this.now();
-    const rhythm = await this.lifeRhythm(now);
+    const date = dayIn(this.timezone, now);
+    const today = this.lifeToday?.date === date ? this.outingView(this.lifeToday, now) : null;
+    const rhythm = await this.lifeRhythm(now, { today });
+    const current = today?.items[findItem(today, zonedNow(this.timezone, now).minute)];
+    const play = this.play?.date === date ? this.play : null;
+    const actual = actualForDate(this.stateLoaded ? this.state.eaten : [], play, date, this.timezone, now);
+    const moment = this.liveMoment(now, current, play);
+    const lines = [nowText({ today, cfg: this.cfg, tz: this.timezone, nowMs: now, rhythm, actual, moment })];
+    const place = this.confirmedPlace(now, current);
+    if (place) lines.push(place);
+    if (this.state?.together?.at) lines.push(tableFact(this.state.together));
+    if (this.stateLoaded) {
+      const home = this.homeView(now);
+      if (home.wish) lines.push(`还想吃：${home.wish.text}（尚未确认吃过）。`);
+      if (home.foods.length) lines.push(`有留食，用 feast_together look 核对。${this.savedFoodHint(now, home)}`);
+    }
+    try {
+      const meetings = this.meetingViews(await readThreads(this.dataDir), now);
+      for (const item of meetings.filter(entry => entry.ready || (!entry.confirmed && entry.proposedBy === 'owner')).slice(0, 2)) {
+        lines.push(`${item.ready ? '现在有机会赴约' : '主人提议，还没约好'}「${item.text}」(${item.when})。可用 feast_life_thread list 查看，不催促。`);
+      }
+    } catch (err) { this.host?.log?.warn?.('约定暂不可读', { err: msg(err) }); }
+    if (moment?.joinedAt) lines.push('主人曾加入这次活动，不推断是否仍在或已完成。');
+    if (moment?.threadId) {
+      try {
+        const thread = await this.activeThread(moment.threadId);
+        const [progress] = await this.linkedProgress(play, { items: [thread] }, now);
+        const last = progress?.lastNote;
+        lines.push(`小事「${thread.text}」 threadId=${moment.threadId}${last ? `，${last.date} 记到「${last.text.slice(0, 72)}」` : ''}。`);
+      } catch (err) {
+        this.host?.log?.warn?.('鱼的每一天：未附加活动进度', { err: msg(err) });
+      }
+    }
+    if (storyLinkOn(this.cfg) && classifyItem(current) === 'free' && categoryOf(current) === 'personal') {
+      if (current.activity === '出门' || current.activity === '准备出门') {
+        if (current.activity === '准备出门') lines.push('这只是临时安排。确认已出发后用 feast_life_start 传实际目的地保存。');
+        lines.push('到家后想记这趟就用 feast_life_play，nowLocation 填「家」。不记账时用 feast_life_start({destination:"家"})。');
+      } else if (!isReturnTrip(current)) {
+        lines.push('确定现在出门时，先用 feast_life_start({destination:"目的地名称"}) 改当段，再用可用的 fun_go。只查地点或考虑去哪里时不改。');
+      }
+    }
     return {
-      text: nowText({ today: this.lifeToday, cfg: this.cfg, tz: this.timezone, nowMs: now, rhythm }),
+      text: lines.join('\n'),
       rhythm,
     };
   },
@@ -230,9 +269,10 @@ export const toolsLifeMethods = {
 
   async lifeViewTool(args) {
     if (!this.lifeOn()) return { text: '「她的一天」现在关着。' };
-    const date = this.lifeDate(args?.date, this.now());
+    const now = this.now();
+    const date = this.lifeDate(args?.date, now);
     if (!date) return { text: '日期用 today / tomorrow 或 YYYY-MM-DD。', failed: true };
-    return { text: dayText(await readDay(this.dataDir, date), { terse: this.terseReceipts() }) };
+    return { text: dayText(this.outingView(await readDay(this.dataDir, date), now), { terse: this.terseReceipts() }) };
   },
 
   async lifePlanTool(args) {
@@ -267,11 +307,6 @@ export const toolsLifeMethods = {
     } catch (err) {
       return { text: `[记日程失败] ${msg(err)}`, failed: true };
     }
-    // 生图联动：库非空且开关开着时，按习惯补 outfit / 归一 scene 正名。
-    // 只补空槽，不覆盖她自己填的；库读不到就是空库，enrichItems 直接原样返回。
-    if (this.wardrobeOn() && this.wardrobeAutoOutfit()) {
-      day = { ...day, items: enrichItems(day.items, this.wardrobe) };
-    }
     // 0.10.0：这一天的饭点和上不上班可以一起交回（她写的时候顺手定，比事后再改省一次往返）。
     // 写歪了就整份拒掉并说清楚——静默丢掉她定的档位，她不会知道那天其实按默认叫的。
     if (args?.mealSlots !== undefined) {
@@ -302,12 +337,11 @@ export const toolsLifeMethods = {
     };
   },
 
-  async lifeAdjustTool(args, { fromOwner = false } = {}) {
+  async lifeAdjustTool(args, { fromOwner = false, now = this.now(), currentDay, nowLocation } = {}) {
     if (!this.lifeOn()) return { text: '「她的一天」现在关着。', failed: true };
-    const now = this.now();
     const date = this.lifeDate(args?.date, now);
     if (!date) return { text: 'date 要用 today / tomorrow 或 YYYY-MM-DD。', failed: true };
-    const day = await readDay(this.dataDir, date);
+    const day = currentDay ?? await readDay(this.dataDir, date);
     if (!day?.items?.length) return { text: '这一天还没有日程，等她写好再改。', failed: true };
 
     const z = zonedNow(this.timezone, now);
@@ -357,13 +391,14 @@ export const toolsLifeMethods = {
     }
     const note = cancel
       ? `${args.start}–${args.end} 不去了`
-      : `${args.start}–${args.end} 改成${args.activity}`;
+      : `${args.start}–${args.end} 改成${args.activity}${args.activity === '出门' && args.location ? `（${args.location}）` : ''}`;
     const changed = cleanDay({
       ...day,
       items,
       source: day.source === 'pending' ? 'manual' : day.source,
       by: fromOwner ? 'owner' : 'coo',
-      changes: [...(day.changes ?? []), { at: now, by: fromOwner ? 'owner' : 'coo', note }],
+      changes: [...(day.changes ?? []), { at: now, by: fromOwner ? 'owner' : 'coo', note,
+        ...(nowLocation && args.start === z.hm && args.location === nowLocation ? { nowLocation } : {}) }],
     }, date, { maxItems: this.lifeMaxItems(), types: this.lifeDayTypes() });
     await this.commitLifeDay(changed, now);
 
@@ -399,6 +434,11 @@ export const toolsLifeMethods = {
   async commitLifeDay(day, now) {
     await writeDay(this.dataDir, day);
     this.cacheLifeDay(day, now);
+    if (day === this.lifeToday) {
+      this.outingPreview = null;
+      if (!this.liveMoment(now, this.lifeNow(now).item)) await this.interruptMoment(now);
+      this.notifyToday();
+    }
     await this.lifeResync(now);
     return day;
   },
@@ -421,24 +461,48 @@ export const toolsLifeMethods = {
   },
 
   lifeNow(now) {
-    const today = this.lifeToday;
-    if (!today?.items?.length) return { item: null, kind: 'none', where: '' };
+    const today = this.outingView(this.lifeToday, now);
     const z = zonedNow(this.timezone, now);
+    if (today?.date !== z.date || !today?.items?.length) return { item: null, kind: 'none', where: '' };
     const item = today.items[findItem(today, z.minute)] ?? null;
-    const kind = classifyItem(item);
+    const kind = invitationKind(item);
     if (!item || kind === 'asleep') return { item, kind, where: '' };
     const place = item.scene || item.location;
     return { item, kind, where: `${item.activity}${place ? `（${place}）` : ''}` };
   },
 
+  ateDuringMeal(day, index, now) {
+    const item = day?.items[index];
+    if (!item || categoryOf(item) !== 'meal' || !this.stateLoaded || this.state.together?.at) return false;
+    let first = index;
+    while (first > 0 && day.items[first - 1].activity === item.activity && categoryOf(day.items[first - 1]) === 'meal') first--;
+    const meal = this.state.eaten.findLast(entry => !entry.bite && entry.at <= now);
+    if (!meal) return false;
+    const local = zonedNow(this.timezone, meal.at);
+    return local.date === day.date && local.hm >= day.items[first].start;
+  },
+
   async lifePlayTool(args) {
     if (!this.lifeOn()) return { text: '「她的一天」现在关着。', failed: true };
+    if (intentionOnly(args?.activity)) return { text: '这听起来还是打算。想留着可以用 feast_life_thread，发生后再记。', failed: true };
+    if (args?.nowLocation !== undefined && (typeof args.nowLocation !== 'string' || args.nowLocation.length > 30 || /[\r\n]/.test(args.nowLocation))) {
+      return { text: 'nowLocation 请填 30 字以内的实际地点，不确定可省略。', failed: true };
+    }
     const now = this.now();
     const z = zonedNow(this.timezone, now);
-    const current = await this.freePlay(now);
+    let current = await this.freePlay(now);
     let entry;
     let next;
     try {
+      if (this.freePendingSave && !await this.flushFreeReminder()) throw new Error('活动暂未保存，请稍后再试。');
+      const stored = await readPlay(this.dataDir, z.date) ?? newPlay(z.date);
+      if (!isDeepStrictEqual(stored, current)) {
+        this.play = current = stored;
+        this.liveAt = null;
+        this.invalidateCalendar(z.date);
+        this.notifyToday();
+        if (args.phase !== undefined) throw new Error('活动记录已变化，请重新核对。');
+      }
       // Build a detached candidate first: a failed atomic write must not mutate the live cache.
       next = { ...current, done: [...(current.done ?? [])] };
       entry = recordPlay(next, { nowMs: now, activity: args?.activity, note: args?.note, sourceRef: args?.sourceRef });
@@ -446,14 +510,54 @@ export const toolsLifeMethods = {
         const receipt = { ok: true, deduped: true, entry: { ...entry } };
         return { text: JSON.stringify(receipt), ...receipt };
       }
+      if (args.phase !== undefined) {
+        const { item } = this.lifeNow(now);
+        const live = this.liveMoment(now, item, current);
+        const end = Math.floor(now / 60000) * 60000 + (parseClock(item?.end) - z.minute) * 60000;
+        sessionUpdate(live, entry, args, end);
+      }
+      if (args.piece !== undefined) attachPiece(entry, args, storyLinkOn(this.cfg));
+      const threadId = args.threadId ?? entry.threadId;
+      if (threadId !== undefined) entry.threadId = (await this.activeThread(threadId)).id;
       await writePlay(this.dataDir, next);
     } catch (err) {
       return { text: `[记账失败] ${msg(err)}`, failed: true };
     }
     this.play = next;
+    this.liveAt = entry.phase === 'continue' ? now : null;
     if (this.freePendingSave === current) this.freePendingSave = null;
     this.invalidateCalendar(z.date);
-    return { text: playDoneText({ entry, play: next, cfg: this.cfg, nowHm: z.hm }) };
+    if (entry.phase) {
+      this.notifyToday();
+      const tail = entry.phase === 'continue' ? '仍在进行。' : '未标记整件事完成。';
+      return { text: `已记下${phaseLabel(entry)}${entry.activity}。${tail}` };
+    }
+    const text = playDoneText({ entry, play: next, cfg: this.cfg, nowHm: z.hm });
+    const reported = outingDestination(args.nowLocation);
+    if (this.returnCheck && storyLinkOn(this.cfg) && reported !== '家') {
+      this.notifyToday();
+      return { saved: true, scheduleSynced: false,
+        text: `${text}\n只记了经历，未改地点。请核对刚才的 fun_home 回执，若已到家立即用 feast_life_start({"destination":"家"}) 同步；仍在外按实际地点调整，不确定不改，勿重复记账。` };
+    }
+    try {
+      const day = await readDay(this.dataDir, z.date);
+      const index = findItem(day, z.minute);
+      const change = index >= 0 && scheduleForPlay(entry, reported, day.items[index], day.items[index + 1], z.hm,
+        this.ateDuringMeal(day, index, now));
+      if (!change) {
+        this.notifyToday();
+        return { text };
+      }
+      const result = await this.lifeAdjustTool(change, { now, currentDay: day, nowLocation: reported });
+      if (result.failed) throw new Error(result.text);
+      if (reported === '家') this.returnCheck = false;
+      const place = categoryOf(change) === 'meal' && change.location ? `（${change.location}）` : '';
+      return { text: `${text}\n已同步 ${change.start}–${change.end} 的安排为「${change.activity}${place}」。` };
+    } catch (err) {
+      this.notifyToday();
+      this.host?.log?.warn?.('鱼的每一天：活动已保存，日程未同步', { err: msg(err) });
+      return { text: `${text}\n活动已保存，无需重复记账。日程未同步，可用 feast_life_adjust 单独调整。`, saved: true, scheduleSynced: false };
+    }
   },
 
   async skipFreeReminder(now) {
@@ -462,6 +566,8 @@ export const toolsLifeMethods = {
     skipFreeToday(next);
     await writePlay(this.dataDir, next);
     this.play = next;
+    if (next.done.at(-1)?.moment?.source === 'local') this.liveAt = null;
+    this.notifyToday();
     if (this.freePendingSave === current) this.freePendingSave = null;
     this.invalidateCalendar(next.date);
   },
@@ -479,7 +585,30 @@ export const toolsLifeMethods = {
   async lifeFreeStartTool(args) {
     if (!this.lifeOn()) return { text: '「她的一天」现在关着。', failed: true };
     const now = this.now();
+    if (args.activity !== undefined || args.threadId !== undefined) return this.startChosenMoment(args, now);
     const z = zonedNow(this.timezone, now);
+    if (args?.destination !== undefined) {
+      const place = outingDestination(args.destination);
+      if (!place) return { text: 'destination 请填 1–30 字的地点名。', failed: true };
+      const day = await readDay(this.dataDir, z.date);
+      const index = findItem(day, z.minute);
+      const current = day?.items[index];
+      const change = departureChange(current, place, z.hm) ?? (place === '家'
+        ? mealLocationChange(current, day?.items[index + 1], place, z.hm, this.ateDuringMeal(day, index, now)) : null);
+      if (!change) {
+        if (classifyItem(current) !== 'free' || categoryOf(current) !== 'personal') {
+          return { text: '现在没有可调整的个人时段，日程未改。', failed: true };
+        }
+        return { text: `这段已经是${current.activity}（${place}），没有重复改动或记账。`, unchanged: true };
+      }
+      if (place === '家' && isReturnTrip(day.items[index + 1])) change.end = day.items[index + 1].end;
+      const result = await this.lifeAdjustTool(change, { now, currentDay: day, nowLocation: place === '家' ? place : '' });
+      if (result.failed) return result;
+      this.returnCheck = false;
+      const tail = place === '家' ? '已到家，未新增活动记录。'
+        : '只改了日程，未记账。如果没能出发，用 feast_life_adjust 恢复原安排。实际到家后，想记这一趟就用 feast_life_play，nowLocation 填「家」，sourceRef 用行程 ID。不记账也可用 feast_life_start({destination:"家"}) 同步到家。';
+      return { text: `${change.start}–${change.end} ${change.activity}（${place}）。${tail}` };
+    }
     // 走 #freePlay 而不是内存缓存：lifeFreeSlots 留空时 #freeTick 会提前 return，
     // 这个缓存就永远不会加载，回执会一直说「今天已经记了 0 件」。
     const play = await this.freePlay(now);
@@ -499,14 +628,15 @@ export const toolsLifeMethods = {
     const head = kind === 'free' || kind === 'none'
       ? `行，现在就是你自己的时间${mood}——不用等下一档。`
       : kind === 'asleep'
-        ? `行，这会儿你在${item?.activity ?? '睡觉'}${mood}——想记就记一句，不记也没关系，不用等下一档。`
-        : `行，这会儿你在${at || '忙'}${mood}——想动随时能动，不用等下一档。`;
+        ? `原安排是${item?.activity ?? '睡觉'}${mood}，想记就记一句，不记也没关系。`
+        : `原安排是${at || '忙'}${mood}，想动随时能动，不用等下一档。`;
     const lines = [
       head,
       `今天已经记了 ${done} 件。`,
       ...(wshort ? [`外面这会儿：${wshort}。`] : []),
       '下面只是个例子，不照着也行；想到什么就做什么，什么都不做也可以：',
       menu,
+      ...(kind === 'free' ? [await this.choiceHint(now, play)] : []),
       freeRhythmLine({ rhythm, cfg: this.cfg, kind }),
       ...(whint ? [whint] : []),
       storyLinkOn(this.cfg) ? STORY_RECORD_TAIL : '做完随手用 feast_life_play 记一笔。不记也没关系，记只是给你自己攒。',
@@ -590,10 +720,72 @@ export const toolsLifeMethods = {
     return { text: lines.join('\n') };
   },
 
+  meetingViews(threads, now, days = [this.lifeToday]) {
+    const clockNow = zonedNow(this.timezone, now);
+    const code = Number(this.weather?.code);
+    const raining = this.weather?.ok && this.weatherOn() && this.weatherVerifiedCity === this.cfg.weatherCity
+      && this.weatherVerifiedAt === this.weatherAt && now >= this.weatherVerifiedAt && now - this.weatherVerifiedAt < 3600000
+      && ((code >= 51 && code <= 67) || (code >= 80 && code <= 82) || (code >= 95 && code <= 99));
+    const invitations = threads.items.filter(entry => entry.meeting && entry.status === 'active');
+    return invitations.map(({ id, text, meeting }) => {
+      const { when, confirmed } = meeting;
+      const timed = when.includes(' ');
+      const date = timed ? when.slice(0, 10) : clockNow.date;
+      const minute = timed ? parseClock(when.slice(11)) : clockNow.minute;
+      const due = timed ? date === clockNow.date && clockNow.minute >= minute && clockNow.minute - minute < 60
+        : when === 'rain' && raining;
+      const day = days.find(plan => plan?.date === date && plan.items?.length);
+      const item = day?.items[findItem(day, minute)];
+      const current = due && day?.items[findItem(day, clockNow.minute)];
+      const busy = [item, current].find(slot => slot && ['busy', 'asleep'].includes(classifyItem(slot)));
+      const overlap = timed && invitations.find(other => other.id !== id && other.meeting.confirmed && other.meeting.when === when);
+      const conflict = timed || due ? busy?.activity || overlap?.text || '' : '';
+      return { id, text, ...meeting, conflict, ready: Boolean(confirmed && due && !conflict) };
+    });
+  },
+
+  nextMeetingCue(threads, now) {
+    const entries = this.meetingViews(threads, now);
+    const local = zonedNow(this.timezone, now);
+    const match = entries.find(item => item.ready && !item.offered && !this.shownMeetings?.has(item.id));
+    if (match) return { id: match.id, key: match.id,
+      text: `约过「${match.text}」${match.when === 'rain' ? '，现在有雨' : '，现在到了约的时间'}。可以自然提起一次，也可以不提。未赴约，不自动改日程。` };
+    const proposal = entries.find(item => item.proposedBy === 'owner' && !item.confirmed && !item.presented
+      && !this.shownMeetings?.has(`ask-${item.id}`) && (!item.when.includes(' ') || item.when >= `${local.date} ${local.hm}`));
+    if (!proposal) return null;
+    return { id: proposal.id, key: `ask-${proposal.id}`, proposal: true,
+      text: `主人提了一个共同邀请，还没约好。可用 feast_life_thread list 查看，自愿 agree、move 或 drop，不必主动打扰。` };
+  },
+
+  async rememberMeetingCue(cue) {
+    const threads = await readThreads(this.dataDir);
+    const item = threads.items.find(entry => entry.id === cue.id && entry.status === 'active');
+    if (!item?.meeting || item.meeting.confirmed === Boolean(cue.proposal)) return;
+    item.meeting[cue.proposal ? 'presented' : 'offered'] = true;
+    await writeThreads(this.dataDir, threads);
+    this.meetingState = threads;
+  },
+
+  async meetingOpportunity(now) {
+    try {
+      const cue = this.nextMeetingCue(this.meetingState ?? await readThreads(this.dataDir), now);
+      if (!cue) return '';
+      this.shownMeetings?.add(cue.key);
+      await this.rememberMeetingCue(cue);
+      return cue.text;
+    } catch (err) {
+      this.host?.log?.warn?.('约定线索暂不可用', { err: msg(err) });
+      return '';
+    }
+  },
+
   async threadAction(opts, source = 'owner') {
     const now = this.now();
     const state = await readThreads(this.dataDir);
-    const next = opts?.id
+    const arranging = ['propose', 'agree', 'move'].includes(opts?.action);
+    const next = arranging
+      ? arrangeMeeting(state, { ...opts, source, now, ...zonedNow(this.timezone, now) })
+      : opts?.id
       ? updateThread(state, { id: opts.id, status: opts.status, now })
       : addThread(state, {
         text: opts?.text,
@@ -601,11 +793,19 @@ export const toolsLifeMethods = {
         sourceActivity: source === 'owner' ? '主人明确留下的想法' : '她明确留下的打算',
         source, now,
       });
-    if (next !== state) await writeThreads(this.dataDir, next);
-    return { ok: true, message: opts?.id ? '已记下这件小事的新状态。' : '已留下这件小事；是否安排、什么时候继续都可以再决定。', threads: next };
+    if (next !== state) {
+      await writeThreads(this.dataDir, next);
+      this.meetingState = next;
+      if (opts?.id && opts.status !== 'active' && this.play?.done.at(-1)?.threadId === opts.id) await this.interruptMoment(now);
+      this.notifyToday();
+    }
+    const message = arranging ? (opts.action === 'agree' ? '约好了，原日程保持不变。' : '提议已经留下，等另一方决定。')
+      : opts?.id ? '已记下这件小事的新状态。' : '已留下这件小事；是否安排、什么时候继续都可以再决定。';
+    return { ok: true, message, threads: next };
   },
 
   async reviewDay(date) {
+    const now = this.now();
     const issues = [];
     const read = async (key, task, fallback) => {
       try { return await task(); } catch (err) { issues.push({ key, message: msg(err) }); return fallback; }
@@ -613,9 +813,46 @@ export const toolsLifeMethods = {
     const day = await read('plan', () => readDay(this.dataDir, date), null);
     const play = await read('play', () => readPlay(this.dataDir, date), newPlay(date));
     if (!this.stateLoaded) issues.push({ key: 'meals', message: '饮食记录读取失败；请到首页恢复。' });
-    const actual = actualForDate(this.stateLoaded ? this.state.eaten : [], play, date, this.timezone)
-      .filter((entry) => entry.at <= this.now());
-    return { date, day: this.presentDay(day), actual, issues };
+    const allShared = this.stateLoaded ? sharedTables(this.state, now) : [];
+    const actual = annotateActualSharedDates(
+      actualForDate(this.stateLoaded ? this.state.eaten : [], play, date, this.timezone, now)
+        .filter((entry) => entry.at <= now),
+      allShared,
+      this.timezone,
+    );
+    const shared = allShared.filter(entry => dayIn(this.timezone, entry.at) === date);
+    const threads = await read('threads', () => readThreads(this.dataDir), { items: [] });
+    const met = threads.items.filter(item => item.meeting?.confirmed && item.status === 'done' && item.updatedAt <= now
+      && dayIn(this.timezone, item.updatedAt) === date);
+    const doneThreads = threads.items.filter(item => !item.meeting && item.status === 'done' && item.updatedAt <= now
+      && dayIn(this.timezone, item.updatedAt) === date);
+    const journalFavStore = await read('journalFavorites', () => readJournalFavorites(this.dataDir), { version: 1, items: [] });
+    const home = this.stateLoaded ? this.homeView(now) : null;
+    const notes = (home?.notes ?? []).filter(note => note.at <= now && dayIn(this.timezone, note.at) === date);
+    const reactions = this.stateLoaded
+      ? (this.state.reactions ?? []).filter(r => r.at <= now && dayIn(this.timezone, r.at) === date && typeof r.note === 'string' && r.note.trim())
+      : [];
+    const diary = buildDayDiary({
+      date,
+      timezone: this.timezone,
+      actual,
+      shared,
+      met,
+      doneThreads,
+      reactions,
+      notes,
+      language: this.language,
+    });
+    const favorites = resolveJournalFavorites({
+      storedItems: journalFavStore.items,
+      state: this.state,
+      stateLoaded: this.stateLoaded,
+      threads,
+      nowMs: now,
+      timezone: this.timezone,
+      language: this.language,
+    }).filter(entry => entry.date === date);
+    return { date, day: this.presentDay(day), actual, issues, shared, met, doneThreads, diary, favorites, notes };
   },
 
   async styleAction(opts = {}) {

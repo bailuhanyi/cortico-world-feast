@@ -1,7 +1,9 @@
 import { el, option, tasteRows, tasteTags, tasteRadar, block, withPlace, line, viewMemory, viewScrollTop, setViewScrollTop, replaceViewIsland, MENU_PAGE, toast } from '../shared.js';
 import { insightTags } from '../insights.js';
 import { INSIGHT_CSS, VISUAL_CSS } from '../styles.js';
-import { dominantTaste, flavorBand } from '../shared.js';
+import { flavorBand } from '../shared.js';
+import { DAY_DINING_CSS } from '../day-dining-styles.js';
+import { keepDishFold, mealAfterView, mealSceneView, pantryFold, portionText } from '../household.js';
 export const togetherPanel = {
   async mount(ctx) {
     const t = tableFor(ctx.language);
@@ -22,7 +24,7 @@ export const togetherPanel = {
     const alive = () => !disposed && !ctx.signal?.aborted;
     root.classList.add('feast');
     const style = el('style');
-    style.textContent = INSIGHT_CSS + CSS + VISUAL_CSS;
+    style.textContent = INSIGHT_CSS + CSS + VISUAL_CSS + DAY_DINING_CSS;
     root.appendChild(style);
     const memory = await viewMemory(ctx, 'together');
     if (!alive()) return { dispose() {} };
@@ -32,6 +34,7 @@ export const togetherPanel = {
     root.append(status, wrap);
     let data = null;
     let activeTab = 'recommend';
+    let diningOptions = null;
     let filter = { ...(memory.drafts.togetherFilter ?? {}) };
     let allItems = [];
     let recommendations = null;
@@ -40,6 +43,9 @@ export const togetherPanel = {
     let msg = '';
     let msgBad = false;
     const drafts = memory.drafts;
+    const english = ctx.language === 'en';
+    const setup = {};
+    const saveFood = payload => act('home', [payload.action === 'share' && !data.together?.active ? { ...payload, ...setup } : payload]);
     const PAGE = 24;
     let writing = false, readPending = false, loading = false, retryRead = null, savedNotice = '';
     const lock = () => { for (const button of wrap.querySelectorAll('button')) button.disabled = true; };
@@ -58,7 +64,7 @@ export const togetherPanel = {
     function noteCapsules(input, draftKey) {
       const group = el('div', 'feast-note-capsules');
       group.setAttribute('role', 'group');
-      group.setAttribute('aria-label', t === TABLE.zh ? '快捷留言' : 'Quick notes');
+      group.setAttribute('aria-label', t.togetherQuickNotes);
       for (const text of quickNotes) {
         const button = el('button', null, text);
         button.type = 'button';
@@ -114,14 +120,21 @@ export const togetherPanel = {
     }
     async function act(method, args = []) {
       if (!alive() || writing || readPending || loading) return;
+      if (['invite', 'accept'].includes(method) && setup.scene) {
+        args = [{ ...args[0], scene: setup.scene, prepared: Boolean(setup.prepared) }];
+      }
       const focusName=captureFocus();writing=true;retryRead=null;savedNotice='';lock();
       try {
         const r = await ctx.invoke(method, args);
         if (!alive()) return;
-        if(r?.ok===false){say(r.message||t.uiActionFailed,true);return;}
-        if(method==='invite')drafts.inviteDraft='';
-        if(method==='take')drafts.noteDraft='';
-        savedNotice=method==='invite'?t.uiInviteSent:t.uiActionDone;say(savedNotice);
+        if (r?.ok === false && !r.saved && !r.stale) { say(r.message || t.uiActionFailed, true); return; }
+        if (method === 'invite' && !r?.stale) drafts.inviteDraft = '';
+        if ((['invite', 'accept', 'end'].includes(method) || args[0]?.action === 'share') && !r?.stale) { setup.scene = ''; setup.prepared = false; }
+        if (method === 'take' && args[0]?.note && !r?.stale) drafts.noteDraft = '';
+        savedNotice = r?.stale && ctx.language === 'en' ? t.togetherStale
+          : r?.ok === false ? r.message : method === 'invite' ? t.uiInviteSent
+            : method === 'reply' ? (args[0].ok ? t.togetherBackYes : t.togetherBackNoDone) : t.uiActionDone;
+        say(savedNotice, r?.ok === false);
         // A successful write is never repeated by the read retry.
         const exclude = recommendations?.map((item) => item.id) ?? [];
         recommendations=null;allLoaded=false;
@@ -134,21 +147,86 @@ export const togetherPanel = {
       }
     }
 
+    function tableDishes(pending) {
+      const list = el('div', 'feast-shared-dishes');
+      list.setAttribute('role', 'group');
+      list.setAttribute('aria-label', t.togetherOnTable(pending.remaining));
+      for (const dish of pending.leftItems) {
+        const row = el('div', 'feast-shared-dish');
+        const title = el('strong', null, (dish.food ? portionText(dish.food, english) : '') + dish.name);
+        title.appendChild(el('small', null, dish.category));
+        const bite = el('button', 'feast-table-bite', t.togetherBiteThis);
+        const take = el('button', 'feast-table-take', dish.food ? (english ? 'I ate this portion' : '这份我吃了') : t.togetherTakeThis);
+        const source = { fromTable: true, at: pending.at, ...(dish.food ? { revision: dish.food.revision } : {}) };
+        bite.setAttribute('aria-label', `${t.togetherBiteThis} · ${dish.name}`);
+        bite.onclick = () => void act('bite', [dish.id, source]);
+        take.setAttribute('aria-label', `${take.textContent} · ${dish.name}`);
+        take.onclick = () => void act('take', [{ id: dish.id, ...(dish.food ? { portion: dish.food.revision } : {}) }, source]);
+        row.append(title, bite, take);
+        if (dish.food && !dish.canSplit) {
+          const back = el('button', 'feast-put-back', english ? 'Put back' : '放回去');
+          back.onclick = () => saveFood({ action: 'putBack', id: dish.food.id, revision: dish.food.revision });
+          row.appendChild(back);
+        } else if (dish.food || !data.home?.foods?.some(food => food.dish === dish.id)) {
+          row.appendChild(keepDishFold(dish, english, saveFood, pending, data.together.mealId));
+        }
+        list.appendChild(row);
+      }
+      return list;
+    }
+
+    function mealNotes(together) {
+      const notes = el('div', 'feast-meal-notes');
+      const owner = together.ownerAte?.[0];
+      const bite = together.bites?.[0];
+      if (bite?.name) notes.appendChild(el('span', null, t.togetherSharedBite(bite.name, together.biteCount)));
+      if (owner?.name || owner?.note) notes.appendChild(el('span', null, t.togetherYourPlate(portionText(owner, english) + (owner.name || owner.note))));
+      if (notes.children.length) notes.setAttribute('aria-live', 'polite');
+      return notes;
+    }
+
+    function companyButton(company, submit) {
+      const button = el('button', 'feast-company-choice', t.togetherCompany[company]);
+      button.type = 'button';
+      button.setAttribute('data-company', company);
+      button.onclick = () => submit(company);
+      return button;
+    }
+
     function render() {
       if (!alive() || !data) return;
       const tg = data.together ?? { active: false, invite: null, lastEnd: null };
+      const waiting = !tg.active && data.pending?.left?.length > 0;
+      const notesOpen = wrap.querySelector('.feast-quick-notes')?.open;
+      const plateOpen = wrap.querySelector('.feast-own-plate')?.open;
+      const sceneOpen = wrap.querySelector('.feast-scene')?.open;
+      const afterOpen = wrap.querySelector('.feast-after')?.open;
       wrap.replaceChildren();
       if(ctx.language==='en')wrap.appendChild(el('p','feast-note',t.uiContentLanguage));
       const strip = el('div', 'feast-together');
       const head = el('div', 'feast-together-h');
       if (tg.active) {
-        const heading=el('h2', 'feast-daily-title', `🍽 ${t.togetherNow(tg.elapsedMin)}`);heading.tabIndex=-1;head.appendChild(heading);
+        const heading = el('h2', 'feast-daily-title', `🍽 ${t.togetherNow(tg.elapsedMin, t.togetherCompanyTitle[tg.company])}`);
+        heading.tabIndex = -1;
+        head.appendChild(heading);
         const end = el('button', null, t.togetherEnd);
         end.onclick = () => void act('end');
         head.appendChild(end);
-      } else { const heading=el('h2','feast-daily-title',tg.invite?t.togetherHerAsk(tg.invite.leftMin):`🍽 ${t.togetherPageIdle}`);heading.tabIndex=-1;head.appendChild(heading); }
-      if (tg.active) head.appendChild(el('span', 'feast-dim', tg.starter === 'her' ? t.togetherStartedByHer : t.togetherStartedByOwner));
+      } else {
+        const title = tg.invite ? t.togetherHerAsk(tg.invite.leftMin)
+          : waiting ? t.togetherOnTable(data.pending.remaining) : t.togetherPageIdle;
+        const heading = el('h2', 'feast-daily-title', title);
+        heading.tabIndex = -1;
+        head.appendChild(heading);
+      }
       strip.appendChild(head);
+      if (waiting) {
+        const dishes = el('div', 'feast-meal-waiting');
+        for (const name of data.pending.left) dishes.appendChild(el('span', 'feast-card-n', name));
+        strip.appendChild(dishes);
+      }
+      const scene = mealSceneView(tg, english, setup);
+      if (scene && tg.active) strip.appendChild(scene);
 
       if (tg.active) {
         if (tg.empty) {
@@ -158,18 +236,23 @@ export const togetherPanel = {
         }
         const row = el('div', 'feast-together-row');
         if (data.pending) row.appendChild(el('span', null, t.togetherOnTable(data.pending.remaining)));
-        if (data.pending?.left?.length) row.appendChild(el('span', 'feast-dim', data.pending.left.join('、')));
-        if (tg.biteCount) row.appendChild(el('span', null, t.togetherBites(tg.biteCount)));
-        strip.appendChild(row);
-        const bar = el('div', 'feast-together-bar');
+        if (data.pending?.left?.length && !data.pending.leftItems?.length) row.appendChild(el('span', 'feast-dim', data.pending.left.join('、')));
+        if (row.children.length) strip.appendChild(row);
+        if (data.pending?.leftItems?.length) strip.appendChild(tableDishes(data.pending));
+        const notes = mealNotes(tg);
+        if (notes.children.length) strip.appendChild(notes);
+        if (tg.company === 'pet' && !tg.ownerAte?.length) strip.appendChild(el('p', 'feast-note', t.togetherCompanyHint));
         if (tg.backPending) {
+          const reply = el('div', 'feast-together-bar feast-meal-reply');
           const ask = el('span', null, t.togetherBack(tg.backPending.name));
           const yes = el('button', 'feast-btn-primary', t.togetherBackOk);
           yes.onclick = () => void act('reply', [{ ok: true }]);
           const no = el('button', null, t.togetherBackNo);
           no.onclick = () => void act('reply', [{ ok: false }]);
-          bar.append(ask, yes, no);
+          reply.append(ask, yes, no);
+          strip.appendChild(reply);
         }
+        const bar = el('div', 'feast-together-bar');
         const takePh = el('input', 'feast-search');
         takePh.placeholder = t.togetherTakePh;
         takePh.value = drafts.noteDraft ?? '';
@@ -181,16 +264,21 @@ export const togetherPanel = {
           if (v) void act('take', [{ note: v }]);
         };
         bar.append(takePh, take);
-        strip.appendChild(bar);
-        strip.appendChild(noteCapsules(takePh, 'noteDraft'));
+        if (tg.company === 'owner' && !tg.ownerAte?.length) {
+          const plate = el('details', 'feast-own-plate');
+          plate.open = plateOpen ?? Boolean(drafts.noteDraft);
+          plate.append(el('summary', null, t.togetherOwnerMore), bar);
+          strip.appendChild(plate);
+        } else strip.appendChild(bar);
       } else if (tg.invite) {
         strip.appendChild(el('p','feast-note',t.togetherDeclineHint));
-        const bar = el('div', 'feast-together-bar');
+        const bar = el('div', 'feast-together-bar feast-company-answer');
         const yes = el('button', 'feast-btn-primary', t.togetherAccept);
-        yes.onclick = () => void act('accept');
+        const accept = company => void act('accept', [{ at: tg.invite.at, company }]);
+        yes.onclick = () => accept('');
         const no = el('button', null, t.togetherDecline);
         no.onclick = () => void act('decline');
-        bar.append(yes, no);
+        bar.append(yes, companyButton('owner', accept), no);
         strip.appendChild(bar);
       } else {
         const bar = el('div', 'feast-together-bar');
@@ -199,55 +287,82 @@ export const togetherPanel = {
         note.value = drafts.inviteDraft ?? '';
         note.oninput = () => { drafts.inviteDraft = String(note.value ?? ''); };
         const inv = el('button', 'feast-btn-primary', t.togetherInvite);
-        inv.onclick = () => {
+        const invite = company => {
           const said = String(note.value ?? '').trim();
-          void act('invite', [said ? { note: said } : undefined]);
+          const options = said ? { note: said } : {};
+          if (company) options.company = company;
+          void act('invite', [said || company ? options : undefined]);
         };
+        inv.onclick = () => invite('');
         bar.append(note, inv);
         strip.appendChild(bar);
-        strip.appendChild(noteCapsules(note, 'inviteDraft'));
+        const extras = el('div', 'feast-company-options');
+        const hint = el('div', 'feast-invite-hint');
+        const quick = el('details', 'feast-quick-notes');
+        quick.open = Boolean(notesOpen);
+        quick.append(el('summary', null, t.togetherQuickNotes), noteCapsules(note, 'inviteDraft'));
+        extras.append(companyButton('owner', invite), companyButton('pet', invite));
+        hint.append(el('span', 'feast-note', t.togetherIntro), quick);
+        strip.append(extras, hint);
       }
-      strip.appendChild(el('p','feast-note',t.togetherIntro));
+      if (!tg.active) {
+        scene.open = Boolean(sceneOpen);
+        strip.appendChild(scene);
+      }
+      if (data.home?.foods?.some(food => !food.onTable)) strip.appendChild(pantryFold(data.home.foods, english, saveFood, drafts));
+      if (tg.active) {
+        const after = mealAfterView(english, choice => act('end', [{ after: choice }]));
+        after.open = Boolean(afterOpen);
+        strip.appendChild(after);
+      }
       wrap.appendChild(strip);
-      renderTabs();
-      if (activeTab === 'wishlist') {
-        renderWishlist(tg);
-        showStatus(msg, msgBad);if(writing||readPending)lock();
-        return;
+      const diningKey = tg.active ? tg.at : waiting ? `waiting-${data.pending.at}` : null;
+      if (diningKey === null) diningOptions = null;
+      let choices = wrap;
+      if (waiting || (tg.active && (tg.company === 'pet' || data.pending?.remaining || tg.empty || tg.ownerAte?.length || tg.biteCount))) {
+        const options = el('details', 'feast-meal-options');
+        options.open = diningOptions?.at === diningKey ? diningOptions.open : tg.company !== 'pet' && activeTab !== 'recommend';
+        options.appendChild(el('summary', null, t.togetherMoreFood));
+        options.addEventListener('toggle', () => {
+          if (alive() && wrap.contains(options)) diningOptions = { at: diningKey, open: options.open };
+        });
+        wrap.appendChild(options);
+        choices = options;
       }
-      if (!tg.active && activeTab === 'recommend') {
-        if (tg.lastEnd) wrap.appendChild(el('div', 'feast-count', t.togetherLastEnd(togetherWhy(tg.lastEnd.why))));
+      renderTabs(choices);
+      if (activeTab === 'wishlist') {
+        renderWishlist(tg, choices);
+      } else if (!tg.active && activeTab === 'recommend') {
+        if (tg.lastEnd && !waiting) choices.appendChild(el('div', 'feast-count', t.togetherLastEnd(togetherWhy(tg.lastEnd.why))));
         const preview = block(t.togetherPreview);
         const picks = el('div', 'feast-together-picks feast-together-preview');
         for (const dish of (recommendations ?? []).slice(0, 3)) {
           const card = flavorBand(el('div', 'feast-block feast-together-dish'), dish);
           card.appendChild(el('div', 'feast-card-n', dish.name));
-          card.appendChild(el('div', 'feast-card-m', `${dish.cuisine} · ${dish.category}`));
-          card.appendChild(tasteTags(dish, t));
-          card.appendChild(insightTags(dish, ctx.language));
-          const reason = t.togetherFlavorReason[dominantTaste(dish)]
-            || (typeof dish.cuisine === 'string' && dish.cuisine.trim() ? t.togetherCuisineReason(dish.cuisine) : t.togetherSimpleReason);
-          card.appendChild(el('p', 'feast-invite-reason', reason));
-          const invite = el('button', 'feast-btn-primary', t.togetherInvite);
-          invite.setAttribute('aria-label', `${t.togetherInvite}: ${dish.name}`);
+          const meta = [dish.cuisine, dish.category].filter(Boolean).join(' · ');
+          if (meta) card.appendChild(el('div', 'feast-card-m', meta));
+          const tags = el('div', 'feast-preview-tags');
+          tags.append(tasteTags(dish, t), insightTags(dish, ctx.language));
+          card.appendChild(tags);
+          const invite = el('button', 'feast-invite-dish', t.togetherSuggestDish);
+          invite.setAttribute('aria-label', `${t.togetherSuggestDish} · ${dish.name}`);
           invite.disabled = Boolean(tg.invite);
           invite.onclick = () => void act('invite', [{ note: [drafts.inviteDraft, t.inviteDish(dish.name)].filter(Boolean).join(' · ') }]);
           card.appendChild(invite);
           picks.appendChild(card);
         }
         preview.appendChild(picks);
-        wrap.appendChild(preview);
-        showStatus(msg, msgBad);if(writing||readPending)lock();
-        return;
+        choices.appendChild(preview);
+      } else if (activeTab === 'recommend') {
+        renderRecommendations(tg, choices);
+      } else {
+        renderMenu(data, tg, choices);
       }
-
-      if (activeTab === 'recommend') renderRecommendations(tg);
-      else renderMenu(data, tg);
-      wrap.appendChild(el('div', 'feast-count', t.togetherHint));
-      showStatus(msg, msgBad);if(writing||readPending)lock();
+      showStatus(msg, msgBad);
+      if (writing || readPending) lock();
     }
 
-    function renderTabs() {
+    function renderTabs(choices) {
       const tabs = el('div', 'feast-together-tabs');
       const entries = [
         ['recommend', t.togetherRecommendTab],
@@ -270,7 +385,7 @@ export const togetherPanel = {
         };
         tabs.appendChild(button);
       });
-      wrap.appendChild(tabs);
+      choices.appendChild(tabs);
     }
 
     function switchTab(tab) {
@@ -286,7 +401,7 @@ export const togetherPanel = {
       } else void load().then(focusTab);
     }
 
-    function renderWishlist(tg) {
+    function renderWishlist(tg, choices) {
       const items = Array.isArray(data.wishlistItems) ? data.wishlistItems : [];
       const picks = el('div', 'feast-together-picks feast-together-wishlist');
       if (!items.length) picks.appendChild(el('div', 'feast-together-empty', wishlistText.empty));
@@ -310,7 +425,7 @@ export const togetherPanel = {
         share.onclick = () => {
           if (dish.unavailable) return;
           if (tg.active) void act('take', [{ id: dish.id }]);
-          else if (tg.invite) void act('accept');
+          else if (tg.invite) void act('accept', [{ at: tg.invite.at }]);
           else void act('invite', [{ note: [drafts.inviteDraft, t.inviteDish(dish.name)].filter(Boolean).join(' · ') }]);
         };
         const remove = el('button', null, wishlistText.remove);
@@ -320,10 +435,10 @@ export const togetherPanel = {
         card.appendChild(actions);
         picks.appendChild(card);
       }
-      wrap.appendChild(picks);
+      choices.appendChild(picks);
     }
 
-    function renderRecommendations(tg) {
+    function renderRecommendations(tg, choices) {
       const head = el('div', 'feast-together-h');
       head.appendChild(el('h2', 'feast-block-t', tg.empty ? t.togetherAddTitle : t.togetherRecommendTitle));
       head.appendChild(el('span', 'feast-dim', t.togetherRecommendHint));
@@ -334,7 +449,7 @@ export const togetherPanel = {
         void load(false, { force: true, exclude });
       };
       head.appendChild(refresh);
-      wrap.appendChild(head);
+      choices.appendChild(head);
       const picks = el('div', 'feast-together-picks');
       const items = Array.isArray(recommendations) ? recommendations : [];
       if (!items.length) picks.appendChild(el('div', 'feast-together-empty', t.togetherRecommendEmpty));
@@ -355,13 +470,10 @@ export const togetherPanel = {
         card.appendChild(actions);
         picks.appendChild(card);
       }
-      wrap.appendChild(picks);
-      const all = el('button', null, `${t.togetherAllTab(data.total ?? 0)} →`);
-      all.onclick = () => switchTab('all');
-      wrap.appendChild(all);
+      choices.appendChild(picks);
     }
 
-    function renderMenu(snapshot, tg) {
+    function renderMenu(snapshot, tg, choices) {
       const bar = el('div', 'feast-bar');
       const search = el('input', 'feast-search');
       search.type = 'search';
@@ -396,9 +508,9 @@ export const togetherPanel = {
         void load(false, { force: true, reset: true });
       };
       bar.append(cuisine, searchBtn);
-      wrap.appendChild(bar);
-      wrap.appendChild(el('div', 'feast-count', t.togetherAllCount(snapshot.matched ?? 0)));
-      if (!allItems.length) wrap.appendChild(el('div', 'feast-empty', t.togetherNoResult));
+      choices.appendChild(bar);
+      choices.appendChild(el('div', 'feast-count', t.togetherAllCount(snapshot.matched ?? 0)));
+      if (!allItems.length) choices.appendChild(el('div', 'feast-empty', t.togetherNoResult));
       const grid = el('div', 'feast-together-menu');
       for (const d of allItems) {
         const row = el('div', 'feast-together-menu-item');
@@ -409,15 +521,15 @@ export const togetherPanel = {
         const biteLabel = tg.active ? t.togetherBiteThis : t.togetherInvite;
         const bite = el('button', null, biteLabel);bite.setAttribute('aria-label',`${biteLabel}: ${d.name}`);
         bite.onclick = () => tg.active ? void act('bite', [d.id])
-          : tg.invite ? void act('accept') : void act('invite', [{ note: t.inviteDish(d.name) }]);
+          : tg.invite ? void act('accept', [{ at: tg.invite.at }]) : void act('invite', [{ note: t.inviteDish(d.name) }]);
         row.append(feed, bite);
         grid.appendChild(row);
       }
-      if (allItems.length) wrap.appendChild(grid);
+      if (allItems.length) choices.appendChild(grid);
       if (allItems.length < (snapshot.matched ?? 0)) {
         const more = el('button', null, t.togetherMore(Math.min(PAGE, snapshot.matched - allItems.length)));
         more.onclick = () => void load(true, { force: true, append: true });
-        wrap.append(more, el('span', 'feast-count', t.togetherShown(allItems.length, snapshot.matched)));
+        choices.append(more, el('span', 'feast-count', t.togetherShown(allItems.length, snapshot.matched)));
       }
     }
 
@@ -428,7 +540,7 @@ export const togetherPanel = {
     }
 
     await load();
-    const ticker=ctx.interval?.(()=>{if(alive()&&!writing&&!loading&&!readPending)void load(true,{force:true});},60_000);
+    const ticker=ctx.interval?.(()=>{if(alive()&&!writing&&!loading&&!readPending&&!wrap.querySelector('.feast-keep-dish[open]'))void load(true,{force:true});},60_000);
     return { dispose() { disposed = true;request++;ticker?.dispose?.();root.replaceChildren(); } };
   },
 };

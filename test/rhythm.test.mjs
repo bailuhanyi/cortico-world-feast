@@ -59,19 +59,19 @@ test('连续忙碌会累，日程中的休息与实际小憩能缓和', () => {
   assert.equal(rhythmAt('12:30', { today: withBreak }).energy, '平稳');
 });
 
-test('吃饭与近期喜欢的事带来好心情，反应随时间消退', () => {
+test('近期吃饭和反馈可影响节奏，文案只引用事实，不代写心情', () => {
   const todayMeals = [{ at: at('12:00'), id: 'rice' }];
   const actual = [{ at: at('12:20'), kind: 'activity', text: '画画', note: '很开心' }];
   const happy = rhythmAt('13:00', { todayMeals, actual });
   assert.equal(happy.energy, '饱满');
-  assert.match(happy.vibe, /开心/);
+  assert.equal(happy.vibe, '近三小时有用餐记录。');
   const todayReactions = [{ at: at('12:10'), liked: true }];
-  assert.match(rhythmAt('13:00', { todayMeals, todayReactions }).vibe, /合心意/);
+  assert.match(rhythmAt('13:00', { todayMeals, todayReactions }).vibe, /反馈为喜欢/);
   assert.equal(rhythmAt('13:00', { todayMeals, todayReactions }).energy, '饱满');
   assert.equal(rhythmAt('18:00', { todayMeals, todayReactions, actual }).energy, '平稳');
   const unhappy = rhythmAt('13:00', { todayMeals, todayReactions: [{ at: at('12:10'), liked: false }] });
   assert.equal(unhappy.energy, '平稳');
-  assert.match(unhappy.vibe, /没太合心意/);
+  assert.match(unhappy.vibe, /反馈为不喜欢/);
   assert.doesNotMatch(rhythmAt('13:00', { todayMeals, actual: [{ ...actual[0], note: '不开心' }] }).vibe, /开心/);
 });
 
@@ -92,6 +92,19 @@ test('同一餐多道菜按九十分钟窗口归并，尝一口不算一顿，�
   assert.equal(result.actualCount, 1);
 });
 
+test('同桌标识优先于间隔，跨日共同用餐只在双方都有记录的一天计数', () => {
+  const todayMeals = [
+    { at: at('00:02') - 3_600_000, mealId: 'late' },
+    { at: at('00:09'), mealId: 'late' },
+    { at: at('12:00'), mealId: 'soup' }, { at: at('14:10'), mealId: 'soup' },
+    { at: at('14:10'), mealId: 'rice' }, { at: at('17:00'), bite: true, mealId: 'tea' },
+  ];
+  const shared = [{ id: 'late', at: at('00:04'), owner: [{}], pet: [{}] }];
+  assert.equal(rhythmAt('18:00', { todayMeals, shared }).mealCount, 3);
+  assert.equal(rhythmAt('18:00', { todayMeals }).mealCount, 2);
+  assert.equal(rhythmAt('18:00', { todayMeals: [todayMeals.at(-1)] }).mealCount, 0);
+});
+
 test('未来、昨天与无效时间的记录不参与此刻状态，过期日程不沿用', () => {
   const records = [null, {}, { at: NaN }, { at: Infinity }, { at: at('14:00') }, { at: at('01:00') - 86400000 }];
   const result = rhythmAt('13:00', { actual: records, todayMeals: records, todayReactions: records });
@@ -102,11 +115,11 @@ test('未来、昨天与无效时间的记录不参与此刻状态，过期日�
 });
 
 test('小事支持数量摘要与存量 items，仅当天完成带来余韵', () => {
-  assert.match(rhythmAt('18:00', { threads: { done: 1, active: 2 } }).vibe, /落了定/);
-  assert.match(rhythmAt('18:00', { threads: { active: 2 } }).vibe, /慢慢接上/);
+  assert.match(rhythmAt('18:00', { threads: { done: 1, active: 2 } }).vibe, /完成了 1 件/);
+  assert.match(rhythmAt('18:00', { threads: { active: 2 } }).vibe, /还有 2 件/);
   const thread = { status: 'done', updatedAt: at('12:00') };
-  assert.match(rhythmAt('18:00', { threads: { items: [thread] } }).vibe, /落了定/);
-  assert.doesNotMatch(rhythmAt('18:00', { threads: { items: [{ ...thread, updatedAt: at('12:00') - 86400000 }] } }).vibe, /落了定/);
+  assert.match(rhythmAt('18:00', { threads: { items: [thread] } }).vibe, /完成了 1 件/);
+  assert.equal(rhythmAt('18:00', { threads: { items: [{ ...thread, updatedAt: at('12:00') - 86400000 }] } }).vibe, '');
 });
 
 test('缺字段和空老数据安全兜底，结果确定且不修改输入', () => {
@@ -126,7 +139,8 @@ test('nowText 与 momentLine 追加自然状态，保留原有结构和睡眠静
   const today = day('restday', [item('00:00', '24:00', '看书')]);
   const afternoon = nowText({ today, nowMs: at('15:00') });
   const night = nowText({ today, nowMs: at('23:30') });
-  assert.match(afternoon, /她正在：看书/);
+  assert.match(afternoon, /原安排.*看书（仅计划）/);
+  assert.doesNotMatch(afternoon, /正在：看书/);
   assert.match(afternoon, /下午，精力平稳/);
   assert.match(night, /深夜，精力犯困/);
   assert.match(momentLine({ today, nowMs: at('23:30') }), /犯困.*不用回这条/);

@@ -13,7 +13,7 @@ const QUERY_HINT = '按需用 fun_story_places / fun_story_candidates 查无剧�
 const LAUNCH_HINT = '计划和自由时间只是邀请，不代表出发或游玩。用户明确确认后才用 fun_story_start / fun_story_act 开始或推进，不替用户编选择；缺工具时由用户在「出游」面板确认开始。';
 const RECORD_HINT = '用 fun_story_current / fun_story_recap 按需核对目标行程 id/runId 与实际进度，不以最近行程冒充本局，不编完成或未来剧情。故事进度与收尾须由用户明确确认；用户明确同意记账后，才用 feast_life_play(activity,note,sourceRef) 记实际经历，sourceRef 传行程 id/runId 防止当日重复记账。保存成功才说已记录。';
 
-export const STORY_RECORD_TAIL = '其他生活活动做过了可以照常记；故事须由主人另行明确选择记录，才用 feast_life_play 记对应行程的实际经历。这条邀请不是记账授权。';
+export const STORY_RECORD_TAIL = '若决定马上出门，先用 feast_life_start 传 destination 改当段，不记账。其他生活活动做过了可以照常记；故事须由主人另行明确选择记录，才用 feast_life_play 记对应行程的实际经历。这条邀请不是记账授权。';
 
 export function storyPlanHint() {
   return [

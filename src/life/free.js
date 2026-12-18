@@ -16,9 +16,10 @@
  * 纯函数，不碰文件、不碰定时器、不碰宿主。
  */
 import { hmIn } from '../state.js';
-import { classifyItem } from './kind.js';
+import { classifyItem, isReturnTrip, categoryOf } from './kind.js';
 import { STORY_RECORD_TAIL } from './storylink.js';
 import { DEFAULTS } from '../config.js';
+import { cleanMoment, phaseLabel } from './moments.js';
 
 const text = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 const playSourceRef = (value) => (typeof value === 'string' ? value.trim() : '');
@@ -72,7 +73,15 @@ export function cleanPlay(raw, date) {
       .slice(-PLAY_MAX_DONE)
       .map((d) => {
         const sourceRef = playSourceRef(d.sourceRef);
-        return { at: Number(d.at) || 0, activity: text(d.activity, 80), note: text(d.note, 300), ...(sourceRef ? { sourceRef } : {}) };
+        const at = Number(d.at) || 0;
+        const moment = cleanMoment(d.moment, at);
+        const threadId = typeof d.threadId === 'string' ? text(d.threadId, 120) : '';
+        const phase = (d.phase === 'continue' && moment?.since) || (!moment && ['pause', 'end'].includes(d.phase)) ? d.phase : '';
+        const piece = !phase && !moment && (d.piece === 'writing' || (d.piece === 'souvenir' && sourceRef)) ? d.piece : '';
+        const note = piece === 'writing' && typeof d.note === 'string' ? d.note.trim().slice(0, 300) : text(d.note, 300);
+        return { at, activity: text(d.activity, 80), note, ...(sourceRef ? { sourceRef } : {}),
+          ...(phase ? { phase } : {}), ...(piece ? { piece } : {}),
+          ...(moment ? { moment } : {}), ...(threadId ? { threadId } : {}) };
       });
   }
   if (src.fired && typeof src.fired === 'object') {
@@ -145,7 +154,7 @@ export function markFreeSkipped(play, nowMs, slot, doing = '', mergedSlots = [])
 }
 
 /** 记一笔做过的事。 */
-export function recordPlay(play, { nowMs, activity, note = '', sourceRef = '' }) {
+export function recordPlay(play, { nowMs, activity, note = '', sourceRef = '', moment, threadId }) {
   const name = text(activity, 80);
   if (!name) throw Object.assign(new Error('activity 不能为空：写清楚你玩了哪一件'), { status: 400 });
   const ref = playSourceRef(sourceRef);
@@ -154,9 +163,63 @@ export function recordPlay(play, { nowMs, activity, note = '', sourceRef = '' })
     if (existing) return existing;
   }
   const entry = { at: nowMs, activity: name, note: text(note, 300), ...(ref ? { sourceRef: ref } : {}) };
+  if (moment) entry.moment = moment;
+  if (threadId) entry.threadId = threadId;
   play.done.push(entry);
   if (play.done.length > PLAY_MAX_DONE) play.done = play.done.slice(-PLAY_MAX_DONE);
   return entry;
+}
+
+const arrivedHome = /^我?(?:现在|早就|早|刚刚|刚|已经|已|现在已经)?(?:(?:回到家[里中]?|到家|回家了|回到小屋|在家里?|在家中)(?:了|啦|了呀|了哦)?|从(?:猫咖|书店|公园|外面|商场|超市)(?:回来了|回到家了|回家了))$/u;
+const outing = /^(?:我)?(?:去|到了|正在|在)(猫咖|猫咖啡馆|咖啡馆|咖啡店|书店|图书馆|公园|商场|超市|电影院|美术馆|博物馆|菜市场|健身房)$/u;
+
+export function outingDestination(value) {
+  if (typeof value !== 'string' || /[\r\n]/.test(value)) return '';
+  const place = value.trim().replace(/\s+/g, ' ');
+  if (!place || place.length > 30) return '';
+  return /^(家|家里|家中|小屋|在家)$/.test(place) ? '家' : place;
+}
+
+export function departureChange(current, place, hm) {
+  if (!place || classifyItem(current) !== 'free' || categoryOf(current) !== 'personal') return null;
+  const activity = place === '家' ? '在家' : '出门';
+  if (current.activity === activity && current.location === place && !current.scene) return null;
+  return { start: hm, end: current.end, activity, location: place, category: 'personal' };
+}
+
+export function mealLocationChange(current, following, place, hm, ate) {
+  if (!place || classifyItem(current) !== 'free' || categoryOf(current) !== 'meal') return null;
+  const previous = current.scene || current.location;
+  if (place === '家' && ate && previous && outingDestination(previous) !== '家') {
+    return { start: hm, end: isReturnTrip(following) ? following.end : current.end,
+      activity: '在家', location: '家', category: 'personal' };
+  }
+  if (place === '家' && isReturnTrip(following)) {
+    return { start: following.start, end: following.end, activity: '在家', location: '家', category: 'personal' };
+  }
+  if (place === outingDestination(previous) || (place === '家' && !previous)) return null;
+  return { ...current, start: hm, location: place, scene: '' };
+}
+
+export function scheduleForPlay(entry, nowLocation, current, following, hm, ate = false) {
+  if (!current || classifyItem(current) !== 'free') return null;
+  const location = typeof nowLocation === 'string' ? nowLocation.trim() : '';
+  const activity = entry.activity.replace(/[！。!]+$/u, '');
+  const lastNote = entry.note.split(/[，,；;。！!]/u).map((part) => part.trim()).filter(Boolean).at(-1) || '';
+  const home = location ? /^(家|家里|家中|小屋|在家)$/.test(location)
+    : arrivedHome.test(activity) || (outing.test(activity) && arrivedHome.test(lastNote));
+  if (categoryOf(current) === 'meal') {
+    if (!location && !(home && isReturnTrip(following))) return null;
+    return mealLocationChange(current, following, home ? '家' : outingDestination(location), hm, ate);
+  }
+  if (categoryOf(current) !== 'personal') return null;
+  const place = home ? '家' : location || outing.exec(activity)?.[1];
+  if (!place) return null;
+  if (!home && current.activity === '出门' && current.location === place) return null;
+  const nextActivity = home ? '在家' : location ? `在${place}` : activity;
+  const end = home && isReturnTrip(following) ? following.end : current.end;
+  if (end === current.end && current.activity === nextActivity && current.location === place) return null;
+  return { start: hm, end, activity: nextActivity, location: place, category: 'personal' };
 }
 
 /** 今天不想玩了：剩下的档位不再叫。 */
@@ -167,7 +230,7 @@ export function skipFreeToday(play) {
 /** 今天做过什么（一行话）。tz 给定时按本地时刻显示。 */
 export function freeDoneText(play, tz = 'Asia/Shanghai') {
   if (!play?.done?.length) return '还没';
-  return play.done.map((d) => `${hmIn(tz, d.at)} ${d.activity}`).join('；');
+  return play.done.slice(-4).map(entry => `${hmIn(tz, entry.at)} ${phaseLabel(entry)}${entry.activity}`).join('；');
 }
 
 /** 下一档是几点（给人看）。 */
@@ -188,26 +251,18 @@ export function isFreeActivity(item) {
   return classifyItem(item) === 'free';
 }
 
-/**
- * 配图提醒那一行（`lifePhotoHint` 打开时才用）。
- * 有穿着/场景/道具就照实说，什么都没有就退回一句通用的；不编不存在的设定。
- */
-export function photoHintLine(item) {
-  const outfit = typeof item?.outfit === 'string' ? item.outfit.trim() : '';
-  const scene = typeof item?.scene === 'string' ? item.scene.trim() : '';
-  const props = Array.isArray(item?.props) ? item.props.filter((p) => typeof p === 'string' && p.trim()) : [];
-  const bits = [outfit && `outfit=${outfit}`, scene && `scene=${scene}`, props.length && `props=${props.join('/')}`]
-    .filter(Boolean);
-  if (!bits.length) return '📸 想发图的话，随手拍一张手边正在做的事就行。';
-  const subject = outfit || scene;
-  return subject
-    ? `📸 想发图的话，可以按此刻「${subject}」来生图（${bits.join('、')}）。`
-    : `📸 想发图的话，可以按这一刻的样子来生图（${bits.join('、')}）。`;
+export function invitationKind(item) {
+  const kind = classifyItem(item);
+  return kind === 'free' && categoryOf(item) === 'meal' ? 'busy' : kind;
+}
+
+export function photoHintLine() {
+  return '📸 想画下这一刻的话，可以自由选穿搭，按需用已有绘图工具。';
 }
 
 export function freeRhythmLine({ rhythm, cfg = {}, kind = 'free' } = {}) {
   if (!rhythm) return '';
-  const state = `此刻是${rhythm.phaseLabel}，精力${rhythm.energy}。${rhythm.vibe}`;
+  const state = `作息参考：此刻是${rhythm.phaseLabel}，精力${rhythm.energy}。${rhythm.vibe}`;
   const custom = typeof cfg.lifeFreeMenu === 'string' && cfg.lifeFreeMenu.trim()
     && cfg.lifeFreeMenu.trim() !== String(DEFAULTS.lifeFreeMenu).trim();
   if (custom || kind === 'busy' || kind === 'asleep') return state;
@@ -237,7 +292,7 @@ export function freeEventText({
   weatherShort = '', weatherHint = '', storyOn = false, item = null, rhythm,
 } = {}) {
   const tag = slot === '补' ? '' : ` · ${slot}`;
-  const done = `今天已经玩过：${freeDoneText(play, tz)}。`;
+  const done = `今天已记：${freeDoneText(play, tz)}。`;
   const logged = play?.done?.length ?? 0;
   const askReport = cfg?.lifeFreeAskReport !== false;
   const nowLine = (freeNow) => (freeNow
@@ -249,7 +304,7 @@ export function freeEventText({
     const doing = String(where || '在忙');
     const short = doing.replace(/（[^）]*）\s*$/, '') || doing;
     const lines = [
-      `【鱼的每一天 · 这会儿你在${short}${tag}】不用停下手里的，也不用回这条。`,
+      `【鱼的每一天 · 原安排是${short}${tag}】不用停下手里的，也不用回这条。`,
       logged ? `今天已记：${freeDoneText(play, tz)}。` : '今天还没记东西。',
       '想记就用 feast_life_play；不记也没关系。',
     ];
@@ -267,19 +322,10 @@ export function freeEventText({
   const lines = [head];
   if (where) {
     // 新故事路径不能把一段计划当成外部世界中的实际位置。
-    if (storyOn) {
-      lines.push(`日程原本安排：${where}；实际所在地点以核实为准。`);
-    } else if (/自己的时间|自由/.test(where)) {
-      const place = /（(.+)）/.exec(where)?.[1];
-      if (place) {
-        lines.push(place === '家'
-          ? '你现在在家，随便做点什么都行。'
-          : `你现在在${place}，随便做点什么都行。`);
-      }
+    if (isReturnTrip(item)) {
+      lines.push('原计划这会儿返程，实际位置以你知道的为准。如果已经到家，用 feast_life_play 记下到家，nowLocation 填「家」。');
     } else {
-      lines.push(freeNow
-        ? `你这会儿本来在${where}，正好可以做点自己想做的。`
-        : `你现在在${where}，这会儿没什么安排。`);
+      lines.push(`日程原本安排：${where}；实际所在地点以核实为准。`);
     }
   }
   lines.push(done);
@@ -291,7 +337,7 @@ export function freeEventText({
   }
   // 配图提醒：默认关，关着时这段一个字都不会出现。
   if (rhythm) lines.push(freeRhythmLine({ rhythm, cfg, kind }));
-  if (cfg?.lifePhotoHint === true) lines.push(photoHintLine(item));
+  if (cfg?.lifePhotoHint === true) lines.push(photoHintLine());
   const tail = [];
   tail.push(storyOn ? STORY_RECORD_TAIL : '想记就用 feast_life_play 记一笔；不记也没关系。');
   if (askReport) tail.push('聊到时告诉主人一句即可。');

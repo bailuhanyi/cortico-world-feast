@@ -51,7 +51,7 @@ function sourceText(value, max) {
  * ID = 完整源记录语义的 SHA-256 + 同项重复序号；裁掉无关记录不会改变剩余项的 ID。
  * 完全相同的重复记录无持久身份，只能在当前同项组内区分其序号。
  */
-export function actualForDate(eaten, play, date, timezone = DEFAULT_TIMEZONE) {
+export function actualForDate(eaten, play, date, timezone = DEFAULT_TIMEZONE, now = Infinity) {
   validDate(date);
   validTimezone(timezone);
   const actual = [];
@@ -70,15 +70,31 @@ export function actualForDate(eaten, play, date, timezone = DEFAULT_TIMEZONE) {
     if (!sourceId) continue;
     const bite = entry.bite === true;
     const table = sourceText(entry.table, 60);
+    const mealId = sourceText(entry.mealId, 80);
+    const foodId = sourceText(entry.food, 80);
     add('meal', [sourceId, name, entry.by === 'owner' ? 'owner' : 'self', entry.miss === true, bite],
-      entry.at, name || sourceId, bite ? '尝了一口' : '吃过', { ...(table ? { table } : {}), ...(bite ? { bite: true } : {}) });
+      entry.at, name || sourceId, bite ? '尝了一口' : '吃过', {
+        ...(table ? { table } : {}),
+        ...(bite ? { bite: true } : {}),
+        ...(mealId ? { mealId } : {}),
+        ...(foodId ? { food: foodId } : {}),
+        ...([1, 2, 4].includes(entry.parts) ? { parts: entry.parts } : {}),
+      });
   }
   for (const entry of Array.isArray(play?.done) ? play.done : []) {
     if (!entry || typeof entry !== 'object') continue;
     const activity = sourceText(entry.activity, 80);
-    const note = sourceText(entry.note ?? '', 300);
+    const note = entry.piece === 'writing' && typeof entry.note === 'string' && entry.note.length <= 300
+      ? entry.note : sourceText(entry.note ?? '', 300);
     if (!activity || (entry.note && !note)) continue;
-    add('activity', [activity, note], entry.at, activity, note);
+    const extra = entry.moment ? { phase: 'started', source: entry.moment.source,
+      ...(entry.moment.fromDate ? { fromDate: entry.moment.fromDate } : {}) } : {};
+    if (entry.phase) extra.phase = entry.phase;
+    if (entry.piece) extra.piece = entry.piece;
+    const joinedAt = entry.moment?.joinedAt;
+    if (isTimestamp(joinedAt) && joinedAt >= entry.at && joinedAt <= now && dayIn(timezone, joinedAt) === date) extra.joinedAt = joinedAt;
+    if (entry.threadId) extra.threadId = entry.threadId;
+    add('activity', [activity, note], entry.at, activity, note, extra);
   }
   // Node 支持稳定排序：同毫秒保持 eaten 原序，再保持 play.done 原序。
   return actual.sort((a, b) => a.at - b.at);

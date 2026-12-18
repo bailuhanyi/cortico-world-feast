@@ -3,9 +3,32 @@ import { EVENT_FEED, EVENT_TABLE, EVENT_TOGETHER, text } from '../config.js';
 import { briefLine, filterDishes, filterMenuDishes, recommendMenuDishes, findDish, findDishExact, pickFew, pickOne, tasteProfile, terseLine } from '../dishes.js';
 import { MAX_TABLE, PRESETS, adhocCombo, comboSize, findCombo, findPreset, pickMenuCombos, resolveCombo, tableLine, tableTaste } from '../combos.js';
 import { renderBite, renderProfile } from '../eat.js';
-import { dayIn, eatenMarkOf, eatenSince, eatenTodayText, eatCount, hmIn, lastEaten, recentEaten, recordEat, recordReaction, rollover, servedRemaining, servedStillFresh, setServed, skipToday } from '../state.js';
+import { dayIn, eatenMarkOf, eatenSince, eatenTodayText, eatCount, hmIn, lastEaten, recentEaten, recordEat, recordReaction, rollover, servedOrigin, servedRemaining, servedStillFresh, setServed, skipToday } from '../state.js';
 import { addBack, addBite, answerBack, biteCount, clearInvite, clearTableEmpty, dropStaleInvite, finishTogether, markTableEmpty, isTogether, makeInvite, setOwnerAte, startTogether, togetherView, togetherWhy } from '../together.js';
 import { foodToolFailure } from './tool-errors.js';
+import { consumePortion, portionName, removeFromTable, tablePortion, sharedTables } from '../household.js';
+import { sceneFact } from '../together.js';
+
+export function placeDishes(state, selection, append, ttlMin) {
+  if (!append || !servedStillFresh(state, selection.nowMs, ttlMin)) {
+    setServed(state, selection);
+    return null;
+  }
+  const remaining = servedRemaining(state);
+  if (selection.ids.some((id) => remaining.includes(id))) return { ok: false, message: '有菜已经在桌上了，先从已选里移出重复的菜吧。' };
+  if (remaining.length + selection.ids.length > MAX_TABLE) return { ok: false, message: `这桌还能添 ${MAX_TABLE - remaining.length} 道菜。` };
+  const selfIds = remaining.filter((id) => servedOrigin(state.served, id) === 'self');
+  if (selection.by === 'self') selfIds.push(...selection.ids);
+  const portions = state.served.portions?.filter(item => remaining.includes(item.dish));
+  setServed(state, {
+    nowMs: selection.nowMs, ids: [...remaining, ...selection.ids],
+    name: state.served.name || '一起吃的一桌', comboId: state.served.comboId,
+  });
+  if (selfIds.length) state.served.selfIds = selfIds;
+  if (portions?.length) state.served.portions = portions;
+  clearTableEmpty(state.together);
+  return null;
+}
 
 export const toolsFoodMethods = {
   menuSize() {
@@ -176,14 +199,16 @@ export const toolsFoodMethods = {
     const currentTable = servedStillFresh(state, now, servedTtlMin)
       && servedRemaining(state).includes(dish.id) ? state.served : null;
     if (currentTable) {
-      by = currentTable.by === 'self' ? 'self' : 'owner';
+      by = servedOrigin(currentTable, dish.id);
       why = by === 'self' ? '自己选的' : '主人端来的';
       servedAt = currentTable.at;
     }
     const tableBefore = currentTable?.ids.length > 1 ? currentTable : null;
-    const selfCooked = by === 'self' && this.cfgBool('selfCooked');
+    const stored = tablePortion(state, dish.id);
+    const selfCooked = !stored && by === 'self' && this.cfgBool('selfCooked');
+    if (stored) why = `留下的${portionName(stored)}`;
     if (selfCooked) why = '你亲手做的';
-    const entry = recordEat(state, { nowMs: now, dish, by, miss });
+    const entry = recordEat(state, { nowMs: now, dish, by, miss, table: tableBefore?.name });
     await this.save(state);
 
     const terse = this.terseReceipts();
@@ -207,7 +232,7 @@ export const toolsFoodMethods = {
       return { text: [body, tail.join('')].join('\n') };
     }
     tail.push(`——${why ? `${why}：${dish.name}。` : `这是你第 ${nth + 1} 次吃${dish.name}。`}${miss ? '这一口不太合口味。' : ''}`);
-    if (by === 'self') tail.push(this.mealOriginHint());
+    if (by === 'self' && !stored) tail.push(this.mealOriginHint());
     if (this.askReaction()) {
       tail.push(`吃完用 feast_reaction 记一句（action 填 ${ACTIONS.join(' / ')}，note 一句具体的），然后跟主人说一句你尝到了什么——一句话就够。`);
     } else {
@@ -236,7 +261,12 @@ export const toolsFoodMethods = {
     const now = this.now();
     const state = this.stateDraft();
     rollover(state, dayIn(this.timezone, now));
-    const entries = dishes.map((dish) => recordEat(state, { nowMs: now, dish, by: 'self', miss: this.rollMiss(), table }));
+    const pending = servedStillFresh(state, now, this.cfgNumber('ownerFeedTTL', 1, 240)) ? state.served : null;
+    const remaining = new Set(servedRemaining(state));
+    const entries = dishes.map((dish) => {
+      const by = pending && remaining.delete(dish.id) ? servedOrigin(pending, dish.id) : 'self';
+      return recordEat(state, { nowMs: now, dish, by, miss: this.rollMiss(), table });
+    });
     servedStillFresh(state, now, this.cfgNumber('ownerFeedTTL', 1, 240));
     await this.save(state);
 
@@ -244,7 +274,7 @@ export const toolsFoodMethods = {
     const lines = [
       `吃完了：${name}，${dishes.length} 道${line ? `（${line}）` : ''}。`,
       ...dishes.map((dish, index) => `${index + 1}. ${dish.name}（${dish.cuisine} · ${dish.category}）${entries[index].miss ? '，这道不太合口味' : ''}`),
-      this.mealOriginHint(),
+      entries.some(entry => entry.food) ? '留食沿用原来的来源，不从取出动作推断谁做的。' : this.mealOriginHint(),
       this.askReaction()
         ? '吃后用 feast_reaction 记一句真实感受（dish 可指定其中一道，留空评最后一道），然后跟主人自然说一句。'
         : '吃后可用 feast_reaction 记一句真实感受（dish 可指定其中一道，留空评最后一道）。',
@@ -270,6 +300,11 @@ export const toolsFoodMethods = {
 
     const lines = [`吃过 ${state.eaten.length} 回，其中认识的菜 ${Object.keys(state.counts).length} 道。`];
     lines.push(`今天：${eatenTodayText(state, this.timezone, now)}。`);
+    const shared = sharedTables(state, now)[0];
+    if (shared) {
+      const plates = items => items.map(item => `${item.parts ? portionName(item) : ''}${item.text}`).join('、').slice(0, 96);
+      lines.push(`最近一次同桌实吃（${dayIn(this.timezone, shared.at)}）：你吃了${plates(shared.pet)}，主人记下「${plates(shared.owner)}」。`);
+    }
 
     const recent = recentEaten(state, 6);
     if (recent.length) {
@@ -352,7 +387,7 @@ export const toolsFoodMethods = {
     return { text: `好，今天剩下的饭点不叫你了${reason}。主人端菜过来还是会告诉你；想吃随时自己来。` };
   },
 
-  async feedDish(id) {
+  async feedDish(id, { append = false } = {}) {
     this.ensureStarted();
     const dish = this.lib.byId.get(String(id));
     if (!dish) return { ok: false, message: `库里没有这道菜：${id}` };
@@ -362,7 +397,8 @@ export const toolsFoodMethods = {
     const day = dayIn(this.timezone, now);
     const state = this.stateDraft();
     rollover(state, day);
-    setServed(state, { nowMs: now, id: dish.id });
+    const problem = placeDishes(state, { nowMs: now, ids: [dish.id] }, append, ttlMin);
+    if (problem) return problem;
     await this.save(state);
 
     const lines = [
@@ -400,7 +436,7 @@ export const toolsFoodMethods = {
     return { ok: true, message: `端过去了：${dish.name}`, dish: this.panelDish(dish), pending: this.servedView() };
   },
 
-  async feedCombo(combo, dishes, seed, { by = 'owner' } = {}) {
+  async feedCombo(combo, dishes, seed, { by = 'owner', append = false } = {}) {
     this.ensureStarted();
     if (!dishes?.length) return { ok: false, message: '这一桌配不出菜来。' };
 
@@ -409,13 +445,14 @@ export const toolsFoodMethods = {
     const day = dayIn(this.timezone, now);
     const state = this.stateDraft();
     rollover(state, day);
-    setServed(state, {
+    const problem = placeDishes(state, {
       nowMs: now,
       ids: dishes.map((d) => d.id),
       name: combo?.name ?? '一桌菜',
       comboId: combo?.id ?? '',
       by,
-    });
+    }, append, ttlMin);
+    if (problem) return problem;
     await this.save(state);
 
     const name = combo?.name ?? '一桌菜';
@@ -424,8 +461,8 @@ export const toolsFoodMethods = {
       return { ok: true, pending: this.servedView() };
     }
     const lines = [
-      `【主人端来一桌菜 · ${name}】`,
-      `主人摆了${dishes.length}道菜在你面前：`,
+      append ? '【主人给这桌添了菜】' : `【主人端来一桌菜 · ${name}】`,
+      append ? `原先没吃的还留着，这次添了${dishes.length}道：` : `主人摆了${dishes.length}道菜在你面前：`,
       ...dishes.map((d, i) => `${i + 1}. ${d.name}${d.cuisine === d.category ? `（${d.cuisine}）` : `（${d.cuisine} · ${d.category}）`}`),
     ];
     const taste = tableTaste(dishes);
@@ -485,10 +522,17 @@ export const toolsFoodMethods = {
       total: s.ids.length,
       remaining: remaining.length,
       left: named.map((d) => d.name),
+      leftItems: named.map((dish) => {
+        const food = tablePortion(state, dish.id);
+        const tasted = state.eaten.slice(s.mark ?? 0).some(entry => entry.at >= s.at && entry.bite && entry.id === dish.id);
+        const canSplit = food ? food.parts < 4 && !food.tasted : !tasted && ['甜品', '面点', '小吃'].includes(dish.category)
+          && !state.home.foods.some(item => item.dish === dish.id && !item.reveal);
+        return { id: dish.id, name: dish.name, category: dish.category, ...(food ? { food } : {}), ...(canSplit ? { canSplit } : {}) };
+      }),
       tableName: s.name || '',
       comboId: s.comboId || '',
       isTable: !single,
-      by: s.by === 'self' ? 'self' : 'owner',
+      by: servedOrigin(s, remaining[0]),
     };
   },
 
@@ -519,7 +563,7 @@ export const toolsFoodMethods = {
       if (expired) await this.save(state);
       return false;
     }
-    const ateSince = eatenSince(state, t.at);
+    const ateSince = eatenSince(state, t.at, { mark: t.mark });
     const tableEmpty = servedRemaining(state).length === 0;
     // 空桌不再立即散：先记下开始等的时刻，宽限内加一道就继续。
     // 状态有变化才落盘（面板每读一次都会经过这里）。
@@ -549,7 +593,7 @@ export const toolsFoodMethods = {
     });
   },
 
-  async finishTogether(why, { push = false, state = this.state } = {}) {
+  async finishTogether(why, { push = false, state = this.state, after = '' } = {}) {
     const candidate = structuredClone(state);
     const ended = finishTogether(candidate.together, { nowMs: this.now(), why });
     if (!ended) return null;
@@ -557,7 +601,7 @@ export const toolsFoodMethods = {
     this.host?.log?.info?.('鱼的每一天：这一顿散了', { why, bites: ended.bites });
     if (push) {
       try {
-        await this.pushTogether(this.endLines(ended), { kind: 'end', why });
+        await this.pushTogether(this.endLines(ended, after), { kind: 'end', why });
       } catch (error) {
         throw Object.assign(new Error(msg(error)), { stateSaved: true, cause: error });
       }
@@ -565,13 +609,14 @@ export const toolsFoodMethods = {
     return ended;
   },
 
-  endLines(ended) {
+  endLines(ended, after = '') {
     const why = ended.why === 'finished' ? '你那份吃完了'
       : ended.why === 'ttl' ? '这顿挂得有点久，到点收摊了'
         : ended.why === 'her' ? '你先说收了' : '主人说散了';
     const lines = [`【一起吃饭 · 这顿散了】${why}。`];
     if (ended.bites) lines.push(`（这一顿他一共喂了你 ${ended.bites} 口。）`);
-    lines.push('想吃随时自己来：feast_menu 挑一道，或者 feast_combo 开一桌。');
+    if (after === 'sit') lines.push('主人想和你再坐一会儿，可以自然聊聊。');
+    if (after === 'walk') lines.push('主人想和你一起走走。先聊聊去哪里，还没出发。确定出发才按原来的外出方式用已有工具。');
     return lines;
   },
 
@@ -601,29 +646,36 @@ export const toolsFoodMethods = {
     return result;
   },
 
-  async inviteTogether(note = '') {
+  async inviteTogether(note = '', company = '', setup = {}) {
     this.ensureStarted();
     const state = this.stateDraft();
     const t = state.together;
-    if (isTogether(t)) return { ok: false, message: '你们已经在一起吃了。' };
+    if (isTogether(t)) return { ok: false, stale: true, message: '餐桌已经开着了。' };
+    if (company && !['owner', 'pet'].includes(company)) return { ok: false, message: '请重新选择邀请方式。' };
     const said = typeof note === 'string' ? note.trim().slice(0, 120) : '';
-    startTogether(t, { nowMs: this.now(), starter: 'owner' });
+    const now = this.now();
+    startTogether(t, { nowMs: now, starter: 'owner', company, mark: state.eaten.length, scene: setup.scene, prepared: setup.prepared });
     await this.save(state);
 
+    const invitation = company === 'pet' ? '主人正在吃饭，问你愿不愿意陪一会儿。'
+      : company === 'owner' ? '主人说已经吃过了，想陪你吃。'
+        : '主人问你要不要一起吃点什么。';
+    const recent = state.eaten.findLast(entry => !entry.bite && entry.at <= now && now - entry.at < 60 * 60_000);
     try {
       await this.pushTogether([
-        '【一起吃饭 · 主人问你】主人问你要不要一起吃点什么。',
-        said ? `他说：${said}` : '',
-        '',
-        '想一起就应一声，然后 feast_eat 吃（dish 留空就吃桌上还没吃的那道，桌上没有就先挑一道）；也可以 feast_together（action 填 feed，dish 填菜名）分他一口。',
-        '他喂你一口、或者他自己吃了什么，都会告诉你。不想吃就直说——feast_skip 管的是饭点提醒，不管这个。',
-      ], { kind: 'invite' });
+        `【一起吃饭 · 主人问你】${invitation}`,
+        sceneFact(t),
+        said ? `主人留言：${said}` : '',
+        recent ? `你在 ${hmIn(this.timezone, recent.at)} 吃过${recent.name || recent.id}。` : '',
+        '你可以只聊天，也可以婉拒。邀请和留言不计用餐。',
+        company === 'pet' ? '' : '自己真要吃时再用 feast_eat，想分一口可用 feast_together 的 feed。',
+      ], { kind: 'invite', ...(company ? { company } : {}) });
     } catch (error) {
       return this.savedPushFailure('开席', error, { together: true });
     }
 
     this.host?.log?.info?.('鱼的每一天：邀请她一起吃');
-    return { ok: true, message: '问她了：一起吃点？', together: this.togetherView() };
+    return { ok: true, message: '邀请已发出。', together: this.togetherView() };
   },
 
   async biteTogether(id) {
@@ -661,7 +713,7 @@ export const toolsFoodMethods = {
     return { ok: true, message: `喂了一口：${dish.name}`, together: this.togetherView() };
   },
 
-  async takeTogether({ id = '', note = '' } = {}) {
+  async takeTogether({ id = '', note = '', portion = '' } = {}) {
     this.ensureStarted();
     const state = this.stateDraft();
     const t = state.together;
@@ -683,17 +735,25 @@ export const toolsFoodMethods = {
 
     const entry = setOwnerAte(t, { nowMs: this.now(), dish, note: text });
     if (!entry) return { ok: false, message: '要说清你吃的是哪道，或者写一句你在吃什么。' };
+    if (portion) {
+      const food = tablePortion(state, dish?.id);
+      if (!food || food.revision !== portion) return { ok: false, stale: true, message: '这一份有变化。' };
+      Object.assign(entry, { food: food.id, parts: food.tasted ? 0 : food.parts });
+      for (const linked of state.home.notes) if (linked.food === food.id) linked.takenAt = entry.at;
+      consumePortion(state, food);
+      removeFromTable(state, food.dish);
+    }
     await this.save(state);
 
     const lines = entry.kind === 'dish'
       ? [
-        `【一起吃饭 · 主人也在吃】主人说他这会儿也在吃：${dish.name}（${dish.cuisine === dish.category ? dish.cuisine : `${dish.cuisine} · ${dish.category}`}）。`,
+        `【一起吃饭 · 主人这边】主人在吃${dish.name}（${dish.cuisine === dish.category ? dish.cuisine : `${dish.cuisine} · ${dish.category}`}）。`,
         dish.serving ? `他那份的样子：${dish.serving}` : '',
         matched ? '（他没点名，是照他写的那句对上了库里这一道。）' : '',
-        '（你们在吃同一道/同一桌东西——可以顺势聊聊这一口。）',
+        '只记了主人那份。你可以陪着聊聊，自己吃过什么以实吃记录为准。',
       ]
       : [
-        `【一起吃饭 · 主人也在吃】主人说他${entry.note}。`,
+        `【一起吃饭 · 主人这边】主人写下了「${entry.note}」。`,
         '（**这条没进库**：只按他说的这句话写，别拿库里别的菜替他形容。）',
       ];
     try {
@@ -711,28 +771,33 @@ export const toolsFoodMethods = {
     return { ok: true, message: said, together: this.togetherView() };
   },
 
-  async acceptTogether() {
+  async acceptTogether(company = '', inviteAt, setup = {}) {
     this.ensureStarted();
     const state = this.stateDraft();
     const t = state.together;
-    if (isTogether(t)) return { ok: false, message: '你们已经在一起吃了。' };
+    if (isTogether(t)) return { ok: false, stale: true, message: '餐桌已经开着了。' };
+    if (company && company !== 'owner') return { ok: false, message: '请重新选择回应方式。' };
     if (dropStaleInvite(t, this.now(), this.togetherInviteMin())) await this.save(state);
-    if (!t.invite) return { ok: false, message: '她现在没有挂着邀请。' };
+    if (!t.invite || (inviteAt !== undefined && t.invite.at !== inviteAt)) {
+      return { ok: false, stale: true, message: '刚才的邀请已经结束了。' };
+    }
 
-    startTogether(t, { nowMs: this.now(), starter: 'her' });
+    startTogether(t, { nowMs: this.now(), starter: 'her', company, mark: state.eaten.length, scene: setup.scene, prepared: setup.prepared });
     await this.save(state);
 
     try {
       await this.pushTogether([
-        '【一起吃饭 · 主人应了】你刚才问他要不要一起吃，他应了：好，一起吃。',
-        '那就 feast_eat 吃起来（dish 留空就吃桌上还没吃的那道）；也可以 feast_together（action 填 feed）分他一口。',
-      ], { kind: 'invite', accepted: true });
+        company === 'owner' ? '【一起吃饭 · 主人应了】主人说已经吃过了，愿意陪你吃。'
+          : '【一起吃饭 · 主人应了】主人答应一起吃。',
+        sceneFact(t),
+        '可以只聊聊天。自己真要吃时再用 feast_eat，想分一口可用 feast_together 的 feed。',
+      ], { kind: 'invite', accepted: true, ...(company ? { company } : {}) });
     } catch (error) {
       return this.savedPushFailure('接下邀请', error, { together: true });
     }
 
     this.host?.log?.info?.('鱼的每一天：接住了一起吃的邀请');
-    return { ok: true, message: '应了：这顿一起吃。', together: this.togetherView() };
+    return { ok: true, message: company ? '告诉她了，你来陪她吃。' : '应了：这顿一起吃。', together: this.togetherView() };
   },
 
   async declineTogether() {
@@ -750,19 +815,14 @@ export const toolsFoodMethods = {
   async replyTogether(ok = true) {
     this.ensureStarted();
     const state = this.stateDraft();
+    if (!isTogether(state.together)) return { ok: false, stale: true, message: '刚才那桌已经散了。' };
     const g = answerBack(state.together, { ok: ok === true });
     if (!g) return { ok: false, message: '没有等着回应的——她还没分你什么。' };
     await this.save(state);
 
     try {
-      await this.pushTogether(ok === true
-      ? [
-        `【一起吃饭 · 主人接住了】你刚才分他的${g.name || g.id}，他接过去吃了。`,
-        '（他也在吃你爱吃的东西——这顿算两个人的。）',
-      ]
-      : [
-        `【一起吃饭 · 主人这次没要】你刚才分他的${g.name || g.id}，他这次没要。`,
-        '（大概是客气或者吃不下，不是不喜欢。别追问，也别往心里去。）',
+      await this.pushTogether([
+        `【一起吃饭】你分的那一口${g.name || g.id}，主人${ok === true ? '接过去了' : '这次没要'}。`,
       ], { kind: 'back', dish: g.id, name: g.name, accepted: ok === true });
     } catch (error) {
       return this.savedPushFailure('回应回喂', error, { together: true });
@@ -771,17 +831,17 @@ export const toolsFoodMethods = {
     this.host?.log?.info?.('鱼的每一天：回喂的回应', { dish: g.id, accepted: ok === true });
     return {
       ok: true,
-      message: ok === true ? `记下了：他吃了${g.name || g.id}。` : '记下了：这次没要。',
+      message: ok === true ? `接过了一口${g.name || g.id}。` : '这次没要。',
       together: this.togetherView(),
     };
   },
 
-  async endTogether() {
+  async endTogether(after = '') {
     this.ensureStarted();
     if (!isTogether(this.state.together)) return { ok: false, message: '现在没在一起吃。' };
     let ended;
     try {
-      ended = await this.finishTogether('owner', { push: true });
+      ended = await this.finishTogether('owner', { push: true, after });
     } catch (error) {
       if (error?.stateSaved !== true) throw error;
       return this.savedPushFailure('散桌', error, { together: true });
@@ -804,13 +864,14 @@ export const toolsFoodMethods = {
     if (action === 'invite') return await this.togetherInviteTool(note, now, day, state);
     if (action === 'feed') return await this.togetherFeedTool(args, now, state);
     if (action === 'end') return await this.togetherEndTool(note, state);
-    return foodToolFailure(this, 'feast_together', args, 'action 只能是 invite（问主人要不要一起吃）/ feed（分他一口）/ end（这顿先收了）。');
+    if (['look', 'wish', 'keep', 'bring', 'note'].includes(action)) return this.householdTool(args);
+    return foodToolFailure(this, 'feast_together', args, 'action 用 invite/feed/end 或 look/wish/keep/bring/note。');
   },
 
   async togetherInviteTool(note, now, day, state) {
     const t = state.together;
     if (isTogether(t)) {
-      return foodToolFailure(this, 'feast_together', { action: 'invite' }, '你们已经在一起吃了，无需再次邀请。');
+      return foodToolFailure(this, 'feast_together', { action: 'invite' }, '餐桌已经开着了，无需再次邀请。');
     }
     const max = this.togetherMaxInvites();
     const win = this.togetherInviteMin();
@@ -843,17 +904,14 @@ export const toolsFoodMethods = {
 
     const t = state.together;
     // 分他一口就是一起吃的开始——不用先走一遍邀请。
-    if (!isTogether(t)) startTogether(t, { nowMs: now, starter: 'her' });
+    if (!isTogether(t)) startTogether(t, { nowMs: now, starter: 'her', mark: state.eaten.length });
     addBack(t, { nowMs: now, dish });
     await this.save(state);
 
-    const mine = eatCount(state, dish.id);
     return {
       text: [
         `分过去了：${dish.name}${dish.serving ? `（${dish.serving}）` : ''}。`,
-        mine ? `你自己吃过 ${mine} 回，这一口是熟客推荐。` : '你自己还没吃过这道，那就是"我也刚发现"的语气。',
-        '面板上他看得见；接不接由他，他接过去（或者没要）之后会告诉你——不用追问。',
-        '你那份还在，接着 feast_eat 吃就行。',
+        '主人可以在面板上接过或婉拒。只记了分这一口，没有替你们记用餐。',
       ].join('\n'),
     };
   },

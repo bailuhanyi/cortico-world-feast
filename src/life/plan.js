@@ -61,7 +61,7 @@ export function planEventText({
     : `饭点照旧是 ${mealSlots}，别把这两段排成别的事；吃饭那几段可以写去哪儿吃、和谁一起。`);
   lines.push(`想好后用 feast_life_plan 交回：date、dayType、title、mood 和从 00:00 连到 24:00 的 items；每段写 start/end/activity/location/detail，可加 outfit/props/scene/category（sleep/work/commute/meal/personal），不确定分类就省略。例：${PLAN_ITEM_EXAMPLE}`);
   lines.push('这是想法，不是任务或完成证明；交回后不用解释。');
-  lines.push('（改主意用 feast_life_adjust；忘了此刻用 feast_life_now。想发图时沿用其中的穿着和地点。）');
+  lines.push('可留一段在家「自己的时间」，临时再定。穿搭随你。改主意用 feast_life_adjust，查此刻用 feast_life_now。');
   if (mealByHer) lines.push('（上不上班、几点吃这两件事，白天想改就说一句，用 feast_life_day——不用重写一整天。）');
   return lines.join('\n');
 }

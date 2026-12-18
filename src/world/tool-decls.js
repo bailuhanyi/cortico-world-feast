@@ -1,4 +1,5 @@
 import { ACTIVITY_CATEGORIES } from '../life/kind.js';
+import { notePlaces } from '../household.js';
 
 const ACTIONS = ['like', 'ok', 'dislike'];
 
@@ -6,14 +7,14 @@ export const FEAST_TOOL_DECLS = [
   {
     name: 'feast_menu',
     tags: ['read', 'snapshot'],
-    description: '看菜单：按条件筛选，无条件给两套套餐和分类单点。',
+    description: '筛菜，留空看套餐和分类。',
     parameters: {
       type: 'object',
       properties: {
-        cuisine: { type: 'string', description: '菜系' },
-        category: { type: 'string', description: '类别' },
-        keyword: { type: 'string', description: '标签' },
-        query: { type: 'string', description: '搜菜名/产地/食材' },
+        cuisine: { type: 'string' },
+        category: { type: 'string' },
+        keyword: { type: 'string' },
+        query: { type: 'string' },
         quick: { type: 'string', enum: ['all', 'liked', 'untried', 'recent'] },
         recommend: { type: 'boolean', description: 'true=换口味推荐最多3道' },
       },
@@ -23,7 +24,7 @@ export const FEAST_TOOL_DECLS = [
   {
     name: 'feast_eat',
     tags: ['write'],
-    description: '吃菜记账；dishes一次多道，dish留空吃桌上下一道或随机。',
+    description: '吃菜记账；留空吃桌上下一道或随机。',
     parameters: {
       type: 'object',
       properties: {
@@ -38,7 +39,7 @@ export const FEAST_TOOL_DECLS = [
   {
     name: 'feast_taste',
     tags: ['read'],
-    description: '查菜品完整档案（不记吃过）。',
+    description: '查菜品，不记账。',
     parameters: {
       type: 'object',
       properties: {
@@ -62,8 +63,8 @@ export const FEAST_TOOL_DECLS = [
       type: 'object',
       properties: {
         action: { type: 'string', enum: ACTIONS },
-        note: { type: 'string', description: '具体感受' },
-        dish: { type: 'string', description: '留空=刚吃的' },
+        note: { type: 'string' },
+        dish: { type: 'string' },
       },
       required: ['action'],
       additionalProperties: false,
@@ -100,11 +101,11 @@ export const FEAST_TOOL_DECLS = [
     parameters: {
       type: 'object',
       properties: {
-        combo: { type: 'string', description: '套餐名/id' },
-        dishes: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 12, description: '1–12道准确菜名/id，互斥其他' },
+        combo: { type: 'string' },
+        dishes: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 12 },
         size: { type: 'integer', minimum: 1, maximum: 12 },
         cuisine: { type: 'string' },
-        eat: { type: 'boolean', description: 'true=整桌直接吃完记账，默认false仅摆桌' },
+        eat: { type: 'boolean' },
       },
       additionalProperties: false,
     },
@@ -112,13 +113,16 @@ export const FEAST_TOOL_DECLS = [
   {
     name: 'feast_together',
     tags: ['write'],
-    description: 'invite聊天开口(日限按配置0–5次)；feed分一口不算自己吃；end散桌。',
+    description: 'invite聊天邀请，feed分一口，end散桌。look查留食，wish写想吃的dish，keep留dish可附note，bring取用，note留纸条。window仅纸条。when本地YYYY-MM-DD HH:mm揭晓。',
     parameters: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['invite', 'feed', 'end'] },
-        dish: { type: 'string', description: 'feed菜名/id' },
+        action: { type: 'string', enum: ['invite', 'feed', 'end', 'look', 'wish', 'keep', 'bring', 'note'] },
+        dish: { type: 'string' },
         note: { type: 'string' },
+        place: { type: 'string', enum: notePlaces },
+        half: { type: 'boolean' },
+        when: { type: 'string' },
       },
       required: ['action'],
       additionalProperties: false,
@@ -127,7 +131,7 @@ export const FEAST_TOOL_DECLS = [
   {
     name: 'feast_life_now',
     tags: ['read', 'snapshot'],
-    description: '查此刻安排与前后打算（非完成记录）。',
+    description: '核对当前活动、计划与经历。',
     parameters: { type: 'object', properties: {} },
   },
   {
@@ -137,7 +141,7 @@ export const FEAST_TOOL_DECLS = [
     parameters: {
       type: 'object',
       properties: {
-        date: { type: 'string', description: 'today/tomorrow/YYYY-MM-DD' },
+        date: { type: 'string' },
       },
       additionalProperties: false,
     },
@@ -183,7 +187,7 @@ export const FEAST_TOOL_DECLS = [
   {
     name: 'feast_life_adjust',
     tags: ['write'],
-    description: '覆盖指定时段；activity留空取消。禁改已过时段，改完直接说决定。开启或切换当下活动时，若当前会话存在 fun_home_room 工具，可顺手同步对应姿势与简短备注；同一活动延续不重复调，无该工具则跳过。',
+    description: '覆盖未过时段，直接说决定。切换活动时如有fun_home_room可同步姿势与短备注，不重复调。',
     parameters: {
       type: 'object',
       properties: {
@@ -204,13 +208,17 @@ export const FEAST_TOOL_DECLS = [
   {
     name: 'feast_life_play',
     tags: ['write'],
-    description: '记录刚做的事与细节（任意活动，可选）。',
+    description: '记实，可带threadId。phase续/暂停/结束当次。piece用note存原文或实得纪念品名。',
     parameters: {
       type: 'object',
       properties: {
         activity: { type: 'string' },
         note: { type: 'string' },
-        sourceRef: { type: 'string', description: '可选来源键，如行程 id/runId；trim 后非空时，对当日仍保留的同来源记录去重，空值照常追加。' },
+        threadId: { type: 'string' },
+        phase: { type: 'string', enum: ['continue', 'pause', 'end'] },
+        piece: { type: 'string', enum: ['writing', 'souvenir'] },
+        nowLocation: { type: 'string', maxLength: 30, description: '实际地点，到家填「家」' },
+        sourceRef: { type: 'string', description: '行程id/runId防重' },
       },
       required: ['activity'],
       additionalProperties: false,
@@ -219,11 +227,12 @@ export const FEAST_TOOL_DECLS = [
   {
     name: 'feast_life_thread',
     tags: ['write'],
-    description: '跨天小事：list看进行中，add记打算，done/drop按id结束；不从日程推断完成。',
+    description: 'list查小事，add记打算。propose邀请，when用本地YYYY-MM-DD HH:mm/rain/later。按id：agree答应主人，move改期待确认，done确实完成，drop放下。',
     parameters: {
       type: 'object', properties: {
-        action: { type: 'string', enum: ['list', 'add', 'done', 'drop'] },
-        history: { type: 'boolean', description: 'list时true含历史' },
+        action: { type: 'string', enum: ['list', 'add', 'done', 'drop', 'propose', 'agree', 'move'] },
+        history: { type: 'boolean' },
+        when: { type: 'string' },
         text: { type: 'string', maxLength: 120 },
         id: { type: 'string' },
       }, required: ['action'], additionalProperties: false,
@@ -244,11 +253,14 @@ export const FEAST_TOOL_DECLS = [
   {
     name: 'feast_life_start',
     tags: ['write'],
-    description: '主动开始活动，获取例子与记账法（跳过后可用）。开启或切换当下活动时，若当前会话存在 fun_home_room 工具，可顺手同步对应姿势与简短备注；同一活动延续不重复调，无该工具则跳过。',
+    description: '居家开始或换活动填activity，可带threadId。出发或到家只填destination。留空给建议。可同步fun_home_room。',
     parameters: {
       type: 'object',
       properties: {
         mood: { type: 'string' },
+        activity: { type: 'string', maxLength: 80 },
+        threadId: { type: 'string' },
+        destination: { type: 'string', minLength: 1, maxLength: 30 },
       },
       additionalProperties: false,
     },
@@ -260,7 +272,7 @@ export const FEAST_TOOL_DECLS = [
     parameters: {
       type: 'object',
       properties: {
-        date: { type: 'string', description: 'today/tomorrow/YYYY-MM-DD' },
+        date: { type: 'string' },
         work: { type: 'boolean' },
         mealSlots: { type: 'array', maxItems: 4, items: { type: 'string' }, description: 'HH:MM，空数组=默认' },
       },

@@ -11,6 +11,8 @@
  *   · 主人自己吃的    → 只进这里的 `ownerAte`，更不进 eaten。
  */
 
+import { householdText, mealScenes, newMealId, sceneKey } from './household.js';
+
 /** 这一顿最多留几条喂过的一口。 */
 export const BITES_KEEP = 20;
 /** 这一顿最多留几条「主人自己吃的」。 */
@@ -25,6 +27,8 @@ export const MAX_INVITES = 2;
 export const TTL_MIN = 60;
 
 const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
+const companyOf = value => value === 'owner' || value === 'pet' ? value : '';
+const mealMark = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
 
 function int(v, min, max, fallback) {
   const n = Number(v);
@@ -37,6 +41,11 @@ export function newTogether() {
   return {
     at: 0,
     starter: '',
+    company: '',
+    mark: null,
+    mealId: '',
+    scene: '',
+    prepared: false,
     name: '',
     /** 桌子空了、等她/等主人的加菜窗口从哪一刻开始；0 = 不是空桌状态。 */
     emptyAt: 0,
@@ -56,6 +65,13 @@ export function normalizeTogether(raw) {
 
   t.at = int(raw.at, 0, Number.MAX_SAFE_INTEGER, 0);
   t.starter = raw.starter === 'her' ? 'her' : raw.starter === 'owner' ? 'owner' : '';
+  if (t.at) {
+    t.company = companyOf(raw.company);
+    t.mark = mealMark(raw.mark);
+    t.mealId = householdText(raw.mealId, 80);
+    t.scene = sceneKey(raw.scene);
+    t.prepared = Boolean(t.scene && raw.prepared === true);
+  }
   t.name = str(raw.name, 60);
   t.emptyAt = int(raw.emptyAt, 0, Number.MAX_SAFE_INTEGER, 0);
 
@@ -77,7 +93,8 @@ export function normalizeTogether(raw) {
       .map((e) => {
         // 库内那道：要 id；自由文本：要一句能读的话。两样都没有就丢掉这一条。
         if (str(e.id, 80)) {
-          return { kind: 'dish', id: str(e.id, 80), name: str(e.name, 60), note: '', at: int(e.at, 0, Number.MAX_SAFE_INTEGER, 0) };
+          return { kind: 'dish', id: str(e.id, 80), name: str(e.name, 60), note: '', at: int(e.at, 0, Number.MAX_SAFE_INTEGER, 0),
+            ...(str(e.food, 80) ? { food: str(e.food, 80), parts: [1,2,4].includes(e.parts) ? e.parts : 0 } : {}) };
         }
         const note = str(e.note, 200);
         return note ? { kind: 'note', id: '', name: '', note, at: int(e.at, 0, Number.MAX_SAFE_INTEGER, 0) } : null;
@@ -117,10 +134,28 @@ export function isTogether(together) {
   return Number(together?.at) > 0;
 }
 
+export function tableFact(together) {
+  if (!isTogether(together)) return '';
+  const invitation = together.company === 'owner' ? '主人说已经吃过了，想陪你吃。'
+    : together.company === 'pet' ? '主人在吃，问你愿不愿意陪一会儿。可以只聊天。'
+      : '';
+  return `餐桌还开着。${invitation}${sceneFact(together)}邀请、上菜都不代表吃过，双方分别以实际记录为准。`;
+}
+
+export function sceneFact(table) {
+  const scene = mealScenes[sceneKey(table?.scene)];
+  return scene ? `这顿想${scene[0]}。${table.prepared ? `主人已${scene[1]}。` : ''}不推断地点、下单或付款。` : '';
+}
+
 /** 开席：重置这一顿的三个数组，记住谁起的头。 */
-export function startTogether(together, { nowMs, starter = 'owner', name = '' }) {
+export function startTogether(together, { nowMs, starter = 'owner', name = '', company = '', mark = null, scene, prepared }) {
   together.at = nowMs;
   together.starter = starter === 'her' ? 'her' : 'owner';
+  together.company = companyOf(company);
+  together.mark = mealMark(mark);
+  together.mealId = newMealId();
+  together.scene = sceneKey(scene);
+  together.prepared = Boolean(together.scene && prepared === true);
   together.name = str(name, 60);
   together.emptyAt = 0;
   together.bites = [];
@@ -298,6 +333,12 @@ export function finishTogether(together, { nowMs, why = 'owner' }) {
   };
   together.at = 0;
   together.starter = '';
+  together.company = '';
+  together.mark = null;
+  together.mealId = '';
+  together.scene = '';
+  together.prepared = false;
+  together.emptyAt = 0;
   together.name = '';
   together.lastEnd = { at: nowMs, why: ended.why };
   return ended;
@@ -326,6 +367,10 @@ export function togetherView(together, { nowMs, ttlMin = TTL_MIN, inviteWindowMi
     active,
     at: together.at,
     starter: together.starter,
+    company: active ? companyOf(together.company) : '',
+    mealId: together.mealId,
+    scene: together.scene,
+    prepared: together.prepared,
     name: together.name,
     elapsedMin,
     ttlMin: ttl,
@@ -339,7 +384,7 @@ export function togetherView(together, { nowMs, ttlMin = TTL_MIN, inviteWindowMi
     biteCount: together.bites.length,
     ownerAte: together.ownerAte.slice(-2).reverse(),
     back,
-    backPending: pendingBack(together),
+    backPending: active ? pendingBack(together) : null,
     invite: together.invite ? { at: together.invite.at, leftMin: inviteLeftMin(together, nowMs, inviteWindowMin) } : null,
     lastEnd: together.lastEnd,
   };

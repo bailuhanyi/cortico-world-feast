@@ -1,6 +1,6 @@
 # 发布到 Coo 扩展市场
 
-> **本轮发布候选：0.18.1**。2026-12-01 查询 npm 官方 registry：`latest` 为已发布的 `0.18.0`；正式发布 0.18.1 前仍须再次确认该版本未被占用。`0.15.0`、`0.16.0` 从未单独发布，内容已并入 0.17.0。下方 `0.14.0` 的迁移说明是历史快照，不代表当前线上状态。
+> **2.0.0 · 生活的温度**。公开发布前请核对 npm 账号、包名、版本和实际打包清单。npm 发布状态以官方 registry 为准，Coo 市场的收录状态需单独核实。下方旧版迁移说明仅供查阅。
 
 `0.14.0` 历史迁移说明：`lifePlaceSource` 枚举为 `legacy`、`story`、`off`，默认值 `null` 是宿主预合并默认值时的迁移哨兵；运行时按默认兼容行为解析并持久化 `legacy`。安装器对缺失/null 值按旧开关映射：旧 story 为 true 且旧 fun 不为 false → `story`；旧 fun 和 map 都为 false → `off`；否则 `legacy`。明确选择 `story` 时旧 fun 关闭不构成 veto，来源不可用不回退；`off` 保留手写菜单内容。旧键可保留以支持 `legacy` 细粒度兼容。当时配置卡为 43 项，默认值含 enabled 共 44 键（非当前配置计数）。
 
@@ -20,10 +20,11 @@
 
 ## 发布前检查
 
-本地版本 `0.18.1` 已在 [package.json](package.json) 和更新日志中同步。正式发布前仍须由维护者实时查询官方 registry，已存在版本不能覆盖，网络错误也不能当作版本空缺。
+核对 [package.json](package.json) 和 [更新日志](CHANGELOG.md) 中的 `2.0.0`，用官方 registry 查询版本占用。已有版本不能覆盖，网络错误也不能当作版本空缺。
 
 ```powershell
-Set-Location 'E:\deep seek\feed-world'
+node tools/build-webui.mjs --check
+node tools/check-install.mjs
 node tools/verify-spec.mjs
 node tools/make-describe.mjs --check
 node --check dist/webui.js
@@ -31,18 +32,18 @@ npm.cmd run prepublishOnly --cache=.tmp/npm-release-cache
 git diff --check
 ```
 
-每步成功后再继续。`prepublishOnly` 包含菜品、自检、在线发布检查、全部业务与面板测试及声明同步。项目没有额外的面板构建步骤，运行时客户端就是 `dist/webui.js`。
+在源码根目录逐项执行。`prepublishOnly` 包含菜品、自检、在线发布检查、全部业务与面板测试及声明同步。运行时客户端为 `dist/webui.js`，如果源文件与产物不一致，先核实修改，再用 `node tools/build-webui.mjs` 重新生成并复查。
 
 真实 Coo 界面的明暗主题、窄屏、键盘操作与下载效果须单独验收；Node DOM 测试通过不等于真实浏览器截图验收。保留 experimental 标签。
 
 ## 打包核对
 
 ```powershell
-New-Item -ItemType Directory -Force '.tmp/release/0.18.1-final' | Out-Null
-npm.cmd pack --json --pack-destination .tmp/release/0.18.1-final --cache=.tmp/npm-release-cache
+New-Item -ItemType Directory -Force '.tmp/release/2.0.0-final' | Out-Null
+npm.cmd pack --json --pack-destination .tmp/release/2.0.0-final --cache=.tmp/npm-release-cache
 ```
 
-应包含运行源码、面板、图标、用户文档、自描述和 28 份菜品数据。不应包含测试、工具、运行记录、备份、凭据或 `.tmp`。按实际包清单及 integrity 核对，不复用旧版本归档。
+核对运行源码、面板、小屋素材、图标、六张新版截图、用户文档、自描述和 28 份菜品数据。排除旧版截图、测试、工具、演示存档、运行记录、备份、凭据和 `.tmp`。按实际包清单及 integrity 核对。
 
 ## 账号与发布
 
@@ -66,13 +67,22 @@ npm.cmd publish --access public --tag latest --registry=https://registry.npmjs.o
 ## 发布后核对
 
 ```powershell
-npm.cmd view cortico-world-feast@0.18.1 version dist.integrity --json --registry=https://registry.npmjs.org
+npm.cmd view cortico-world-feast@2.0.0 version dist.integrity --json --registry=https://registry.npmjs.org
 npm.cmd view cortico-world-feast dist-tags --json --registry=https://registry.npmjs.org
 ```
 
-核对实际发布版本、`latest` 和归档 integrity。正常提交并推送相关 Git 改动，不强制覆盖远端；npm 发布核对成功后才创建和推送 `v0.18.1` 标签。npm 发布成功不代表 Coo 市场索引已更新。
+核对实际发布版本、`latest` 和归档 integrity。需要发布 Git 标签时，核对 `v2.0.0` 指向的提交与已发布内容一致。npm 发布成功后还需等待 Coo 市场索引更新。
 
-在 Coo 中更新后完全退出再重新打开，使进程加载新面板资源。0.18.0 的实机复核重点（B 档重构）：
+## 2.0.0 实机复核
+
+使用独立演示存档，正常重启 Coo 后核对四个入口。自定义提示词不会自动合并，升级说明见 [使用指南](GUIDE.md#改过提示词的人必看)。
+
+- 在「今天」核对居家活动、出门、提前回家与跨天进度。点书柜查看手账，再收起小屋，纸条和手账应只出现一次。
+- 在「菜单」跨筛选选菜，切换推荐套餐和我的餐单，核对已选内容和旧餐单。
+- 在「一起吃饭」验证同桌添菜、分食、散桌和留到桌上。记录主人的饮食时避免计入桌宠的饮食。
+- 在「吃过什么」查看页首统计、日历、口味和同桌片段。重启后核对饭点提醒没有重复。
+
+## 0.18.0 历史实机复核重点
 
 - **今天**：名片整合日期导航与开关；「此刻 / 接下来」与完整时间线在同一张可展开卡片里，展开后不重复标题；刷新不丢正在填的表单。
 - **菜单**：默认从中文/常见菜系排起，不再按字母序从非洲菜开始；同一天翻页顺序稳定，换一天换一批；卡片带风味标签，能直接端菜。

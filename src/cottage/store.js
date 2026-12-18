@@ -18,6 +18,7 @@ import {
   hydrateLayoutItems,
   validateLayoutSubmission,
 } from './catalog.js';
+import { isValidIsoDate } from './collectibles.js';
 
 export const COTTAGE_SCHEMA = 'feast-cottage-v1';
 export const COTTAGE_EXPORT_FORMAT = 'feast-cottage-export-v1';
@@ -30,6 +31,8 @@ const MAX_ART_FILES = 32;
 const MAX_ART_TOTAL = 64 * 1024 * 1024;
 const MAX_IMAGE_SIDE = 8192;
 const MAX_IMAGE_PIXELS = 24 * 1024 * 1024;
+const MAX_DISMISSED_COLLECTIBLES = 64;
+const MAX_COLLECTIBLE_ID = 190;
 const REF_RE = /^[a-f0-9]{64}\.(?:png|jpg|gif|webp)$/;
 const DATA_URL_RE = /^data:(image\/(?:png|jpeg|jpg|gif|webp));base64,([A-Za-z0-9+/]+={0,2})$/;
 const PNG_SIG = Buffer.from('89504e470d0a1a0a', 'hex');
@@ -168,6 +171,46 @@ function cleanCustomArt(raw) {
   };
 }
 
+function cleanPaintingMeta(raw, paintingRef = '') {
+  if (raw === null || raw === undefined) return null;
+  if (!isObj(raw)) fail('INVALID_COTTAGE', '挂画来源元数据格式不对。');
+  if (typeof raw.ref !== 'string' || !REF_RE.test(raw.ref)) {
+    fail('INVALID_COTTAGE', '挂画来源元数据图片引用无效。');
+  }
+  if (raw.origin !== 'user' && raw.origin !== 'verified') {
+    fail('INVALID_COTTAGE', '挂画来源类型无效。');
+  }
+  if (!paintingRef || raw.ref !== paintingRef) return null;
+  if (raw.origin === 'user') return { ref: raw.ref, origin: 'user' };
+  if (!isValidIsoDate(raw.sourceDate)) {
+    fail('INVALID_COTTAGE', '挂画来源日期必须是合法的 YYYY-MM-DD。');
+  }
+  const title = cleanText(raw.title ?? '', 80, '挂画标题');
+  const source = cleanText(raw.source ?? '', 60, '挂画来源');
+  const sourceType = cleanText(raw.sourceType ?? '', 40, '挂画来源类别');
+  const sourceId = cleanText(raw.sourceId ?? '', 120, '挂画来源标识');
+  return {
+    ref: raw.ref,
+    origin: 'verified',
+    ...(title ? { title } : {}),
+    ...(source ? { source } : {}),
+    sourceDate: raw.sourceDate.trim(),
+    ...(sourceType ? { sourceType } : {}),
+    ...(sourceId ? { sourceId } : {}),
+  };
+}
+
+function cleanDismissedCollectibles(raw) {
+  if (raw === null || raw === undefined) return [];
+  if (!Array.isArray(raw)) fail('INVALID_COTTAGE', '已收起藏品列表必须是数组。');
+  const seen = new Set();
+  for (const entry of raw) {
+    const cleanId = cleanText(entry, MAX_COLLECTIBLE_ID, '藏品标识');
+    if (cleanId) seen.add(cleanId);
+  }
+  return [...seen].slice(0, MAX_DISMISSED_COLLECTIBLES);
+}
+
 function artRefsOf(customArt) {
   const refs = [
     customArt.background,
@@ -188,6 +231,8 @@ export function blankCottageState() {
     note: '',
     wish: '',
     customArt: { background: '', foreground: '', painting: '', characters: {} },
+    paintingMeta: null,
+    dismissedCollectibles: [],
     updatedAt: null,
   };
 }
@@ -204,6 +249,7 @@ function parsePersistedState(raw) {
   const items = custom
     ? validateLayoutSubmission(raw.layout.items)
     : defaultLayoutItems();
+  const customArt = cleanCustomArt(raw.customArt);
   return {
     schema: COTTAGE_SCHEMA,
     version: 1,
@@ -212,7 +258,9 @@ function parsePersistedState(raw) {
     tempActivity: cleanTempActivity(raw.tempActivity ?? null),
     note: cleanText(raw.note ?? '', MAX_NOTE, '小屋备注'),
     wish: cleanText(raw.wish ?? '', MAX_WISH, '小心愿'),
-    customArt: cleanCustomArt(raw.customArt),
+    customArt,
+    paintingMeta: cleanPaintingMeta(raw.paintingMeta ?? null, customArt.painting),
+    dismissedCollectibles: cleanDismissedCollectibles(raw.dismissedCollectibles ?? []),
     updatedAt: raw.updatedAt === null || raw.updatedAt === undefined ? null
       : (Number.isFinite(raw.updatedAt) ? raw.updatedAt : fail('DAMAGED_COTTAGE', '更新时间无效。')),
   };
@@ -281,6 +329,8 @@ export class CottageStore {
         painting: state.customArt.painting,
         characters: { ...state.customArt.characters },
       },
+      paintingMeta: state.paintingMeta ? { ...state.paintingMeta } : null,
+      dismissedCollectibles: [...state.dismissedCollectibles],
       updatedAt: state.updatedAt,
     };
   }
@@ -385,7 +435,7 @@ export class CottageStore {
     });
   }
 
-  async setCustomArt({ slot, activity, dataUrl, clear = false, revision } = {}) {
+  async setCustomArt({ slot, activity, dataUrl, clear = false, meta = null, revision } = {}) {
     if (!['background', 'foreground', 'painting', 'character'].includes(slot)) {
       fail('INVALID_COTTAGE', '仅支持 background / foreground / painting / character 槽位。');
     }
@@ -399,8 +449,34 @@ export class CottageStore {
         else draft.customArt.characters[activity] = image.ref;
       } else {
         draft.customArt[slot] = clear ? '' : image.ref;
+        if (slot === 'painting') {
+          if (clear) {
+            draft.paintingMeta = null;
+          } else if (isObj(meta) && meta.origin === 'verified' && isValidIsoDate(meta.sourceDate)) {
+            draft.paintingMeta = cleanPaintingMeta({ ...meta, ref: image.ref }, image.ref);
+          } else {
+            draft.paintingMeta = { ref: image.ref, origin: 'user' };
+          }
+        }
       }
       return image ? [image] : [];
+    });
+  }
+
+  async dismissCollectible({ id, restore = false, revision } = {}) {
+    const cleanId = cleanText(id, MAX_COLLECTIBLE_ID, '藏品标识');
+    if (!cleanId) fail('INVALID_COTTAGE', '藏品标识不能为空。');
+    return this.#mutate(revision, (draft) => {
+      const list = Array.isArray(draft.dismissedCollectibles) ? [...draft.dismissedCollectibles] : [];
+      if (restore) {
+        draft.dismissedCollectibles = list.filter((item) => item !== cleanId);
+      } else {
+        if (!list.includes(cleanId)) {
+          if (list.length >= MAX_DISMISSED_COLLECTIBLES) list.shift();
+          list.push(cleanId);
+        }
+        draft.dismissedCollectibles = list;
+      }
     });
   }
 
@@ -444,6 +520,8 @@ export class CottageStore {
       note: state.note,
       wish: state.wish,
       customArt: state.customArt,
+      ...(state.paintingMeta ? { paintingMeta: { ...state.paintingMeta } } : {}),
+      ...(state.dismissedCollectibles.length ? { dismissedCollectibles: [...state.dismissedCollectibles] } : {}),
       ...(Object.keys(embeddedArt).length ? { embeddedArt } : {}),
     };
   }
@@ -489,6 +567,8 @@ export class CottageStore {
     let nextNote = current.note;
     let nextWish = current.wish;
     let nextArt = { background: '', foreground: '', painting: '', characters: {} };
+    let nextPaintingMeta = null;
+    let nextDismissed = [];
 
     if (payload.format === COTTAGE_EXPORT_FORMAT) {
       if (isObj(payload.layout)) {
@@ -518,6 +598,20 @@ export class CottageStore {
         }
       }
       if (imagesToWrite.length) migrated.push(`自定义素材 ${imagesToWrite.length} 张`);
+      if (nextArt.painting) {
+        if (
+          isObj(payload.paintingMeta)
+          && payload.paintingMeta.ref === nextArt.painting
+          && payload.paintingMeta.origin === 'verified'
+          && isValidIsoDate(payload.paintingMeta.sourceDate)
+        ) {
+          nextPaintingMeta = cleanPaintingMeta(payload.paintingMeta, nextArt.painting);
+        } else {
+          nextPaintingMeta = { ref: nextArt.painting, origin: 'user' };
+        }
+      }
+      nextDismissed = payload.dismissedCollectibles !== undefined
+        ? cleanDismissedCollectibles(payload.dismissedCollectibles) : [];
     } else if (payload.format === 1 && isObj(payload.room) && [1, 2, 3, 4].includes(payload.room.version)) {
       // 兼容旧版「从0开始的肥鱼大冒险」房间导出包（纯用户主动导入，不跨目录读任何文件）
       const legacyRoom = isObj(payload.room.room) ? payload.room.room : {};
@@ -549,6 +643,9 @@ export class CottageStore {
       else if (unbundledArtRefs.length) {
         skipped.push(`旧导出仅含 ${unbundledArtRefs.length} 条图片摘要不含图片字节；如需沿用自定义图片，可在小屋设置中手动重新选择`);
       }
+      if (nextArt.painting) {
+        nextPaintingMeta = { ref: nextArt.painting, origin: 'user' };
+      }
     } else {
       fail('INVALID_IMPORT', '无法识别这份备份文件格式；仅支持「鱼的家」导出包或旧版大冒险房间导出包。');
     }
@@ -558,6 +655,8 @@ export class CottageStore {
       draft.note = nextNote;
       draft.wish = nextWish;
       draft.customArt = nextArt;
+      draft.paintingMeta = nextPaintingMeta;
+      draft.dismissedCollectibles = nextDismissed;
       return imagesToWrite;
     });
 

@@ -5,7 +5,8 @@ import { eventsMethods } from './world/events.js';
 import { promptCtxMethods } from './world/prompt-ctx.js';
 import { persistenceMethods } from './world/persistence.js';
 import { runtimeMethods } from './world/runtime.js';
-import { emptyWardrobe } from './life/wardrobe.js';
+import { momentMethods } from './world/moments.js';
+import { householdMethods } from './world/household.js';
 import { EMPTY_WEATHER } from './weather.js';
 import { DEFAULTS, ID } from './config.js';
 import { resolvePlaceSource } from './life/places.js';
@@ -14,7 +15,7 @@ import { resolve } from 'node:path';
 
 export { FEAST_TOOL_DECLS } from './world/tool-decls.js';
 
-const methods = Object.freeze(Object.assign({}, toolsFoodMethods, toolsLifeMethods, panelsRpcMethods, eventsMethods, promptCtxMethods, persistenceMethods, runtimeMethods));
+const methods = Object.freeze(Object.assign({}, toolsFoodMethods, toolsLifeMethods, panelsRpcMethods, eventsMethods, promptCtxMethods, persistenceMethods, runtimeMethods, momentMethods, householdMethods));
 
 export class FeastWorld {
   #runtime;
@@ -37,14 +38,18 @@ export class FeastWorld {
     lifeToday: null,
     lifeTomorrow: null,
     lifeSegment: null,
+    outingPreview: null,
+    pendingOutings: [],
+    runningOutings: 0,
+    todaySockets: new Set(),
     play: null,
     freePendingSave: null,
-    wardrobe: emptyWardrobe(),
     weather: EMPTY_WEATHER,
     weatherAt: 0,
     lifeRewriteAt: {},
     persist: null,
     weatherFetch: null,
+    readCollectibles: null,
     inputCfg: null,
     botDir: undefined,
     promptOverrideHint: '',
@@ -78,6 +83,7 @@ export class FeastWorld {
     this.#runtime.persist = typeof opts.persist === 'function' ? opts.persist : null;
     // 测试注入：让天气联网可替换（生产不传，用全局 fetch）。和 random/timers 同构。
     this.#runtime.weatherFetch = typeof opts.weatherFetch === 'function' ? opts.weatherFetch : null;
+    this.#runtime.readCollectibles = typeof opts.readCollectibles === 'function' ? opts.readCollectibles : null;
   }
 
   stateFile(...args) {
@@ -138,6 +144,19 @@ export class FeastWorld {
 
   webUi(...args) {
     return methods.webUi.apply(this.#runtime, args);
+  }
+
+  outputTap() {
+    return this.#runtime.outingTap();
+  }
+
+  onRunPhase(phase) {
+    this.#runtime.outingPhase(phase);
+  }
+
+  onTurnEnded() {
+    this.#runtime.clearOutingPreview();
+    this.#runtime.armLifeFacts();
   }
 
   async start(...args) {

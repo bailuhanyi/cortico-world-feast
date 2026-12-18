@@ -85,7 +85,7 @@ export async function readStoredJson(file, { allowArray = false } = {}) {
 }
 
 /** Save JSON, backing up a valid previous record before replacing it. */
-export async function writeStoredJson(file, value, { allowArray = false } = {}) {
+export async function writeStoredJson(file, value, { allowArray = false, mirrorBackup = false } = {}) {
   if (!value || typeof value !== 'object' || (!allowArray && Array.isArray(value))) {
     throw new Error(`记录结构无效：${file}（必须是 JSON 对象${allowArray ? '或数组' : ''}）`);
   }
@@ -103,7 +103,7 @@ export async function writeStoredJson(file, value, { allowArray = false } = {}) 
       throw new Error(`拒绝覆盖原文件：${err.message}`, { cause: err });
     }
     try {
-      await atomicReplace(`${file}.bak`, old);
+      await atomicReplace(`${file}.bak`, mirrorBackup ? contents : old);
     } catch (err) {
       throw displayError('备份', `${file}.bak`, err);
     }
@@ -113,7 +113,7 @@ export async function writeStoredJson(file, value, { allowArray = false } = {}) 
   } catch (err) {
     throw displayError('写入', file, err);
   }
-  return { status: 'ok', backupAvailable: old !== null, message: old === null ? '记录已写入' : '记录已写入，旧记录已备份' };
+  return { status: 'ok', backupAvailable: old !== null, message: old === null ? '记录已写入' : mirrorBackup ? '记录与备份已同步' : '记录已写入，旧记录已备份' };
 }
 
 /** Report main-record and backup validity without modifying either file. */

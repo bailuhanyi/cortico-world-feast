@@ -3,12 +3,14 @@ import { historyInsights, weeklySummaryCard } from '../insights.js';
 import { INSIGHT_CSS, VISUAL_CSS } from '../styles.js';
 import { historyVisuals } from '../shared.js';
 import { groupMealEntries, mealGroupContent } from '../shared.js';
+import { sharedMealsView } from '../household.js';
+import { DAY_DINING_CSS } from '../day-dining-styles.js';
 export const historyPanel = {
   async mount(ctx) {
     const t = tableFor(ctx.language);
     const memories = t === TABLE.zh
-      ? { title: '她念念不忘的几道', count: (count) => `吃过 ${count} 次` }
-      : { title: 'Dishes she remembers fondly', count: (count) => `Eaten ${count} ${count === 1 ? 'time' : 'times'}` };
+      ? { title: '她喜欢过的菜', count: (count) => `吃过 ${count} 次` }
+      : { title: 'Dishes she liked', count: (count) => `Eaten ${count} ${count === 1 ? 'time' : 'times'}` };
     const root = ctx.root;
     if (ctx.signal?.aborted) return { dispose() {} };
     const firstLoad = el('div', 'feast-empty', t.loading);
@@ -26,7 +28,7 @@ export const historyPanel = {
     if (!alive()) { firstLoad.remove(); return { dispose() {} }; }
     root.classList.add('feast');
     const style = el('style');
-    style.textContent = INSIGHT_CSS + CSS + VISUAL_CSS;
+    style.textContent = INSIGHT_CSS + CSS + VISUAL_CSS + DAY_DINING_CSS;
     root.appendChild(style);
     const tools = el('div', 'feast-history-tools');
     const refresh = el('button', null, t.historyRefresh);
@@ -118,14 +120,15 @@ export const historyPanel = {
       key ??= `${when.getFullYear()}-${String(when.getMonth() + 1).padStart(2, '0')}-${String(when.getDate()).padStart(2, '0')}`;
       const labelDate = new Date(`${key}T12:00:00Z`);
       const label = labelDate.toLocaleDateString(ctx.language === 'zh' || ctx.language === 'zh-Hant' ? 'zh-CN' : 'en', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
-      const time = `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`;
+      let time = `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`;
+      if (data.heatmapTimezone) try {
+        time = when.toLocaleTimeString('en-GB', { timeZone: data.heatmapTimezone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+      } catch {}
       return { key, label, time, iso: when.toISOString() };
     }
     function renderRecent() {
       const content = el('div');
-      content.appendChild(el('p', 'feast-note feast-history-note', t.historyRecentHint));
       const count = el('p', 'feast-count');
-      content.appendChild(count);
       const groups = el('div', 'feast-history-groups');
       content.appendChild(groups);
       const entries = groupMealEntries(data.recent, (at) => recentWhen(at).key);
@@ -174,6 +177,7 @@ export const historyPanel = {
         }
       }
       if (toggle) {
+        content.appendChild(count);
         toggle.type = 'button';
         toggle.onclick = () => {
           if (!alive()) return;
@@ -191,16 +195,23 @@ export const historyPanel = {
       if (!alive()) return;
       const focusedHeatDate = wrap.contains(document.activeElement) && document.activeElement?.classList.contains('feast-heat-cell')
         ? document.activeElement.getAttribute('data-date') : null;
-      const sections = [weeklySummaryCard(data, ctx.language)];
-      const stats = el('dl', 'feast-stats feast-history-stats');
+      const sections = [];
+      const front = [];
+      const hasMeals = data.total > 0 || data.recent.length || data.heatmapDays?.some(day => day?.meals?.length);
+      if (hasMeals) front.push(weeklySummaryCard(data, ctx.language));
+      if (data.shared?.length) front.push(sharedMealsView(data.shared, data.heatmapTimezone, ctx.language === 'en',
+        Boolean(wrap.querySelector('.feast-shared-history')?.open)));
+      if (data.recent.length) front.push(block(t.recent, renderRecent()));
+      const stats = el('span', 'feast-stats feast-history-stats');
       // known is the server's full distinct count; top is capped to twelve rows.
       for (const [label, value] of [[t.statTotal, data.total], [t.statToday, data.today], [t.statKnown, data.known ?? 0]]) {
-        const stat = el('div', 'feast-stat');
-        stat.appendChild(el('dt', 'feast-stat-k', label));
-        stat.appendChild(el('dd', 'feast-stat-v', value));
+        const stat = el('span', 'feast-stat');
+        stat.appendChild(el('span', 'feast-stat-v', value));
+        stat.appendChild(el('span', 'feast-stat-k', label));
         stats.appendChild(stat);
       }
-      sections.push(block(t.historyOverview, stats));
+      const overview = el('span', 'feast-block feast-history-overview');
+      overview.append(el('span', 'feast-block-t', t.historyOverview), stats);
       const { heatmap, recentTaste, days } = historyVisuals(data.recent, t, Date.now(), data.heatmapDays, data.heatmapTimezone);
       const heat = el('div');
       heat.appendChild(heatmap);
@@ -210,13 +221,6 @@ export const historyPanel = {
       heat.appendChild(detail);
       if (!days.some((day) => day.date === selectedHeatDate)) selectedHeatDate = null;
       const cells = [...heatmap.querySelectorAll('.feast-heat-cell')];
-      function detailTime(at) {
-        const when = recentWhen(at);
-        if (!when.iso || !data.heatmapTimezone) return when;
-        return { ...when, time: new Date(at).toLocaleTimeString('en-GB', {
-          timeZone: data.heatmapTimezone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-        }) };
-      }
       function paintDay() {
         detail.replaceChildren();
         const day = days.find((entry) => entry.date === selectedHeatDate);
@@ -237,7 +241,7 @@ export const historyPanel = {
           for (const entries of groupMealEntries(meals, (at) => recentWhen(at).key)) {
             const meal = entries[0];
             const row = el('li', 'feast-item');
-            const when = detailTime(meal.at);
+            const when = recentWhen(meal.at);
             const time = el('time', 'feast-item-t', when.time);
             if (when.iso) time.setAttribute('datetime', when.iso);
             row.appendChild(time);
@@ -256,7 +260,7 @@ export const historyPanel = {
         if (!notes.length) detail.appendChild(el('p', 'feast-note', t.historyDayNoNotes));
         for (const note of notes) {
           const memory = el('div', 'feast-heatmap-note');
-          const when = detailTime(note.at);
+          const when = recentWhen(note.at);
           memory.appendChild(el('p', 'feast-note', `${when.time} · ${note.name || note.id}`));
           memory.appendChild(el('blockquote', 'feast-memory-note', note.note));
           detail.appendChild(memory);
@@ -290,14 +294,14 @@ export const historyPanel = {
       heat.appendChild(el('p', 'feast-note feast-history-note', days === data.heatmapDays ? t.historyHeatmapHint : t.historyHeatmapFallbackHint));
       sections.push(block(t.historyHeatmap, heat));
       if(ctx.language==='en')sections.push(el('p','feast-history-note',t.uiContentLanguage));
-      if (data.total === 0 && !data.recent.length) {
+      if (!hasMeals) {
         const empty = el('div');
         empty.appendChild(el('p', 'feast-history-note', t.historyEmpty));
         const steps = el('ol', 'feast-history-steps');
         steps.appendChild(el('li', null, t.historyEmptyMenu));
         steps.appendChild(el('li', null, t.historyEmptyReturn));
         empty.appendChild(steps);
-        sections.push(block(t.historyStart, empty));
+        front.push(block(t.historyStart, empty));
       }
       const profile = el('div');
       if (data.profile?.avg) {
@@ -383,10 +387,8 @@ export const historyPanel = {
         }
         sections.push(block(t.top, content));
       }
-      if (data.recent.length) sections.push(block(t.recent, renderRecent()));
       if (data.reactions?.length) {
         const content = el('div');
-        content.appendChild(el('p', 'feast-note feast-history-note', t.historyReactionsHint));
         const list = el('ul', 'feast-list feast-history-list');
         for (const reaction of data.reactions) {
           const row = el('li', 'feast-item');
@@ -396,9 +398,15 @@ export const historyPanel = {
           list.appendChild(row);
         }
         content.appendChild(list);
-        sections.push(block(t.reactions, content));
+        front.push(block(t.reactions, content));
       }
-      wrap.replaceChildren(...sections);
+      const archive = el('details', 'feast-history-archive');
+      archive.open = Boolean(wrap.querySelector('.feast-history-archive')?.open);
+      const summary = el('summary', null, t === TABLE.zh ? '饮食日历、口味与统计' : 'Food calendar, tastes and stats');
+      summary.appendChild(overview);
+      archive.append(summary, ...sections);
+      if (hasMeals || data.reactions?.length || data.heatmapDays?.some(day => day?.notes?.length) || data.profile?.lines?.length) front.unshift(archive);
+      wrap.replaceChildren(...front);
       if (focusedHeatDate) cells.find((cell) => cell.getAttribute('data-date') === focusedHeatDate)?.focus({ preventScroll: true });
     }
     function dispose() {

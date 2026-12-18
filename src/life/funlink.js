@@ -13,7 +13,7 @@ import { placeLinks } from './places.js';
  * 写死「游乐场 / 海洋馆 / 庙会 / 漫展」的话，每加一处都得回来改这行。
  * 让 `fun_places` 自己去列，这一行就长期有效。
  */
-export const FUN_LINE = '- 出门去逛逛：fun_places 看今天能去哪 → fun_go 进门 → fun_wander 逛一处 → fun_home 收摊';
+export const FUN_LINE = '- 出门去逛逛：fun_places 看今天能去哪 → 确定现在出发先用 feast_life_start({destination:"地点正名"}) → fun_go 进门 → fun_wander 逛一处 → fun_home 到家后再记这一趟，nowLocation 填「家」';
 
 /**
  * 判断这一行是不是「已经在菜单里了」。

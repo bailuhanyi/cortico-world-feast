@@ -3,15 +3,11 @@
  *
  * 设计原则：
  *   1. 不再建立与日程竞争的固定时段作息表；日程决定鱼在做什么，节律影响鱼做这件事时的表现。
- *   2. 严格 4 级优先级：
- *      (1) interaction：用户正在进行的主动陪伴互动
- *      (2) temp：用户明确设置的临时活动（带 TTL、换时段/跨天自动失效，绝不永久覆盖）
- *      (3) schedule：复用现有 todayData / nowItem / nowKind 映射（含外出识别）
- *      (4) default：无日程时的柔和默认行为（由现有 rhythm 引导）
+ *   2. 外出日程优先。在家时依次考虑临时动作、同桌、实际活动、活动暂停、日程和默认表现。
  *   3. 严格区分「计划」「房间当前展示」「真实发生过的经历」：
  *      本模块纯计算，绝不写入 actual / play.done / state.eaten，也不创建大冒险行程。
  */
-import { classifyItem, categoryOf, isWorkEvent } from '../life/kind.js';
+import { classifyItem, categoryOf, isReturnTrip, isWorkEvent } from '../life/kind.js';
 import { lifeRhythm } from '../life/rhythm.js';
 import { findItem } from '../life/schedule.js';
 import { zonedNow } from '../life/time.js';
@@ -24,12 +20,12 @@ const COMMUTE_RE = /通勤|下班回家|上班路上|回家路上|坐地铁|坐�
 
 const NON_SLEEP_RE = /睡前|睡后|睡醒|睡不着|(?:不想|不打算|不准备|不再|不)睡(?:觉|了)?/g;
 const SLEEP_RE = /睡|午睡|小憩|打盹|回笼觉|补觉|赖床|眯一会/;
-const WATCHING_RE = /看剧|追剧|看电影|看番|看视频|刷视频|看电视|电影|动漫|综艺|番剧|纪录片|直播|追番/;
-const GAMING_RE = /打游戏|玩游戏|游戏|开黑|手柄|主机|通关|联机|掌机|switch|ps5/i;
+const WATCHING_RE = /看剧|追剧|看电影|看番|看视频|刷视频|看电视|电影|动漫|综艺|番剧|纪录片|直播|追番|\b(?:watch(?:ing)?|stream(?:ing)?)\b.{0,36}\b(?:tv|movies?|films?|videos?|series|shows?|episodes?|anime|documentar(?:y|ies))\b/i;
+const GAMING_RE = /打游戏|玩游戏|游戏|开黑|手柄|主机|通关|联机|掌机|switch|ps5|\b(?:gaming|play(?:ing)? (?:an? |the )?(?:video )?games?)\b/i;
 const CARDS_RE = /打牌|扑克|桌游|棋牌|纸牌|斗地主|麻将/;
-const PAINTING_RE = /画画|素描|涂鸦|手绘|插画|写生|画板|画架|水彩|上色|临摹/;
+const PAINTING_RE = /画画|素描|涂鸦|手绘|插画|写生|画板|画架|水彩|上色|临摹|\b(?:draw|paint|sketch)(?:ing)?\b/i;
 const COOKING_RE = /做饭|煮|炒|下厨|烘焙|泡茶|煮咖啡|做甜点|洗碗|厨房|吃(?:早|午|晚|夜|早午)?饭|用餐|早餐|午餐|晚餐|早午饭|夜宵|点心|下午茶|吃东西|倒了杯水|热牛奶|宵夜/;
-const READING_RE = /读书|看书|阅读|学习|写字|写日记|笔记|整理资料|书桌|处理工作|继续工作|居家.*办公|办公|工作|赶稿|画稿|翻.*书|看资料/;
+const READING_RE = /读书|看书|阅读|学习|写字|写日记|笔记|整理资料|书桌|处理工作|继续工作|居家.*办公|办公|工作|赶稿|画稿|翻.*书|看资料|\bread(?:ing)?\b/i;
 const CHATTING_RE = /聊天|说话|陪主人|一起聊|谈心|语音|视频通话/;
 const WINDOW_RE = /发呆|看海|看窗外|吹风|透气|开窗|晒太阳|听歌|听音乐|放空|看云|吹海风/;
 
@@ -50,15 +46,16 @@ export function isAwayScheduleItem(nowItem, today = null) {
   const activity = String(nowItem.activity ?? '').trim();
   const location = String(nowItem.scene || nowItem.location || '').trim();
   const cat = categoryOf(nowItem);
+  if (/^(?:准备出门|出门|出门去.+)$/.test(activity)) return true;
 
   // 明确通勤一定是外出。
-  if (cat === 'commute' || COMMUTE_RE.test(activity)) return true;
+  if (cat === 'commute' || COMMUTE_RE.test(activity) || isReturnTrip(nowItem)) return true;
 
   // 明确写着「在家…」或处于居家轻办公日且地点非外出地 → 在家。
   const saysAtHome = /^在家|在家(?:里|中)?(?:处理|继续|工作|办公|休息|玩|看|读|睡|吃|做|画|听|躺)/.test(activity)
     || /居家.*办公/.test(activity);
   const locIsHome = HOME_PLACE_RE.test(location);
-  const locIsAway = AWAY_PLACE_RE.test(location);
+  const locIsAway = AWAY_PLACE_RE.test(location) || /猫咖|街道/.test(location);
 
   if (locIsAway && !locIsHome) return true;
   if (AWAY_ACTIVITY_RE.test(activity) && !saysAtHome && !locIsHome) return true;
@@ -91,28 +88,13 @@ function matchActivityText(text) {
 
 /** 结合生活节律为通用居家段（如「自己的时间」「在家休息」）挑选自然动作，不另建固定作息表。 */
 function rhythmPreferredActivity(rhythm, { together = null, nowItem = null } = {}) {
-  const energy = rhythm?.energy ?? '平稳';
-  const phase = rhythm?.phase ?? 'afternoon';
   if (together?.active) return 'chatting';
-  if (energy === '犯困') return rhythm?.lateNight ? 'sleeping' : 'watching';
-  if (energy === '有点累') return phase === 'night' || phase === 'evening' ? 'watching' : 'looking_outside';
-  if (energy === '饱满') {
-    if (phase === 'evening' || phase === 'night') return 'gaming';
-    if (phase === 'afternoon') return 'painting';
-    return 'looking_outside';
-  }
-  // 精力平稳：依据活动泛词与节律阶段给出柔和落位。
-  const act = String(nowItem?.activity ?? '');
-  if (/休息|躺|歇/.test(act)) return 'watching';
-  if (/起床|洗漱/.test(act)) return 'looking_outside';
-  if (phase === 'dawn') return 'looking_outside';
-  if (phase === 'evening' || phase === 'night') return 'watching';
-  if (phase === 'lateNight') return 'sleeping';
-  return 'reading';
+  if (/起床|洗漱/.test(nowItem?.activity) || rhythm?.phase === 'dawn') return 'looking_outside';
+  return 'idle';
 }
 
 /** 将一条「在家的日程段」映射到小屋 10 种活动之一。 */
-export function mapScheduleItemToActivity(nowItem, nowKind, { rhythm = null, together = null } = {}) {
+export function mapScheduleItemToActivity(nowItem, nowKind, { rhythm = null, together = null, fallback } = {}) {
   if (!nowItem || typeof nowItem !== 'object') return null;
   if (nowKind === 'asleep' || nowItem.category === 'sleep') return 'sleeping';
 
@@ -121,10 +103,10 @@ export function mapScheduleItemToActivity(nowItem, nowKind, { rhythm = null, tog
 
   if (categoryOf(nowItem) === 'meal') return 'cooking';
 
-  const byDetail = matchActivityText(nowItem.detail);
+  const byDetail = !/^(自己的时间|自由安排|在家玩|在家休息)$/.test(nowItem.activity) && matchActivityText(nowItem.detail);
   if (byDetail) return byDetail;
 
-  return rhythmPreferredActivity(rhythm, { together, nowItem });
+  return fallback ?? rhythmPreferredActivity(rhythm, { together, nowItem });
 }
 
 /** 将天气快照与节律时段映射到小屋环境光照与窗外天气表现。 */
@@ -159,6 +141,7 @@ export function resolveCottageEnvironment({ rhythm = null, nowMinute = 720, weat
 
   return {
     timeOfDay,
+    minute: nowMinute,
     windowWeather,
     weatherText: weather?.ok && weather.text ? weather.text : '',
     lampsOn,
@@ -177,6 +160,7 @@ export function deriveCottageExpression({
   away = false,
   awayActivity = '',
   awayPlace = '',
+  scheduleActivity = '',
   source = 'schedule',
   rhythm = null,
   nowMs = Date.now(),
@@ -198,9 +182,7 @@ export function deriveCottageExpression({
 
   if (away) {
     const place = awayPlace ? (en ? ` (${awayPlace})` : `（${awayPlace}）`) : '';
-    const bubble = en
-      ? `Out for now: ${awayActivity || 'out and about'}${place}. The cottage is keeping warm for her.`
-      : `这会儿出门了：${awayActivity || '在外头转转'}${place}，小屋先替她亮着灯。`;
+    const bubble = en ? `Planned outing · ${awayActivity}${place}` : `外出安排 · ${awayActivity}${place}`;
     return { energy, tempo: 1.0, pleasedFood: '', cue: 'none', bubble, vibe: rhythm?.vibe ?? '' };
   }
 
@@ -211,26 +193,18 @@ export function deriveCottageExpression({
   else if (energy === '有点累') cue = 'tired';
   else if (activity === 'watching' || activity === 'gaming') cue = 'screen';
 
-  const meta = COTTAGE_ACTIVITY_META[activity] ?? COTTAGE_ACTIVITY_META.idle;
   let bubble = '';
-  if (note) {
+  if (source === 'table') {
+    if (together?.company === 'owner') bubble = en ? 'You’re keeping her company' : '你来陪她吃';
+    else if (together?.company === 'pet') bubble = en ? 'You asked her to join you' : '你请她陪你吃';
+    else bubble = en ? 'The table is still open' : '餐桌还开着';
+  } else if (note) {
     bubble = note;
-  } else if (together?.active && source !== 'temp') {
-    bubble = en ? 'Sharing a cozy meal with you right now.' : '正和主人一起慢慢吃饭呢。';
-  } else if (activity === 'sleeping') {
-    bubble = en ? 'Zzz… curled up with the whale cushions.' : '呼呼……抱着鲸鱼抱枕睡得正香。';
-  } else if (energy === '犯困') {
-    bubble = en ? `Getting sleepy while ${meta.en.toLowerCase()}… taking it slow.` : `有点犯困了，${meta.label}也慢悠悠的……`;
-  } else if (pleasedFood && energy === '饱满') {
-    bubble = en ? `Still smiling after ${pleasedFood}! Full of energy.` : `刚才吃了喜欢的${pleasedFood}，心情亮亮的，干什么都起劲～`;
+  } else if (source === 'schedule' && scheduleActivity) {
+    bubble = en ? `On the schedule · ${scheduleActivity}` : `原安排 · ${scheduleActivity}`;
+    if (pleasedFood) bubble += en ? ` · Enjoyed ${pleasedFood} earlier` : ` · 刚才喜欢的菜是${pleasedFood}`;
   } else if (pleasedFood) {
-    bubble = en ? `Still thinking about how good ${pleasedFood} was.` : `刚才那口${pleasedFood}好合心意，心里暖乎乎的。`;
-  } else if (energy === '有点累') {
-    bubble = en ? 'A little tired right now — taking a gentle breather.' : '这一阵有点累了，在屋里慢慢喘口气。';
-  } else if (energy === '饱满') {
-    bubble = en ? `Feeling bright and lively: ${meta.en.toLowerCase()}!` : `精力满满的，正兴致勃勃地${meta.label}呢！`;
-  } else {
-    bubble = en ? meta.hintEn : meta.hint;
+    bubble = en ? `Recently liked · ${pleasedFood}` : `刚才喜欢的菜 · ${pleasedFood}`;
   }
 
   return {
@@ -259,7 +233,8 @@ export function resolveCottageState({
   todayReactions = [],
   together = null,
   tempActivity = null,
-  interaction = null,
+  moment = null,
+  released = false,
   roomNote = '',
   language = 'zh',
 } = {}) {
@@ -270,6 +245,13 @@ export function resolveCottageState({
   const kind = nowItem ? nowKind : classifyItem(item);
   const effectiveRhythm = rhythm ?? lifeRhythm({ today, tz, nowMs, todayReactions });
   const segmentKey = scheduleSegmentKey(effectiveDate, item);
+  const itemAway = Boolean(item && item.activity && isAwayScheduleItem(item, today));
+  const validTemp = tempActivity
+    && typeof tempActivity === 'object'
+    && COTTAGE_ACTIVITIES.includes(tempActivity.activity)
+    && Number.isFinite(tempActivity.expiresAt);
+  const sameSegment = !tempActivity?.scheduleKey || tempActivity.scheduleKey === segmentKey;
+  const notExpired = nowMs < tempActivity?.expiresAt;
 
   let activity = 'idle';
   let source = 'default';
@@ -280,19 +262,14 @@ export function resolveCottageState({
   let tempExpired = false;
   let activeTempNote = '';
 
-  // 1. 最高优先级：用户正在进行的主动陪伴互动
-  if (interaction?.active && COTTAGE_ACTIVITIES.includes(interaction.activity)) {
-    activity = interaction.activity;
-    source = 'interaction';
+  if (itemAway) {
+    away = true;
+    awayActivity = item.activity;
+    awayPlace = item.scene || item.location || '';
+    source = 'schedule';
+    tempExpired = Boolean(validTemp && (!sameSegment || !notExpired));
   } else {
-    // 2. 次高优先级：用户明确设置的临时活动（受 TTL 与日程换段保护）
-    const validTemp = tempActivity
-      && typeof tempActivity === 'object'
-      && COTTAGE_ACTIVITIES.includes(tempActivity.activity)
-      && Number.isFinite(tempActivity.expiresAt);
     if (validTemp) {
-      const sameSegment = !tempActivity.scheduleKey || tempActivity.scheduleKey === segmentKey;
-      const notExpired = nowMs < tempActivity.expiresAt;
       if (sameSegment && notExpired) {
         activity = tempActivity.activity;
         source = 'temp';
@@ -303,21 +280,19 @@ export function resolveCottageState({
       }
     }
 
-    // 3. 第三优先级：当前有效日程
     if (source !== 'temp') {
-      if (item && item.activity) {
-        if (isAwayScheduleItem(item, today)) {
-          away = true;
-          awayActivity = item.activity;
-          awayPlace = item.scene || item.location || '';
-          activity = 'idle';
-          source = 'schedule';
-        } else {
-          activity = mapScheduleItemToActivity(item, kind, { rhythm: effectiveRhythm, together }) ?? 'idle';
-          source = 'schedule';
-        }
+      if (together?.active) {
+        activity = 'chatting';
+        source = 'table';
+      } else if (moment && COTTAGE_ACTIVITIES.includes(moment.pose)) {
+        activity = moment.pose;
+        source = 'moment';
+      } else if (released) {
+        source = 'released';
+      } else if (item && item.activity) {
+        activity = mapScheduleItemToActivity(item, kind, { rhythm: effectiveRhythm, together }) ?? 'idle';
+        source = 'schedule';
       } else {
-        // 4. 第四优先级：无日程时的默认生活行为（柔和跟随节律，不另立作息表）
         source = 'default';
         if (effectiveRhythm.phase === 'lateNight' || effectiveRhythm.energy === '犯困') activity = 'sleeping';
         else if (effectiveRhythm.energy === '有点累') activity = 'looking_outside';
@@ -329,9 +304,30 @@ export function resolveCottageState({
   }
 
   const meta = COTTAGE_ACTIVITY_META[activity] ?? COTTAGE_ACTIVITY_META.idle;
+  const en = language === 'en';
+  let label = en ? meta.en : meta.label;
+  let spot = en ? meta.spotEn : meta.spot;
+  if (away) {
+    label = awayActivity;
+    spot = awayPlace;
+  } else if (source === 'released') {
+    label = en ? 'At home' : '在家';
+    spot = '';
+  } else if (source === 'default') {
+    label = en ? 'Cottage view' : '小屋一角';
+    spot = '';
+  } else if (activity === 'idle' && (source === 'schedule' || source === 'moment')) {
+    label = source === 'moment' ? moment.activity : item.activity;
+    if (en && source === 'schedule') {
+      if (/^在家(?:里|中)?$/.test(label)) label = 'At home';
+      if (/^(自己的时间|自由时间|自由安排)$/.test(label)) label = 'Free time';
+    }
+    spot = '';
+  }
   const environment = resolveCottageEnvironment({ rhythm: effectiveRhythm, nowMinute: minute, weather, activity, away });
   const expression = deriveCottageExpression({
     activity,
+    scheduleActivity: item?.activity,
     away,
     awayActivity,
     awayPlace,
@@ -340,14 +336,14 @@ export function resolveCottageState({
     nowMs,
     todayReactions,
     together,
-    note: activeTempNote || roomNote,
+    note: source === 'moment' ? moment.activity : activeTempNote || roomNote,
     language,
   });
 
   return {
     activity,
-    label: language === 'en' ? meta.en : meta.label,
-    spot: language === 'en' ? meta.spotEn : meta.spot,
+    label,
+    spot,
     source,
     away,
     awayActivity,

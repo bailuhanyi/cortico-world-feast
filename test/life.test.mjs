@@ -310,7 +310,7 @@ test('兜底日：detail 只增不改，activity 与起止原样保留', () => {
   assert.equal(kept[0].detail, '我自己写的');
 });
 
-test('配图提醒：默认关，开后才多一行 📸，并按此刻的穿着给出参数', () => {
+test('配图提醒可选，不拿日程中的服饰或场景当成真实素材', () => {
   const play = newPlay('2026-11-10');
   const base = {
     slot: '21:00', kind: 'free', play, where: '自己的时间（家）', menu: '- 出去转转', nowHm: '21:00',
@@ -322,10 +322,9 @@ test('配图提醒：默认关，开后才多一行 📸，并按此刻的穿着
     item: { outfit: '米白针织开衫', scene: '午后窗台', props: ['书'] },
   });
   assert.ok(on.includes('📸'));
-  assert.ok(on.includes('outfit=米白针织开衫') && on.includes('scene=午后窗台') && on.includes('props=书'), on);
-  // 日程里没写穿着时退回通用说法，不编设定。
+  assert.doesNotMatch(on, /outfit=|scene=|props=|米白针织开衫/);
   const bare = freeEventText({ ...base, cfg: { lifePhotoHint: true } });
-  assert.ok(bare.includes('📸') && bare.includes('随手拍一张'), bare);
+  assert.ok(bare.includes('📸') && bare.includes('自由选穿搭'), bare);
 });
 
 test('isWorkDayType：上班日/加班日/摸鱼日算上班，其余不算', () => {
@@ -465,7 +464,8 @@ test('nowText 随时刻变化：早上和深夜说的不是一件事', () => {
   const b = nowText({ today: day, cfg: CFG, tz: TZ, nowMs: NIGHT });
   assert.notEqual(a, b);
   assert.match(a, /约 09:30/);
-  assert.match(b, /睡着了/);
+  assert.match(b, /原安排.*睡觉/);
+  assert.doesNotMatch(b, /睡着了|她正在|她今天早些时候/);
 });
 
 test('nowText 不重复系统前缀里已有的说话方式（省上下文）', () => {
@@ -786,7 +786,7 @@ test('free：忙着时只说报备，不说「这是你的时间」，也不贴�
     where: '上班（公司）', menu: '- 出去转转', nowHm: '10:30',
   });
   assert.ok(!busy.includes('你自己的时间'), '忙着的时候不能说「这是你的时间」');
-  assert.match(busy, /这会儿你在上班/);
+  assert.match(busy, /原安排是上班/);
   assert.match(busy, /feast_life_play/, '还是得说怎么记一笔');
   assert.ok(!busy.includes('出去转转'), '忙时不该贴出门的例子');
   assert.ok(!busy.includes('跟主人说一句'), 'askReport 关着却提醒了');
@@ -796,7 +796,8 @@ test('free：日程那段本身叫「自己的时间」时，不拼出「你在�
   const play = newPlay('2026-11-05');
   const text = freeEventText({ slot: '21:00', kind: 'free', play, cfg: {}, where: '自己的时间（家）', menu: '' });
   assert.ok(!/本来在自己的时间/.test(text), `措辞别扭：${text.split('\n')[1]}`);
-  assert.match(text, /你现在在家/);
+  assert.match(text, /日程原本安排：自己的时间（家）/);
+  assert.doesNotMatch(text, /你现在在家/);
 });
 
 // --------------------------------------------------------------------------

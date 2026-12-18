@@ -5,21 +5,37 @@ import { readStoredJson, writeStoredJson, inspectStoredJson, restoreStoredJson }
 import {
   COTTAGE_ACTIVITIES, COTTAGE_ACTIVITY_META, COTTAGE_CANVAS, CottageStore,
   cottageDir, cottageRoomFile, readCottageAssets, resolveCottageState, scheduleSegmentKey,
+  deriveCottageTraces, isAwayScheduleItem, normalizeCollectiblesResult, resolvePaintingInfo,
 } from '../cottage/index.js';
 import { readThreads } from '../life/threads.js';
 import { actualForDate } from '../life/actual.js';
+import { albumPhoto, readAlbum } from '../life/album.js';
+import { momentKey } from '../life/moments.js';
+import {
+  annotateActualSharedDates,
+  buildDayDiary,
+  journalFavoritesFile,
+  readJournalFavorites,
+  resolveJournalFavorites,
+  toggleJournalFavorite,
+  writeJournalFavorites,
+} from '../life/journal.js';
 import { lifeRhythm } from '../life/rhythm.js';
-import { freeRhythmLine } from '../life/free.js';
+import { freeRhythmLine, invitationKind } from '../life/free.js';
 import { readCalendarMonth, isValidCalendarMonth } from '../life/calendar.js';
 import { LIFE_PRESETS } from '../life/presets.js';
 import { DEFAULTS, EVENT_LIFE_FREE, ID, configGroups, panelText, text } from '../config.js';
 import { addDays, classifyItem, cleanDay, clearDays, clearPlays, dateLabel, findItem, LIFE_KEEP_DAYS, listDays, newPlay, nextFreeSlotText, parseSlots, planFreeTick, readDay, readPlay, isWorkEvent, workScheduleKey, categoryOf, linkedMenu, storyLinkOn, STORY_RECORD_TAIL, zonedNow } from '../life/index.js';
 import { filterMenuDishes, recommendMenuDishes, pickOne, tasteProfile, topTasteTags } from '../dishes.js';
 import { dishInsightTags } from '../insights.js';
+import { mealPicks } from '../meal-picks.js';
+import { parseClock } from '../life/time.js';
+import { isReturnTrip } from '../life/kind.js';
 import { MAX_TABLE, PRESETS, adhocCombo, comboIdFrom, comboProblem, comboSize, findCombo, findPreset, normalizeCombo } from '../combos.js';
 import { weatherFreeHint, weatherShort } from '../weather.js';
 import { dayIn, eatCount, effectiveMealSlots, newState, nextMealText, normalizeState, planTick, recentEaten, servedRemaining, statusLine, WISHLIST_LIMIT } from '../state.js';
 import { togetherView } from '../together.js';
+import { sharedTables, sceneCourses, sceneKey } from '../household.js';
 
 export const panelsRpcMethods = {
   cottageOn() {
@@ -34,7 +50,8 @@ export const panelsRpcMethods = {
     return this.cottageStore;
   },
 
-  async buildCottageView({ today, date, nowItem, nowKind, nowMinute, nowMs, rhythm, todayReactions, together, issues }) {
+  async buildCottageView({ today, date, nowItem, nowKind, nowMinute, nowMs, rhythm, todayReactions, together, issues, moment,
+    home, pending, actual, play, eaten }) {
     if (!this.cottageOn()) return { enabled: false };
     const snap = await this.cottage().snapshot();
     if (snap.damaged && Array.isArray(issues)) {
@@ -63,10 +80,24 @@ export const panelsRpcMethods = {
       weather: weatherSnap,
       todayReactions,
       together,
+      moment,
+      released: Boolean(!moment && nowItem && play?.done?.some(entry =>
+        entry.at <= nowMs && entry.moment?.key === momentKey(nowItem))),
       tempActivity: snap.tempActivity,
       roomNote: snap.note,
       language: this.language,
     });
+    let rawCollectibles = null;
+    const collectiblesProvider = typeof this.readCollectibles === 'function'
+      ? this.readCollectibles
+      : (typeof this.host?.readCollectibles === 'function' ? this.host.readCollectibles : null);
+    if (collectiblesProvider) {
+      try {
+        rawCollectibles = await collectiblesProvider({ nowMs, tz: this.timezone, language: this.language });
+      } catch {
+        rawCollectibles = null;
+      }
+    }
     return {
       enabled: true,
       motion: this.cfg?.cottageMotion !== false,
@@ -76,10 +107,21 @@ export const panelsRpcMethods = {
       warning: snap.warning,
       canvas: COTTAGE_CANVAS,
       state,
+      traces: deriveCottageTraces({ nowMs, tz: this.timezone, date, language: this.language,
+        today, home, pending, actual, play, eaten, together, moment, cottageState: state, dishesById: this.lib?.byId }),
       layout: snap.layout,
       note: snap.note,
       wish: snap.wish,
       customArt: snap.customArt,
+      paintingInfo: resolvePaintingInfo({
+        customArt: snap.customArt,
+        paintingMeta: snap.paintingMeta,
+        language: this.language,
+      }),
+      collectibles: normalizeCollectiblesResult(rawCollectibles, {
+        dismissedIds: snap.dismissedCollectibles,
+        language: this.language,
+      }),
       activities: COTTAGE_ACTIVITIES.map((id) => ({
         id,
         label: this.language === 'en' ? COTTAGE_ACTIVITY_META[id].en : COTTAGE_ACTIVITY_META[id].label,
@@ -142,6 +184,42 @@ export const panelsRpcMethods = {
     if (filter?.quick !== 'wishlist') return this.lib;
     const wanted = new Set(this.state.wishlist ?? []);
     return { ...this.lib, dishes: this.lib.dishes.filter((dish) => wanted.has(dish.id)) };
+  },
+
+  async mealSelection(panel, method, options = {}) {
+    if (!this.stateLoaded) return { ok: false, message: '饮食记录暂时读不到，请先在今天页恢复。' };
+    const validIds = (ids) => Array.isArray(ids) && ids.length <= MAX_TABLE
+      && new Set(ids).size === ids.length && ids.every((id) => typeof id === 'string' && this.lib.byId.has(id));
+    const ids = options?.dishes ?? [];
+    if (!validIds(ids)) return { ok: false, message: `请从菜单里选不同的菜，最多 ${MAX_TABLE} 道。` };
+    if (method === 'pairMeal') {
+      const { exclude = [], swap = '' } = options ?? {};
+      if (!validIds(exclude) || (swap && (!this.lib.byId.has(swap) || ids.includes(swap) || ids.length >= MAX_TABLE))) {
+        return { ok: false, message: '菜品有变化，请重新选择。' };
+      }
+      const context = this.foodContext();
+      return { ok: true, ...mealPicks(this.lib, context, {
+        keep: ids, exclude, swap, seed: dayIn(this.timezone, context.nowMs),
+      }) };
+    }
+    if (!ids.length) return { ok: false, message: '先选一道菜吧。' };
+    if (panel === 'today' && options.date !== dayIn(this.timezone, this.now())) {
+      return { ok: false, stale: true, message: '已经是新的一天了，看看今天的新搭配吧。' };
+    }
+    const pending = this.servedView();
+    const append = panel === 'menu' && Boolean(options.appendTo);
+    if (pending || append) {
+      const target = options.appendTo;
+      if (!append || !pending || pending.at !== target.at || !Array.isArray(target.ids)
+        || pending.remaining !== target.ids.length || pending.leftItems.some((dish, index) => dish.id !== target.ids[index])) {
+        return { ok: false, stale: true, pending, message: '桌上的菜变了，请看一眼再端。' };
+      }
+    }
+    const set = panel === 'menu' && typeof options.setId === 'string'
+      ? (await this.allCombos()).find((entry) => entry.id === options.setId) : null;
+    if (ids.length === 1 && !set) return this.feedDish(ids[0], { append });
+    return this.feedCombo(set || { id: 'hand-picked', name: panel === 'today' ? '今日小桌' : '一起挑的一桌' },
+      ids.map((id) => this.lib.byId.get(id)), '', { append });
   },
 
   panelWishlist(context) {
@@ -214,6 +292,16 @@ export const panelsRpcMethods = {
     return structuredClone(value);
   },
 
+  notifyToday() {
+    if (!this.todaySockets.size) return;
+    queueMicrotask(() => {
+      for (const socket of this.todaySockets) {
+        try { socket.send('schedule'); }
+        catch { this.todaySockets.delete(socket); }
+      }
+    });
+  },
+
   webUi(language = 'zh') {
     this.language = language === 'en' ? 'en' : 'zh';
     const t = text(this.language);
@@ -235,13 +323,17 @@ export const panelsRpcMethods = {
         { label: t.badgeNext, value: nextMealText(state, this.cfg, now, this.timezone, this.ownMealSlots()), tone: 'plain' },
       ],
       panels: [
-        { id: 'today', title: p.today.title, description: p.today.description, getMethods: ['list', 'day', 'work', 'workPolicy', 'review', 'calendar', 'viewState', 'cottageAssets'] },
-        { id: 'menu', title: p.menu.title, description: p.menu.description, getMethods: ['list', 'dish', 'random', 'recommend', 'pending', 'together', 'viewState'] },
+        { id: 'today', title: p.today.title, description: p.today.description, getMethods: ['list', 'day', 'work', 'workPolicy', 'review', 'calendar', 'viewState', 'cottageAssets', 'pairMeal', 'journalFavorites', 'album'] },
+        { id: 'menu', title: p.menu.title, description: p.menu.description, getMethods: ['list', 'dish', 'random', 'recommend', 'pending', 'together', 'viewState', 'pairMeal', 'mealSets'] },
         { id: 'together', title: p.together.title, description: p.together.description, getMethods: ['list', 'feed', 'invite', 'bite', 'take', 'accept', 'decline', 'reply', 'end', 'viewState'] },
-        { id: 'combo', title: p.combo.title, description: p.combo.description, getMethods: ['list', 'viewState'] },
         { id: 'history', title: p.history.title, description: p.history.description, getMethods: ['list', 'summary', 'viewState'] },
       ],
       invoke: (panel, method, args) => this.serial(() => this.invoke(panel, method, args ?? [])),
+      stream: (panel, socket) => {
+        if (panel !== 'today' || !this.started) return socket.close();
+        this.todaySockets.add(socket);
+        socket.onClose(() => this.todaySockets.delete(socket));
+      },
       config: configGroups(this.language),
       promptDocs: [{
         key: `worlds.${ID}.env`,
@@ -319,6 +411,7 @@ export const panelsRpcMethods = {
     this.lifeTomorrow = null;
     this.lifeSegment = null;
     this.play = null;
+    this.resetMoments(this.now());
     this.freePendingSave = null;
     this.host?.log?.info?.('鱼的每一天：她的一天已清空', { days: n, plays: p });
     return `她的 ${n} 天日程${p ? `和 ${p} 天的自由时间记录` : ''}清了（含这些记录的备份）；吃过的记录、口味画像和主人攒的套餐都没动。`;
@@ -339,6 +432,8 @@ export const panelsRpcMethods = {
     fresh.pending = this.state?.pending ?? null;
     fresh.skippedDay = this.state?.skippedDay ?? '';
     fresh.wishlist = [...(this.state?.wishlist ?? [])];
+    if (this.state?.home) fresh.home = { ...structuredClone(this.state.home), tables: [] };
+    for (const note of fresh.home.notes) delete note.takenAt;
     await this.save(fresh);
     this.invalidateCalendar();
     await unlink(`${this.stateFile()}.bak`).catch((err) => { if (err?.code !== 'ENOENT') throw err; });
@@ -356,6 +451,7 @@ export const panelsRpcMethods = {
       { key: 'tomorrow', label: '明天的安排', file: join(this.lifeDirectory(), `${addDays(date, 1)}.json`) },
       { key: 'play', label: '今天留下的事', file: join(this.lifeDirectory(), `play-${date}.json`) },
       { key: 'threads', label: '还想继续的小事', file: join(this.dataDir, 'feast', 'threads.json') },
+      { key: 'journalFavorites', label: '手账收藏', file: journalFavoritesFile(this.dataDir) },
       ...(this.cottageOn() ? [{ key: 'cottage', label: '鱼的家布置存档', file: cottageRoomFile(this.dataDir) }] : []),
     ];
   },
@@ -386,7 +482,9 @@ export const panelsRpcMethods = {
       } else if (target.key === 'workPolicy') {
         await this.workSchedulingEnabled();
       } else if (target.key === 'threads') {
-        await readThreads(this.dataDir);
+        this.meetingState = await readThreads(this.dataDir);
+      } else if (target.key === 'journalFavorites') {
+        await readJournalFavorites(this.dataDir);
       } else if (target.key === 'cottage') {
         const snap = await this.cottage().snapshot();
         if (snap.damaged) throw new Error(snap.warning || '小屋存档损坏。');
@@ -420,13 +518,14 @@ export const panelsRpcMethods = {
       }
     };
     const workSchedulingEnabled = await safeRead('workPolicy', () => this.workSchedulingEnabled(), false);
-    const today = await safeRead('today', () => readDay(this.dataDir, z.date), null);
+    const today = this.outingView(await safeRead('today', () => readDay(this.dataDir, z.date), null), now);
     const tomorrow = await safeRead('tomorrow', () => readDay(this.dataDir, addDays(z.date, 1)), null);
     const play = await safeRead('play', async () => {
       const value = await readPlay(this.dataDir, z.date);
       return this.freePendingSave?.date === z.date ? this.freePendingSave : value ?? newPlay(z.date);
     }, newPlay(z.date));
     const threads = await safeRead('threads', () => readThreads(this.dataDir), { items: [] });
+    const journalFavStore = await safeRead('journalFavorites', () => readJournalFavorites(this.dataDir), { version: 1, items: [] });
     for (const target of this.recordTargets().filter((item) => ['state', 'combos'].includes(item.key))) {
       const status = await inspectStoredJson(target.file, { allowArray: target.allowArray === true });
       if (status.status === 'error' || (target.key === 'state' && !this.stateLoaded)) {
@@ -454,7 +553,7 @@ export const panelsRpcMethods = {
     const todayWorkEvents = today?.items.filter(isWorkEvent) ?? [];
     // 复用调度判据，只在快照上试算：读首页既不消耗档位，也不清除真实 pending。
     const mealSnapshot = { ...this.state, fired: { ...this.state.fired }, pending: this.state.pending ? { ...this.state.pending } : null };
-    const mealPlan = planTick(mealSnapshot, this.cfg, now, this.timezone, ownMeal);
+    const mealPlan = planTick(mealSnapshot, this.cfg, now, this.timezone, ownMeal, this.startupMeal);
     const nextMealSlot = parseSlots(mealSlots.join(',')).find(({ hm, min }) => min > z.minute && !mealSnapshot.fired[hm]);
     const mealSlot = ['fire', 'retry'].includes(mealPlan.action) ? mealPlan.slot
       : mealSnapshot.pending?.slot ?? nextMealSlot?.hm ?? '';
@@ -463,7 +562,7 @@ export const panelsRpcMethods = {
     const freeSlot = freePlan.action === 'fire' ? { hm: freePlan.slot, min: z.minute }
       : slots.find(({ hm, min }) => min > z.minute && !(hm in play.fired));
     const freeItem = freeSlot ? today?.items[findItem(today, freeSlot.min)] : null;
-    const freeKind = classifyItem(freeItem);
+    const freeKind = invitationKind(freeItem);
     const latestFreeSkip = skippedSlots.reduce((latest, entry) =>
       !latest || entry[1].at >= latest[1].at ? entry : latest, null);
     const mealStatus = this.cfg?.mealReminder === false ? 'off'
@@ -483,16 +582,69 @@ export const panelsRpcMethods = {
       : freeKind === 'busy' ? (this.cfg?.lifeFreeBusyCall === true ? 'checkIn' : 'busy')
       : freePlan.action === 'fire' ? (freePlan.slot === '补' ? 'catchUp' : 'due')
       : 'scheduled';
-    const eaten = this.stateLoaded ? this.state.eaten.filter((e) => dayIn(this.timezone, e.at) === z.date) : [];
-    const actual = actualForDate(eaten, play, z.date, this.timezone).filter((entry) => entry.at <= now);
-    const rhythm = lifeRhythm({ today, tz: this.timezone, nowMs: now, actual, threads,
-      todayMeals: eaten, todayReactions: this.stateLoaded ? this.state.reactions : [] });
+    const eaten = this.stateLoaded ? this.state.eaten.filter((entry) => entry.at <= now && dayIn(this.timezone, entry.at) === z.date) : [];
+    const allShared = this.stateLoaded ? sharedTables(this.state, now) : [];
+    const todayShared = allShared.filter((entry) => dayIn(this.timezone, entry.at) === z.date);
+    const actual = annotateActualSharedDates(
+      actualForDate(eaten, play, z.date, this.timezone, now).filter((entry) => entry.at <= now),
+      allShared,
+      this.timezone,
+    );
     const nowItem = i >= 0 ? { ...today.items[i], displayCategory: categoryOf(today.items[i]) } : null;
+    if (isReturnTrip(nowItem)) nowItem.returnTrip = true;
     const nowKind = classifyItem(i >= 0 ? today.items[i] : null);
-    const togetherSnap = this.stateLoaded ? this.togetherView() : null;
+    const live = this.liveMoment(now, nowItem, play);
+    const rhythm = lifeRhythm({ today, tz: this.timezone, nowMs: now, actual, threads, moment: live,
+      todayMeals: this.stateLoaded ? this.state.eaten : [], shared: allShared, todayReactions: this.stateLoaded ? this.state.reactions : [] });
+    const progress = await this.linkedProgress(play, threads, now);
+    const lastByThread = progress.map(({ thread, date, activity, note, startedOnly, lastNote, pose, phase }) =>
+      ({ id: thread.id, date, activity, note, startedOnly, lastNote, pose, phase }));
+    const moment = live ? { activity: live.activity, source: live.source, at: live.at, fromDate: live.fromDate,
+      hm: zonedNow(this.timezone, live.since ?? live.at).hm, threadId: live.threadId, pose: live.pose,
+      joinedAt: live.joinedAt, since: live.since, checkpoint: live.checkpoint,
+      thread: threads.items.find(thread => thread.id === live.threadId)?.text ?? '',
+      lastNote: lastByThread.find(entry => entry.id === live.threadId)?.lastNote } : null;
+    // 同一次读取统一使用 now，包括这些只读视图内部的 TTL 判定。
+    const viewContext = Object.create(this);
+    viewContext.now = () => now;
+    const togetherSnap = this.stateLoaded ? viewContext.togetherView() : null;
+    const pending = this.stateLoaded ? viewContext.servedView() : null;
+    const mealIdea = this.lifeOn() && this.stateLoaded && !pending
+      ? mealPicks(this.lib, this.foodContext(now), { seed: `${z.date}|${mealSlot || rhythm.phase}` })
+      : null;
+    const home = this.stateLoaded ? this.homeView(now) : null;
+    const todayMet = threads.items.filter((item) => item.meeting?.confirmed && item.status === 'done'
+      && item.updatedAt <= now && dayIn(this.timezone, item.updatedAt) === z.date);
+    const doneThreads = threads.items.filter((item) => !item.meeting && item.status === 'done'
+      && item.updatedAt <= now && dayIn(this.timezone, item.updatedAt) === z.date);
+    const todayNotes = (home?.notes ?? []).filter((note) => note.at <= now && dayIn(this.timezone, note.at) === z.date);
+    const todayReactionsWithNote = this.stateLoaded
+      ? (this.state.reactions ?? []).filter((r) => r.at <= now && dayIn(this.timezone, r.at) === z.date && typeof r.note === 'string' && r.note.trim())
+      : [];
+    const diary = buildDayDiary({
+      date: z.date,
+      timezone: this.timezone,
+      actual,
+      shared: todayShared,
+      met: todayMet,
+      doneThreads,
+      reactions: todayReactionsWithNote,
+      notes: todayNotes,
+      language: this.language,
+    });
+    const journalFavorites = resolveJournalFavorites({
+      storedItems: journalFavStore.items,
+      state: this.state,
+      stateLoaded: this.stateLoaded,
+      threads,
+      nowMs: now,
+      timezone: this.timezone,
+      language: this.language,
+    });
     const cottageData = await this.buildCottageView({
       today, date: z.date, nowItem, nowKind, nowMinute: z.minute, nowMs: now,
-      rhythm, todayReactions: this.stateLoaded ? this.state.reactions : [], together: togetherSnap, issues,
+      rhythm, todayReactions: this.stateLoaded ? this.state.reactions : [], together: togetherSnap, issues, moment,
+      home, pending, actual, play, eaten,
     });
     return {
       enabled: this.lifeOn(), date: z.date, tomorrowDate: addDays(z.date, 1), nowMinute: z.minute, nowHm: z.hm,
@@ -500,9 +652,10 @@ export const panelsRpcMethods = {
       weather: this.weather?.ok && this.weather.kind ? { kind: this.weather.kind, text: weatherShort(this.weather) || '' } : null,
       nowItem,
       nowKind,
+      moment, lastByThread,
       cottage: cottageData,
       today: this.presentDay(today), tomorrow: this.presentDay(tomorrow), recent,
-      upcoming: (today?.items ?? []).slice(i < 0 ? 0 : i + 1, (i < 0 ? 0 : i + 1) + 3)
+      upcoming: (today?.items ?? []).filter((item) => parseClock(item.start) > z.minute).slice(0, 3)
         .map((item) => ({ ...item, displayCategory: categoryOf(item) })),
       freePlanSlots: this.freePlanSlots(today, now),
       fillFreePending: Boolean(today?.freePlanRequest && now - today.freePlanRequest.at < REWRITE_COOLDOWN_MS
@@ -510,7 +663,9 @@ export const panelsRpcMethods = {
       fillFreeAvailable: this.freePlanSlots(today, now).length > 0
         && (!today?.freePlanRequest || now - today.freePlanRequest.at >= REWRITE_COOLDOWN_MS),
       actual, threads, rhythm, lifePresets: LIFE_PRESETS, canApplyLifePreset: Boolean(this.persist), storageIssues: issues,
-      pending: this.stateLoaded ? this.servedView() : null,
+      pending, mealIdea, home,
+      shared: todayShared, met: todayMet, doneThreads, diary, journalFavorites,
+      meetings: this.meetingViews(threads, now, [today, tomorrow]),
       together: togetherSnap,
       planRetryAvailable: tomorrow?.source === 'pending' && now - tomorrow.generatedAt >= REWRITE_COOLDOWN_MS
         && now - (this.lifeRewriteAt[tomorrow.date] ?? 0) >= REWRITE_COOLDOWN_MS,
@@ -554,10 +709,21 @@ export const panelsRpcMethods = {
       return { ok: true, scope: this.uiScope, date: dayIn(this.timezone, now), timezone: this.timezone };
     }
     if (!this.stateLoaded && panel !== 'today') throw new Error('吃过的记录读取失败；请到今天面板恢复。');
+    if (['today', 'menu', 'together'].includes(panel) && method === 'home') {
+      if (!['pairWish', 'rememberWish', 'dismissWish', 'favorite', 'fold', 'keep', 'bring', 'share', 'splitPlate', 'putBack'].includes(args[0]?.action)) {
+        return { ok: false, message: '没有这个操作。' };
+      }
+      try { return await this.householdAction(args[0]); }
+      catch (err) { return { ok: false, message: msg(err) }; }
+    }
+    if (['today', 'menu'].includes(panel) && ['pairMeal', 'serveSelection'].includes(method)) {
+      return await this.mealSelection(panel, method, args[0]);
+    }
     const p = panelText(this.language);
 
-    if (panel === 'combo') {
-      switch (method) {
+    const setMethod = panel === 'menu' && ({ mealSets: 'list', saveSet: 'save', removeSet: 'remove' })[method];
+    if (panel === 'combo' || setMethod) {
+      switch (setMethod || method) {
         case 'list': {
           const all = await this.allCombos();
           const [opts] = args;
@@ -569,13 +735,15 @@ export const panelsRpcMethods = {
             ? opts.seeds
             : null;
           const card = (c) => this.panelCombo(c, resolve, typeof seeds?.[c.id] === 'string' ? seeds[c.id] : '');
-          // items 是给"攒一桌"那块用的：勾选要按名字搜全库，所以和菜单面板一样给全量。
-          // 不带 items 的话攒桌区只能按类别翻，搜不了「花椒」这种。
-          return {
+          const sets = {
             pending: this.servedView(),
             presets: all.filter((c) => c.kind === 'preset').map(card),
             custom: all.filter((c) => c.kind === 'custom').map(card),
             max: MAX_TABLE,
+          };
+          if (setMethod) return sets;
+          return {
+            ...sets,
             total: this.lib.dishes.length,
             cuisines: this.lib.cuisines,
             categories: this.lib.categories,
@@ -591,6 +759,9 @@ export const panelsRpcMethods = {
           // 先按原始输入查"同一道菜出现两次"——normalizeCombo 会去重，
           // 等它跑完就永远看不出重复了，那成了替主人悄悄改桌。
           const rawIds = Array.isArray(raw?.dishes) ? raw.dishes : [];
+          if (rawIds.length > MAX_TABLE || rawIds.some((id) => typeof id !== 'string' || !this.lib.byId.has(id))) {
+            return { ok: false, message: `请从菜单里选菜，一桌最多 ${MAX_TABLE} 道。` };
+          }
           if (new Set(rawIds).size !== rawIds.length) {
             return { ok: false, message: '同一道菜在一桌里出现了两次。' };
           }
@@ -601,8 +772,9 @@ export const panelsRpcMethods = {
           const taken = new Set([...list.map((x) => x.id), ...PRESETS.map((x) => x.id)]);
           const now = this.now();
           const existing = raw?.id ? list.find((x) => x.id === raw.id) : null;
+          if (setMethod && raw?.id && !existing) return { ok: false, stale: true, message: '这份餐单已被移除，请重新查看我的餐单。' };
           if (existing) {
-            const changed = { ...existing, name: c.name, desc: c.desc, dishes: c.dishes, updatedAt: now };
+            const changed = { ...existing, name: c.name, desc: raw.desc === undefined ? existing.desc : c.desc, dishes: c.dishes, updatedAt: now };
             await this.saveCombos(list.map((item) => item === existing ? changed : item));
             return { ok: true, message: `改好了：${c.name}`, combo: this.panelCombo(changed, true) };
           }
@@ -671,6 +843,15 @@ export const panelsRpcMethods = {
     }
 
     if (panel === 'together') {
+      if (['bite', 'take'].includes(method) && args[1]?.fromTable) {
+        await this.togetherSettle();
+        const pending = this.servedView();
+        const id = method === 'bite' ? args[0] : args[0]?.id;
+        const selected = pending?.leftItems.find(item => item.id === id);
+        if (!pending || pending.at !== args[1].at || !selected || (selected.food?.revision || '') !== (args[1].revision || '')) {
+          return { ok: false, stale: true, message: '桌上的菜变了，看看还剩哪些吧。' };
+        }
+      }
       switch (method) {
         case 'list': {
           const [filter] = args;
@@ -682,6 +863,7 @@ export const panelsRpcMethods = {
           await this.togetherSettle();
           return {
             together: this.togetherView(),
+            home: { foods: this.homeView().foods },
             pending: this.servedView(),
             total: this.lib.dishes.length,
             matched: items.length,
@@ -707,7 +889,9 @@ export const panelsRpcMethods = {
             ...(Array.isArray(opts.exclude) ? opts.exclude.slice(0, 24).map(String) : []),
           ];
           const context = this.foodContext();
-          const items = recommendMenuDishes(this.lib, this.state, {
+          const courses = sceneCourses[sceneKey(this.state.together.scene)];
+          const library = courses ? { ...this.lib, dishes: this.lib.dishes.filter(dish => courses.includes(dish.category)) } : this.lib;
+          const items = recommendMenuDishes(library, this.state, {
             limit: clampInt(opts.count, 1, 6, 6),
             cap: 6,
             nowMs: context.nowMs,
@@ -721,9 +905,11 @@ export const panelsRpcMethods = {
             insightTags: dishInsightTags(d, context),
             eaten: eatCount(this.state, d.id),
           }));
+          if (courses) items.sort((first, second) => courses.indexOf(first.category) - courses.indexOf(second.category));
           return {
             ok: true,
             together: this.togetherView(),
+            home: { foods: this.homeView().foods },
             pending: this.servedView(),
             total: this.lib.dishes.length,
             wishlist: [...(this.state.wishlist ?? [])],
@@ -734,11 +920,11 @@ export const panelsRpcMethods = {
         case 'wishlist': return await this.writeWishlist(args[0]);
         case 'feed': {
           const [id] = args;
-          return await this.feedDish(id);
+          return await this.feedDish(id, { append: true });
         }
         case 'invite': {
           const [opts] = args;
-          return await this.inviteTogether(opts && typeof opts === 'object' ? opts.note ?? '' : '');
+          return await this.inviteTogether(opts?.note, opts?.company, opts ?? {});
         }
         case 'bite': {
           const [id] = args;
@@ -748,14 +934,14 @@ export const panelsRpcMethods = {
           const [opts] = args;
           return await this.takeTogether(opts && typeof opts === 'object' ? opts : {});
         }
-        case 'accept': return await this.acceptTogether();
+        case 'accept': return await this.acceptTogether(args[0]?.company, args[0]?.at, args[0] ?? {});
         case 'decline': return await this.declineTogether();
         case 'reply': {
           const [opts] = args;
           const ok = !opts || typeof opts !== 'object' ? true : opts.ok !== false;
           return await this.replyTogether(ok);
         }
-        case 'end': return await this.endTogether();
+        case 'end': return await this.endTogether(args[0]?.after);
         default:
           return { ok: false, message: `一起吃饭面板没有这个方法：${method}` };
       }
@@ -779,7 +965,9 @@ export const panelsRpcMethods = {
             cuisines: this.lib.cuisines,
             categories: this.lib.categories,
             categoryCuisines: this.lib.categoryCuisines,
+            home: { foods: this.homeView().foods },
             wishlist: [...(this.state.wishlist ?? [])],
+            maxTable: MAX_TABLE,
             items: items.slice(0, cap).map((d) => ({
               id: d.id, name: d.name, cuisine: d.cuisine, category: d.category,
               region: d.region, keywords: d.keywords, serving: d.serving,
@@ -806,7 +994,7 @@ export const panelsRpcMethods = {
           const f = filter && typeof filter === 'object' ? filter : {};
           const context = this.foodContext();
           const dishes = recommendMenuDishes(this.menuLibrary(f), this.state, { ...f, nowMs: context.nowMs, rng: this.random, context });
-          return { ok: true, items: dishes.map((dish) => ({ id: dish.id, name: dish.name, cuisine: dish.cuisine, category: dish.category, wishlisted: this.state.wishlist?.includes(dish.id) === true, insightTags: dishInsightTags(dish, context) })) };
+          return { ok: true, items: dishes.map((dish) => ({ id: dish.id, name: dish.name, cuisine: dish.cuisine, category: dish.category, wishlisted: this.state.wishlist?.includes(dish.id) === true, tasteTags: topTasteTags(dish.taste, 2), insightTags: dishInsightTags(dish, context) })) };
         }
         case 'random': {
           const [filter] = args;
@@ -838,7 +1026,7 @@ export const panelsRpcMethods = {
         }
         case 'feed': {
           const [id] = args;
-          return await this.feedDish(id);
+          return await this.feedDish(id, { append: true });
         }
         // ---- 陪主人吃饭（会话条上那几个动作都在菜单面板上） ----
         case 'together': {
@@ -879,11 +1067,103 @@ export const panelsRpcMethods = {
     if (panel === 'today') {
       switch (method) {
         case 'list': return await this.todayData();
+        case 'album':
+        case 'albumPhoto': {
+          const context = { now: this.now(), timezone: this.timezone, eaten: this.stateLoaded ? this.state.eaten : [],
+            linked: storyLinkOn(this.cfg), before: args[0]?.before };
+          try {
+            if (method === 'album') return { ok: true, ...await readAlbum(this.dataDir, context) };
+            await albumPhoto(this.dataDir, args[0], context);
+            return { ok: true };
+          } catch (error) { return { ok: false, message: msg(error) }; }
+        }
         case 'calendar': {
           try { return await this.calendarMonth(args[0]); }
           catch (err) { return { ok: false, message: msg(err) }; }
         }
         case 'review': return { ok: true, ...await this.reviewDay(this.lifeDate(args[0] ?? 'today', this.now())) };
+        case 'journalFavorites': {
+          const now = this.now();
+          const issues = [];
+          const safe = async (key, task, fallback) => {
+            try { return await task(); } catch (err) { issues.push({ key, message: msg(err) }); return fallback; }
+          };
+          const stored = await safe('journalFavorites', () => readJournalFavorites(this.dataDir), { version: 1, items: [] });
+          const threads = await safe('threads', () => readThreads(this.dataDir), { items: [] });
+          if (!this.stateLoaded) issues.push({ key: 'meals', message: '饮食记录读取失败；请到首页恢复。' });
+          const items = resolveJournalFavorites({
+            storedItems: stored.items,
+            state: this.state,
+            stateLoaded: this.stateLoaded,
+            threads,
+            nowMs: now,
+            timezone: this.timezone,
+            language: this.language,
+          });
+          const notes = this.stateLoaded
+            ? this.homeView(now).notes.filter((note) => note.favorite === true)
+            : [];
+          return { ok: true, items, notes, ...(issues.length ? { issues } : {}) };
+        }
+        case 'journalFavorite': {
+          const opts = args[0] && typeof args[0] === 'object' ? args[0] : {};
+          const { date, sourceType, sourceId, favorite } = opts;
+          if (typeof favorite !== 'boolean') {
+            return { ok: false, message: '请指定是否收藏（favorite 必须为布尔值）。' };
+          }
+          const now = this.now();
+          let stored;
+          try {
+            stored = await readJournalFavorites(this.dataDir);
+          } catch (err) {
+            return { ok: false, message: msg(err) };
+          }
+          let threads = { items: [] };
+          try {
+            threads = await readThreads(this.dataDir);
+          } catch (err) {
+            if (favorite && sourceType !== 'shared') return { ok: false, message: msg(err) };
+          }
+          if (favorite) {
+            const matched = resolveJournalFavorites({
+              storedItems: [{ date, sourceType, sourceId, at: now }],
+              state: this.state,
+              stateLoaded: this.stateLoaded,
+              threads,
+              nowMs: now,
+              timezone: this.timezone,
+              language: this.language,
+            });
+            if (!matched.length) {
+              return { ok: false, message: '找不到对应的真实记录，暂时无法收藏。' };
+            }
+          }
+          let next;
+          try {
+            next = toggleJournalFavorite(stored, { date, sourceType, sourceId, favorite, now });
+          } catch (err) {
+            return { ok: false, message: msg(err) };
+          }
+          const changed = favorite || next.items.length !== stored.items.length;
+          if (changed) {
+            try {
+              await writeJournalFavorites(this.dataDir, next);
+            } catch (err) {
+              return { ok: false, message: msg(err) };
+            }
+          }
+          const favorites = resolveJournalFavorites({
+            storedItems: next.items,
+            state: this.state,
+            stateLoaded: this.stateLoaded,
+            threads,
+            nowMs: now,
+            timezone: this.timezone,
+            language: this.language,
+          });
+          this.notifyToday?.();
+          return { ok: true, favorites };
+        }
         case 'style': return await this.styleAction(args[0]);
         case 'fillFree': return await this.lifeFillFree();
         case 'recovery': return await this.recovery(args[0]);
@@ -992,8 +1272,8 @@ export const panelsRpcMethods = {
           const head = kind === 'free' || kind === 'none'
             ? '【鱼的每一天 · 你自己的时间】主人说，这会儿你想干点什么就去吧。'
             : kind === 'asleep'
-              ? `【鱼的每一天 · 你自己的时间】主人说，这会儿你想干点什么就去吧。（日程里这会儿你在${item?.activity ?? '睡觉'}）`
-              : `【鱼的每一天 · 有点儿空】主人说，这会儿你想干点什么就去吧。（日程里这会儿你在${at || '忙'}，手头的事不用撂下）`;
+              ? `【鱼的每一天 · 你自己的时间】主人说，这会儿你想干点什么就去吧。（原安排是${item?.activity ?? '睡觉'}）`
+              : `【鱼的每一天 · 有点儿空】主人说，这会儿你想干点什么就去吧。（原安排是${at || '忙'}，手头的事不用撂下）`;
           if (!this.host?.pushEvent) throw new Error('宿主没有 pushEvent');
           const result = await this.host.pushEvent({
             type: EVENT_LIFE_FREE,
@@ -1007,6 +1287,7 @@ export const panelsRpcMethods = {
               ...(wshort ? [`外面这会儿：${wshort}。`] : []),
               '想做什么都行，下面只是个例子，不照着也行：',
               menu,
+              ...(kind === 'free' ? [await this.choiceHint(now, play)] : []),
               freeRhythmLine({ rhythm, cfg: this.cfg, kind }),
               ...(whint ? [whint] : []),
               storyLinkOn(this.cfg) ? STORY_RECORD_TAIL : '做完随手用 feast_life_play 记一笔。',
@@ -1039,6 +1320,9 @@ export const panelsRpcMethods = {
             try { today = await readDay(this.dataDir, z.date); } catch { /* 读不到日程仍可临时切展示 */ }
             const i = findItem(today, z.minute);
             const cur = i >= 0 ? today.items[i] : null;
+            if (!opts.followSchedule && isAwayScheduleItem(cur, today)) {
+              return { ok: false, code: 'AWAY_SCHEDULE', message: '她这会儿安排了外出，暂时不能在屋里切换动作。' };
+            }
             const scheduleKey = scheduleSegmentKey(z.date, cur);
             const ttlMin = this.cfgNumber('cottageTempActivityMin', 5, 240);
             const updated = await this.cottage().setTempActivity({
@@ -1049,6 +1333,8 @@ export const panelsRpcMethods = {
               followSchedule: opts.followSchedule === true,
               revision: opts.revision,
             });
+            if (!opts.followSchedule) await this.interruptMoment(now);
+            this.notifyToday();
             return {
               ok: true,
               revision: updated.revision,
@@ -1106,7 +1392,31 @@ export const panelsRpcMethods = {
               ok: true,
               revision: updated.revision,
               customArt: updated.customArt,
+              paintingInfo: resolvePaintingInfo({
+                customArt: updated.customArt,
+                paintingMeta: updated.paintingMeta,
+                language: this.language,
+              }),
               message: opts.clear === true ? '已恢复默认素材。' : '自定义素材已保存。',
+            };
+          } catch (err) {
+            return { ok: false, code: err.code || 'COTTAGE_ERROR', message: msg(err) };
+          }
+        }
+        case 'cottageDismissCollectible': {
+          if (!this.cottageOn()) return { ok: false, message: '「鱼的家」模块当前已关闭。' };
+          const opts = args[0] && typeof args[0] === 'object' ? args[0] : {};
+          try {
+            const updated = await this.cottage().dismissCollectible({
+              id: opts.id,
+              restore: opts.restore === true,
+              revision: opts.revision,
+            });
+            return {
+              ok: true,
+              revision: updated.revision,
+              dismissedCollectibles: updated.dismissedCollectibles,
+              message: opts.restore === true ? '已恢复显示该藏品引用。' : '已收起该藏品引用。',
             };
           } catch (err) {
             return { ok: false, code: err.code || 'COTTAGE_ERROR', message: msg(err) };
@@ -1163,6 +1473,7 @@ export const panelsRpcMethods = {
             if (!day) continue;
             day.meals.push({ id: entry.id, name: entry.name || entry.id, at: entry.at,
               by: entry.by, miss: entry.miss === true, bite: entry.bite === true,
+              ...(entry.mealId ? { mealId: entry.mealId } : {}),
               ...(typeof entry.table === 'string' && entry.table.trim() ? { table: entry.table } : {}) });
             day.count += 1;
           }
@@ -1211,9 +1522,11 @@ export const panelsRpcMethods = {
             known,
             heatmapDays,
             heatmapTimezone: this.timezone,
+            shared: sharedTables(state, now),
             recent: recentEaten(state, 40).map((e) => ({
               id: e.id, name: e.name || e.id, at: e.at, by: e.by, miss: e.miss === true,
               bite: e.bite === true,
+              ...(e.mealId ? { mealId: e.mealId } : {}),
               ...(typeof e.table === 'string' && e.table.trim() ? { table: e.table } : {}),
               ...(this.lib.byId.get(e.id)?.taste ? { taste: this.lib.byId.get(e.id).taste } : {}),
             })),

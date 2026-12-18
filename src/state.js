@@ -13,6 +13,7 @@
  */
 
 import { newTogether, normalizeTogether } from './together.js';
+import { householdText, markMealEntry, newHome, normalizeHome, sceneKey } from './household.js';
 
 const DAY_FMT = new Map();
 const HM_FMT = new Map();
@@ -107,6 +108,7 @@ export function newState(day) {
     skippedDay: '',
     served: null,
     together: newTogether(),
+    home: newHome(),
   };
 }
 
@@ -133,6 +135,9 @@ export function normalizeState(raw, day) {
         miss: e.miss === true,
         // 0.6.0：主人喂的那一口。缺字段就是"自己吃掉的"，旧状态文件照常能读。
         bite: e.bite === true,
+        ...(householdText(e.mealId, 80) ? { mealId: householdText(e.mealId, 80) } : {}),
+        ...(sceneKey(e.scene) ? { scene: e.scene } : {}),
+        ...(householdText(e.food, 80) ? { food: householdText(e.food, 80), parts: [1,2,4].includes(e.parts) ? e.parts : 0 } : {}),
         ...(typeof e.table === 'string' && e.table.trim() ? { table: e.table.trim().slice(0, 60) } : {}),
       }))
       .slice(-EATEN_KEEP);
@@ -186,12 +191,14 @@ export function normalizeState(raw, day) {
       .filter((x) => typeof x === 'string' && x.trim())
       .map((x) => x.trim().slice(0, 80)))];
     if (ids.length) {
+      const selfIds = Array.isArray(raw.served.selfIds) ? ids.filter((id) => raw.served.selfIds.includes(id)) : [];
       s.served = {
         at: Number(raw.served.at) || 0,
         ids,
         name: typeof raw.served.name === 'string' ? raw.served.name.slice(0, 60) : '',
         comboId: typeof raw.served.comboId === 'string' ? raw.served.comboId.slice(0, 60) : '',
         ...(raw.served.by === 'self' ? { by: 'self' } : {}),
+        ...(selfIds.length ? { selfIds } : {}),
         // 旧状态没这个字段；缺了就按时间戳判余量（servedRemaining 里有退路）。
         mark: Number.isInteger(raw.served.mark) && raw.served.mark >= 0 ? raw.served.mark : null,
       };
@@ -200,6 +207,12 @@ export function normalizeState(raw, day) {
 
   // 0.6.0：「陪主人吃饭」那一顿。旧状态文件没有这个字段，走默认形状（没在吃）。
   s.together = normalizeTogether(raw.together);
+  s.home = normalizeHome(raw.home);
+  if (s.served && Array.isArray(raw.served.portions)) {
+    s.served.portions = s.home.foods.filter(food => s.served.ids.includes(food.dish)
+      && raw.served.portions.some(item => item?.id === food.id && item.dish === food.dish))
+      .map(({ id, dish }) => ({ id, dish }));
+  }
 
   return s;
 }
@@ -232,6 +245,13 @@ export function effectiveMealSlots(cfg, own = null) {
   return parseSlots(cfg?.mealSlots).map((s) => s.hm);
 }
 
+export function mealAtStartup(state, nowMs, tz) {
+  const at = state.eaten.reduce((latest, entry) =>
+    !entry.bite && Number.isSafeInteger(entry.at) && entry.at <= nowMs && entry.at > latest ? entry.at : latest, 0);
+  if (!at || dayIn(tz, at) !== dayIn(tz, nowMs)) return null;
+  return { day: dayIn(tz, at), minute: minutesIn(tz, at), at };
+}
+
 /**
  * 这一拍该做什么：
  *  - fire  ：到某一档（catchup = 应用开晚了，补一顿）
@@ -241,13 +261,19 @@ export function effectiveMealSlots(cfg, own = null) {
  *
  * `ownSlots` 是她自己定的这一天的饭点（见 effectiveMealSlots）；空 = 用配置。
  */
-export function planTick(state, cfg, nowMs, tz, ownSlots = null) {
+export function planTick(state, cfg, nowMs, tz, ownSlots = null, startupMeal = null) {
   const day = dayIn(tz, nowMs);
   rollover(state, day);
   if (cfg.mealReminder === false) return { action: 'none' };
   if (state.skippedDay === day) return { action: 'none' };
 
-  const slots = effectiveMealSlots(cfg, ownSlots).map((hm) => ({ hm, min: hmToMin(hm) }));
+  const covered = startupMeal?.day === day && startupMeal.at <= nowMs ? startupMeal : null;
+  const slots = effectiveMealSlots(cfg, ownSlots).map((hm) => ({ hm, min: hmToMin(hm) }))
+    .filter(({ min }) => !covered || min > covered.minute);
+  if (state.pending?.since && /^\d{2}:\d{2}$/.test(state.pending.slot) && !state.fired[state.pending.slot]) {
+    state.fired[state.pending.slot] = state.pending.since;
+  }
+  if (covered && state.pending && covered.at >= state.pending.since) state.pending = null;
   if (!slots.length) return { action: 'none' };
 
   const nowMin = minutesIn(tz, nowMs);
@@ -323,20 +349,21 @@ export function recordEat(state, { nowMs, dish, by = 'self', miss = false, bite 
     bite: bite === true,
     ...(typeof table === 'string' && table.trim() ? { table: table.trim().slice(0, 60) } : {}),
   };
+  markMealEntry(state, entry);
   state.eaten.push(entry);
   if (state.eaten.length > EATEN_KEEP) {
     const dropped = state.eaten.length - EATEN_KEEP;
     state.eaten = state.eaten.slice(-EATEN_KEEP);
     // 裁掉了最老的几条，served.mark 是按下标记的，跟着往前挪，否则余量会算错。
-    if (state.served && Number.isInteger(state.served.mark) && state.served.mark >= 0) {
-      state.served.mark = Math.max(0, state.served.mark - dropped);
+    for (const table of [state.served, state.together]) {
+      if (Number.isInteger(table?.mark) && table.mark >= 0) table.mark = Math.max(0, table.mark - dropped);
     }
   }
   state.counts[entry.id] = Math.min(9999, (state.counts[entry.id] ?? 0) + 1);
   state.pending = null;
   // 端来的那道（不是一桌）吃完就收；一桌的收桌判定留给 servedStillFresh。
   // 喂的一口不算"吃完这道"，所以单道也不能因为一口就撤走。
-  if (!entry.bite && state.served && Array.isArray(state.served.ids) && state.served.ids.length <= 1) {
+  if (!entry.bite && state.served?.ids?.length === 1 && state.served.ids[0] === entry.id) {
     state.served = null;
   }
   return entry;
@@ -391,6 +418,10 @@ export function setServed(state, { nowMs, id, ids, name = '', comboId = '', by =
   return state.served;
 }
 
+export function servedOrigin(table, id) {
+  return table.by === 'self' || table.selfIds?.includes(id) ? 'self' : 'owner';
+}
+
 /**
  * 这一桌还剩下哪几道。
  *
@@ -421,8 +452,10 @@ export function servedRemaining(state) {
  * 某个时刻之后她真吃掉了几道（默认**不数**喂的一口，那不算吃掉一道）。
  * 「陪主人吃饭」用它判断"她的那份吃完了"。
  */
-export function eatenSince(state, atMs, { bites = false } = {}) {
-  return (state.eaten ?? []).filter((e) => e.at >= atMs && (bites ? true : e.bite !== true)).length;
+export function eatenSince(state, atMs, { bites = false, mark = null } = {}) {
+  const entries = state.eaten ?? [];
+  const first = Number.isInteger(mark) && mark >= 0 && mark <= entries.length ? mark : 0;
+  return entries.filter((entry, index) => index >= first && entry.at >= atMs && (bites || !entry.bite)).length;
 }
 
 /** 端来的东西过期了就撤掉；返回是否还在等。 */

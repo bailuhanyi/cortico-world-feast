@@ -4,6 +4,7 @@ import { readStoredJson, writeStoredJson } from '../storage.js';
 import { lifeDir } from '../life/index.js';
 import { PRESETS, comboIdFrom, normalizeCombo } from '../combos.js';
 import { dayIn, newState, normalizeState } from '../state.js';
+import { rememberCompany, tablePortion, newMealId } from '../household.js';
 
 export const persistenceMethods = {
   stateFile() {
@@ -39,10 +40,19 @@ export const persistenceMethods = {
   async save(state = this.state) {
     if (!state || !this.stateLoaded) throw new Error('吃过的记录读取失败，请先恢复后再保存。');
     const file = this.stateFile();
+    for (const food of state.home?.foods ?? []) {
+      const previous = tablePortion(this.state, food.dish);
+      if (previous?.id === food.id && previous.revision === food.revision && !tablePortion(state, food.dish)) food.revision = newMealId();
+    }
+    rememberCompany(state);
     await mkdir(dirname(file), { recursive: true });
     await writeStoredJson(file, state);
+    if (state.together?.at || state.eaten?.at(-1)?.at !== this.state?.eaten?.at(-1)?.at) this.liveAt = null;
+    const changed = state.together?.at !== this.state?.together?.at || state.eaten?.at(-1)?.at !== this.state?.eaten?.at(-1)?.at
+      || JSON.stringify(state.home) !== JSON.stringify(this.state?.home) || state.served?.at !== this.state?.served?.at;
     // Candidate state becomes visible only after the durable write succeeds.
     this.state = state;
+    if (changed) this.notifyToday();
     for (const [month, cached] of this.calendarCache) {
       if (!cached.recordsAvailable || cached.meals !== this.calendarMealKey(state.eaten, month)) {
         this.calendarCache.delete(month);

@@ -1,9 +1,10 @@
 import { readThreads } from '../life/threads.js';
 import { resolvePlaceSource } from '../life/places.js';
+import { applyChange, departureChange, findItem, outingDestination, storyLinkOn, zonedNow } from '../life/index.js';
 import { DEFAULTS, text } from '../config.js';
 import { loadDishes } from '../dishes.js';
 import { foodContext } from '../insights.js';
-import { dayIn, newState } from '../state.js';
+import { dayIn, newState, mealAtStartup } from '../state.js';
 import { FEAST_TOOL_DECLS } from './tool-decls.js';
 import { modelToolFailure } from './tool-errors.js';
 
@@ -84,6 +85,82 @@ export const runtimeMethods = {
     }));
   },
 
+  outingTap() {
+    if (!this.started || !this.lifeOn() || !storyLinkOn(this.cfg)) return undefined;
+    return {
+      externalizes: () => false,
+      onAbort: () => this.clearOutingPreview(),
+      onEvent: (event) => {
+        if (event.type === 'response.created') this.pendingOutings.length = 0;
+        const call = event.item;
+        if (event.type !== 'response.output_item.done' || call?.type !== 'function_call'
+          || call.name !== 'fun_go' || call.status !== 'completed' || !call.call_id) return;
+        let place = '';
+        try {
+          const args = JSON.parse(call.arguments);
+          const steps = args?.steps ?? 1;
+          if (!args?.autoHome && !args?.tripId && Number.isInteger(steps) && steps >= 1 && steps <= 8
+            && !['area', 'note', 'buy', 'photo', 'consume'].some((key) => Object.hasOwn(args, key))) {
+            place = outingDestination(args?.place);
+          }
+        } catch {}
+        this.pendingOutings.push(place);
+      },
+    };
+  },
+
+  outingPhase(phase) {
+    if (!this.started) return;
+    if (phase.state === 'idle' || phase.state === 'handoff') return this.clearOutingPreview();
+    const running = phase.running.filter((name) => name === 'fun_go').length;
+    const starting = running > this.runningOutings;
+    this.runningOutings = running;
+    if (starting) this.returnCheck = false;
+    if (phase.running.includes('fun_home') && this.lifeOn() && storyLinkOn(this.cfg)) this.returnCheck = true;
+    if (phase.running.includes('fun_home') && this.outingPreview && !this.outingPreview.returning) {
+      this.outingPreview.returning = true;
+      this.notifyToday();
+    }
+    if (!starting) return;
+    const place = this.pendingOutings.shift();
+    if (!place || place === '家' || !this.lifeOn() || !storyLinkOn(this.cfg)) return;
+    const now = zonedNow(this.timezone, this.now());
+    const day = this.lifeToday;
+    if (day?.date !== now.date) return;
+    const current = day.items[findItem(day, now.minute)];
+    if (current?.activity === '出门' || !departureChange(current, place, now.hm)) return;
+    this.outingPreview = { date: now.date, start: now.hm, place, current, returning: false };
+    this.notifyToday();
+  },
+
+  outingView(day, now) {
+    const preview = this.outingPreview;
+    if (!preview || day?.date !== preview.date || !this.lifeOn() || !storyLinkOn(this.cfg)) return day;
+    const local = zonedNow(this.timezone, now);
+    if (local.date !== preview.date || local.hm < preview.start) return day;
+    const current = day.items[findItem(day, local.minute)];
+    if (!current || current.start !== preview.current.start || current.end !== preview.current.end
+      || current.activity !== preview.current.activity || current.location !== preview.current.location) return day;
+    const change = departureChange(current, preview.place, preview.start);
+    if (!change) return day;
+    change.activity = preview.returning ? '返程' : '准备出门';
+    if (preview.returning) change.location = '';
+    try {
+      return { ...day, items: applyChange(day.items, change) };
+    } catch {
+      return day;
+    }
+  },
+
+  clearOutingPreview() {
+    this.returnCheck = false;
+    this.pendingOutings.length = 0;
+    this.runningOutings = 0;
+    if (!this.outingPreview) return;
+    this.outingPreview = null;
+    this.notifyToday();
+  },
+
   runTool(name, args) {
     return this.serial(async () => {
       try {
@@ -111,6 +188,7 @@ export const runtimeMethods = {
     if (!this.stateLoaded && !name.startsWith('feast_life_') && name !== 'feast_taste') {
       throw new Error('吃过的记录读取失败，原档已保留；请在今天面板重新读取或从备份恢复后再操作。');
     }
+    if (['feast_eat', 'feast_combo'].includes(name) && this.state.together.at) await this.togetherSettle();
     switch (name) {
       case 'feast_menu': return this.menuTool(args);
       case 'feast_eat': return await this.eatTool(args);
@@ -130,14 +208,26 @@ export const runtimeMethods = {
         if (!this.lifeOn()) return { failed: true, text: '「她的一天」现在关着。' };
         if (args.action === 'list') {
           const state = await readThreads(this.dataDir);
+          const progress = await this.linkedProgress(await this.freePlay(this.now()), state, this.now());
           return { text: JSON.stringify({ items: state.items
             .filter((item) => args.history === true || item.status === 'active')
-            .map(({ id, text, status, source, sourceDate }) => ({ id, text, status, source, sourceDate })) }) };
+            .map(({ id, text, status, source, sourceDate, meeting }) => {
+              const last = progress.find(entry => entry.thread.id === id);
+              return { id, text, status, source, sourceDate, ...(meeting ? { meeting } : {}), ...(last ? { last: {
+                date: last.date, activity: last.activity, note: last.note, startedOnly: last.startedOnly, lastNote: last.lastNote, phase: last.phase,
+              } } : {}) };
+            }) }) };
         }
-        if (!['add', 'done', 'drop'].includes(args.action)) return { failed: true, text: 'action 要用 list/add/done/drop。' };
+        if (['propose', 'agree', 'move'].includes(args.action)) {
+          const result = await this.threadAction(args, 'coo');
+          return { text: result.message };
+        }
+        if (!['add', 'done', 'drop'].includes(args.action)) return { failed: true, text: 'action 要用 list/add/done/drop/propose/agree/move。' };
         if (args.action !== 'add' && !args.id) return { failed: true, text: '完成或放下时请填写已有小事的 id。' };
         const out = await this.threadAction(args.action === 'add' ? { text: args.text } : { id: args.id, status: args.action === 'done' ? 'done' : 'dropped' }, 'coo');
-        return { text: out.message };
+        const added = args.action === 'add' && out.threads.items.find(item => item.status === 'active'
+          && item.text.toLowerCase() === args.text.replace(/\s+/g, ' ').trim().toLowerCase());
+        return { text: added ? `${out.message} threadId=${added.id}` : out.message };
       }
       case 'feast_life_skip': return await this.lifeFreeSkipTool(args);
       case 'feast_life_start': return await this.lifeFreeStartTool(args);
@@ -175,6 +265,10 @@ export const runtimeMethods = {
       host?.log?.warn?.('鱼的每一天：吃过的记录读取失败，已停用吃饭写入，请到今天面板恢复', { err: msg(err) });
     }
     this.started = true;
+    try { this.meetingState = await readThreads(this.dataDir); }
+    catch { this.meetingState = { items: [] }; }
+    this.shownMeetings = new Set();
+    this.resetMoments(this.now());
     this.promptOverrideHint = this.promptOverrideNotice();
     if (this.promptOverrideHint) host?.log?.warn?.(this.promptOverrideHint);
     // envPromptVars() 是同步的：启动就得把今天/明天读进内存。
@@ -182,10 +276,15 @@ export const runtimeMethods = {
     try {
       await this.lifeEnsure(this.now());
       // 自由时间的记录也先读进来：状态行和面板要用，别等到第一拍 tick 才读。
-      await this.freePlay(this.now());
+      const now = this.now();
+      this.play = this.freePendingSave;
+      await this.freePlay(now);
+      await this.resumeMoment(now);
     } catch (err) {
       host?.log?.warn?.('鱼的每一天：她的一天没读进来', { err: msg(err) });
     }
+    this.startupMeal = mealAtStartup(this.state, this.now(), this.timezone);
+    this.armLifeFacts();
     // 启动就先取一次真实天气：envPromptVars() 是同步的，前缀重建时得有内存快照可读。
     // 取不到就保持「不提天气」，下一拍 tick 再试。
     try {
@@ -212,6 +311,11 @@ export const runtimeMethods = {
       this.timer = null;
     }
     this.started = false;
+    this.pendingFact = null;
+    this.lastFact = null;
+    this.clearOutingPreview();
+    for (const socket of this.todaySockets) socket.close();
+    this.todaySockets.clear();
     this.lifeSegment = null;
     await this.serial(async () => {
       await this.flushFreeReminder();

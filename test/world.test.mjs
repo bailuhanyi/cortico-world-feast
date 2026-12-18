@@ -313,6 +313,87 @@ test('饭点：到点推一条 internal 事件，催一次之后放掉', async (
   await w2.stop();
 });
 
+const dinnerAt = (hm) => Date.parse(`2026-11-05T${hm}:00+08:00`);
+const dinnerConfig = { lifeEnabled: false, mealSlots: '18:40,20:00', mealGraceMin: 20, mealMaxRetries: 1, mealRetryMin: 40 };
+
+test('饭点：发送当下已持久化，18:40 送达即中断也不会在 18:45 重启补发', async () => {
+  let atDelivery;
+  const setup = await makeWorld({ now: () => dinnerAt('18:40'), cfg: dinnerConfig,
+    pushEvent: async (event) => {
+      if (event.type === 'feast.meal') {
+        atDelivery = await readFile(setup.world.stateFile(), 'utf8').catch(() => '');
+      }
+      return event;
+    } });
+  await setup.runTick();
+  await setup.world.stop();
+  assert.ok(atDelivery);
+  assert.equal(JSON.parse(atDelivery).fired['18:40'], dinnerAt('18:40'));
+  await writeFile(setup.world.stateFile(), atDelivery);
+  const clock = { now: dinnerAt('18:45') };
+  const resumed = await makeWorld({ now: () => clock.now, cfg: dinnerConfig, dataDir: setup.dataDir });
+  try {
+    await resumed.runTick();
+    assert.equal(resumed.events.length, 0);
+    clock.now = dinnerAt('19:20');
+    await resumed.runTick();
+    assert.equal(resumed.events.length, 1);
+    assert.equal(resumed.events[0].meta.retry, true);
+    clock.now = dinnerAt('20:00');
+    await resumed.runTick();
+    assert.equal(resumed.events.at(-1).meta.slot, '20:00');
+  } finally { await resumed.world.stop(); }
+});
+
+test('饭点：拒绝后撤回占位可重试，漏掉的 18:40 只在 18:45 补一次并写清两个时间', async () => {
+  for (const failure of [false, { ok: false }, 'throw']) {
+    let attempts = 0;
+    const setup = await makeWorld({ now: () => dinnerAt('18:45'), cfg: dinnerConfig,
+      pushEvent: async (event, options, events) => {
+        attempts += 1;
+        if (attempts === 1) {
+          if (failure === 'throw') throw new Error('host offline');
+          return failure;
+        }
+        events.push(event);
+        return event;
+      } });
+    try {
+      await setup.runTick();
+      const restored = JSON.parse(await readFile(setup.world.stateFile(), 'utf8'));
+      assert.deepEqual(restored.fired, {});
+      assert.equal(restored.pending, null);
+      await setup.runTick();
+      await setup.runTick();
+      assert.equal(setup.events.length, 1);
+      assert.match(setup.events[0].text.split('\n')[0], /18:40/);
+      assert.match(setup.events[0].text.split('\n')[0], /18:45/);
+      assert.equal(setup.events[0].meta.catchup, true);
+    } finally { await setup.world.stop(); }
+  }
+});
+
+test('饭点：在档位后已经吃过正餐就不补发，尝一口不算，下一顿仍能提醒', async () => {
+  for (const bite of [false, true]) {
+    const setup = await makeWorld({ now: () => dinnerAt('18:45'), cfg: dinnerConfig });
+    await setup.world.stop();
+    const saved = JSON.parse(await readFile(setup.world.stateFile(), 'utf8'));
+    saved.eaten.push({ id: 'rice', name: '米饭', by: 'self', bite, at: dinnerAt('18:41') });
+    await writeFile(setup.world.stateFile(), JSON.stringify(saved));
+    let now = dinnerAt('18:45');
+    const resumed = await makeWorld({ now: () => now, dataDir: setup.dataDir, cfg: dinnerConfig });
+    try {
+      await resumed.runTick();
+      assert.equal(resumed.events.length, bite ? 1 : 0);
+      if (!bite) {
+        now = dinnerAt('20:00');
+        await resumed.runTick();
+        assert.equal(resumed.events.at(-1).meta.slot, '20:00');
+      }
+    } finally { await resumed.world.stop(); }
+  }
+});
+
 test('饭点：低 menuSize 仍给三道多样单点，遵从天气池、明确讨厌和避重', async () => {
   const { world, tools, events } = await makeWorld({ cfg: { menuSize: 1, avoidRepeat: true } });
   try {
@@ -823,10 +904,12 @@ test('面板数据面：菜单、单道、历史', async () => {
   // 生活首页排在第一；菜单按 id 查找，写操作不能混进 GET。
   const ids = ui.panels.map((p) => p.id);
   assert.equal(ids[0], 'today', `第一个面板应为生活首页，现在是 ${ids[0]}`);
-  assert.ok(ids.includes('combo') && ids.includes('history'), `缺面板：${ids.join('、')}`);
+  assert.deepEqual(ids, ['today', 'menu', 'together', 'history']);
   assert.equal(new Set(ids).size, ids.length, '面板 id 有重复');
   const menuPanel = ui.panels.find((panel) => panel.id === 'menu');
   assert.ok(menuPanel.getMethods.includes('list'));
+  assert.ok(menuPanel.getMethods.includes('mealSets'));
+  assert.ok(!menuPanel.getMethods.some((method) => ['saveSet', 'removeSet', 'serveSelection'].includes(method)));
   assert.ok(!menuPanel.getMethods.includes('feed'), 'feed 是写操作，不该允许 GET');
 
   const list = await ui.invoke('menu', 'list', [{}]);
@@ -905,6 +988,114 @@ test('清库：吃过的记录没了，今天叫过的那几顿不会被重叫',
 */
 const panel = (world, method, args = []) => world.webUi('zh').invoke('menu', method, args);
 const togetherPanel = (world, method, args = []) => world.webUi('zh').invoke('together', method, args);
+const mealState = async world => JSON.parse(await readFile(world.stateFile(), 'utf8'));
+
+test('刚吃过就请她陪吃，重启后仍是这一桌，不续记上一顿，也不重复通知', async () => {
+  const cfg = { togetherEmptyGraceMin: 0 };
+  const first = await makeWorld({ cfg });
+  const note = '阳台上风好凉快';
+  const dish = lib.byId.get('mapo-tofu');
+  assert.ok(!(await first.tools.feast_eat({ dish: dish.id })).failed);
+  const { eaten, counts } = await mealState(first.world);
+  const result = await togetherPanel(first.world, 'invite', [{ company: 'pet', note }]);
+  assert.equal(result.together.company, 'pet');
+  assert.deepEqual(result.together.ownerAte, []);
+  const notices = first.events.filter(event => event.type === 'feast.together');
+  assert.equal(notices.length, 1);
+  assert.equal(notices[0].meta.company, 'pet');
+  assert.match(notices[0].text, /愿不愿意陪/);
+  assert.ok(notices[0].text.includes(note) && notices[0].text.includes(`12:05 吃过${dish.name}`));
+  assert.doesNotMatch(notices[0].text, /feast_eat|已经答应/);
+  await first.world.stop();
+  const { world, tools, events } = await makeWorld({ dataDir: first.dataDir, cfg });
+  try {
+    const table = (await togetherPanel(world, 'list')).together;
+    assert.equal(table.company, 'pet');
+    assert.equal(table.empty, false);
+    const restored = await mealState(world);
+    assert.deepEqual(restored.eaten, eaten);
+    assert.deepEqual(restored.counts, counts);
+    assert.equal(events.filter(event => event.type === 'feast.together').length, 0);
+    const record = await togetherPanel(world, 'take', [{ note: '家里带的便当' }]);
+    assert.equal(record.together.ownerAte[0].note, '家里带的便当');
+    assert.deepEqual((await mealState(world)).eaten, eaten);
+    assert.ok(!(await tools.feast_eat({ dish: 'creme-brulee' })).failed);
+    const ended = (await togetherPanel(world, 'list')).together;
+    assert.equal(ended.active, false);
+    assert.equal(ended.lastEnd.why, 'finished');
+    assert.equal(ended.company, '');
+    assert.equal((await mealState(world)).eaten.length, eaten.length + 1);
+  } finally { await world.stop(); }
+});
+
+test('我吃过了陪她吃，接一口或婉拒都不记为整餐，散桌后不能再回应旧的一口', async () => {
+  const { world, tools, events } = await makeWorld();
+  try {
+    const result = await togetherPanel(world, 'invite', [{ company: 'owner' }]);
+    assert.equal(result.together.company, 'owner');
+    assert.match(events.at(-1).text, /已经吃过了，想陪你吃/);
+    for (const ok of [true, false]) {
+      const feed = await tools.feast_together({ action: 'feed', dish: 'mapo-tofu' });
+      assert.doesNotMatch(feed.text, /你那份还在|feast_eat/);
+      const reply = await togetherPanel(world, 'reply', [{ ok }]);
+      assert.equal(reply.together.back[0].ok, ok);
+      assert.deepEqual(reply.together.ownerAte, []);
+      assert.doesNotMatch(events.at(-1).text, /这顿算|吃不下|爱吃的东西/);
+    }
+    await tools.feast_together({ action: 'feed', dish: 'mapo-tofu' });
+    await togetherPanel(world, 'end');
+    assert.equal((await togetherPanel(world, 'reply', [{ ok: true }])).ok, false);
+    assert.equal(events.filter(event => event.meta?.kind === 'back').length, 2);
+    const next = await togetherPanel(world, 'invite');
+    assert.equal(next.together.company, '');
+    assert.deepEqual(next.together.back, []);
+    assert.deepEqual((await mealState(world)).eaten, []);
+  } finally { await world.stop(); }
+});
+
+test('她的邀请可以陪吃回应，过期或已换一条时不会误接新邀请', async () => {
+  let now = NOON;
+  const { world, tools, events } = await makeWorld({ now: () => now });
+  try {
+    await tools.feast_together({ action: 'invite' });
+    const accept = at => togetherPanel(world, 'accept', [{ company: 'owner', at }]);
+    now += 21 * 60000;
+    assert.equal((await accept(NOON)).stale, true);
+    await tools.feast_together({ action: 'invite' });
+    assert.equal((await accept(NOON)).stale, true);
+    assert.equal((await togetherPanel(world, 'list')).together.invite.at, now);
+    const result = await accept(now);
+    assert.equal(result.together.starter, 'her');
+    assert.equal(result.together.company, 'owner');
+    assert.equal(result.together.invite, null);
+    assert.equal((await accept(now)).ok, false);
+    const invitations = events.filter(event => event.meta?.kind === 'invite');
+    assert.equal(invitations.length, 1);
+    assert.equal(invitations[0].meta.accepted, true);
+    assert.match(invitations[0].text, /愿意陪你吃/);
+    const saved = await mealState(world);
+    assert.deepEqual(saved.eaten, []);
+    assert.deepEqual(saved.together.ownerAte, []);
+  } finally { await world.stop(); }
+});
+
+test('陪吃邀请送达失败仍保存选择，刷新页面不会再推送或记菜', async () => {
+  let sent = 0;
+  const { world } = await makeWorld({ pushEvent(event) {
+    if (event.type === 'feast.together') sent++;
+    return false;
+  } });
+  try {
+    const result = await togetherPanel(world, 'invite', [{ company: 'pet', note: '麻婆豆腐' }]);
+    assert.equal(result.ok, false);
+    assert.equal(result.saved, true);
+    const table = (await togetherPanel(world, 'suggest')).together;
+    assert.equal(table.company, 'pet');
+    assert.deepEqual(table.ownerAte, []);
+    assert.deepEqual((await mealState(world)).eaten, []);
+    assert.equal(sent, 1);
+  } finally { await world.stop(); }
+});
 
 test('一起吃饭：主人邀请她 → 开席 + 推一条 invite；她已经挂着邀请时不能再开席', async () => {
   const { world, events } = await makeWorld();
@@ -998,6 +1189,8 @@ test('一起吃饭：主人自己吃什么——库里点一道给菜名，写�
   const ev1 = events.filter((e) => e.type === 'feast.together' && e.meta.kind === 'owner-ate').at(-1);
   assert.ok(ev1.text.includes(dish.name), ev1.text.slice(0, 120));
   assert.ok(!ev1.text.includes('没进库'), '库里点的那道不该说"没进库"');
+  assert.doesNotMatch(ev1.text, /你们在吃同一道|主人也在吃/);
+  assert.match(ev1.text, /只记了主人那份/);
 
   // 写的那句**正好**是库里一道菜的名字：不该回一句"库里没有"
   const r2 = await world.takeTogether({ note: dish.name });

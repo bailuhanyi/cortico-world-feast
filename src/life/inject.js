@@ -11,10 +11,12 @@
  * 所有进系统前缀的文本都过 safe()：内容里万一出现 {{...}} 不能被当成模板变量。
  */
 import { isAsleepActivity } from './free.js';
+import { isReturnTrip } from './kind.js';
 import { findItem } from './schedule.js';
 import { clock, dateLabel, parseClock, zonedNow } from './time.js';
 import { TOOL_LINE, priorityLine, voiceText } from './voice.js';
 import { lifeRhythm } from './rhythm.js';
+import { phaseLabel } from './moments.js';
 
 const safe = (s) => String(s).replace(/\{\{/g, '{').replace(/\}\}/g, '}');
 // 睡觉的判据和「她自己的时间」共用一处，别各写一份 /睡/ —— 那样「回笼觉」会被当成醒着。
@@ -45,11 +47,10 @@ export function envBlock({ today, tomorrow = null, cfg = {}, tz = 'Asia/Shanghai
       lines.push(`明天（${dateLabel(tomorrow.date)}，${tomorrow.dayType?.name || ''}）：${tomorrow.title || ''}${tmain ? `；${tmain}` : ''}`);
     }
   } else {
-    lines.push('今天还没想好，按常理推断此刻在做什么。');
+    lines.push('今天还没想好，实际经历以记录为准。');
   }
   const voice = voiceText(cfg, who);
   if (voice) lines.push(voice);
-  // 生图联动指向句：库非空才加（wardrobeHintLine 的结果），进前缀（一天变一两次级别，不变）。
   if (wardrobe) lines.push(wardrobe);
   lines.push(priorityLine(who.name));
   lines.push(TOOL_LINE);
@@ -57,34 +58,36 @@ export function envBlock({ today, tomorrow = null, cfg = {}, tz = 'Asia/Shanghai
 }
 
 /** feast_life_now 的回执：此刻在做什么、待会儿想做什么、早些时候做过什么。 */
-export function nowText({ today, cfg = {}, tz = 'Asia/Shanghai', nowMs = Date.now(), who = {}, actual, todayMeals, todayReactions, threads, rhythm = lifeRhythm({ today, tz, nowMs, actual, todayMeals, todayReactions, threads }) } = {}) {
+export function nowText({ today, cfg = {}, tz = 'Asia/Shanghai', nowMs = Date.now(), who = {}, actual, moment, todayMeals, todayReactions, threads, rhythm = lifeRhythm({ today, tz, nowMs, actual, moment, todayMeals, todayReactions, threads }) } = {}) {
   const z = zonedNow(tz, nowMs);
   const lines = ['# 她此刻的生活（背景，别在回复里提到这段说明本身）'];
   const t = timeLabel(cfg.lifePrecision ?? 'halfhour', z.minute);
   lines.push(`现在：${dateLabel(z.date)}${t ? ` ${t}` : ''}（${tz}）`);
-  lines.push(`此刻：${rhythm.phaseLabel}，精力${rhythm.energy}。${rhythm.vibe}`);
+  lines.push(`作息参考：${rhythm.phaseLabel}，精力${rhythm.energy}。${rhythm.vibe}`);
   if (!today || !Array.isArray(today.items) || !today.items.length) {
-    lines.push('她今天过得怎样还没想好，按常理推断她此刻在做什么。');
+    lines.push('今天还没有安排。');
   } else {
-    lines.push(`今天：${today.dayType?.name || '普通的一天'}${today.title ? `——${today.title}` : ''}${today.mood ? `（心情：${today.mood}）` : ''}`);
+    lines.push(`今日打算：${today.dayType?.name || '普通的一天'}${today.title ? `——${today.title}` : ''}`);
     const i = findItem(today, z.minute);
     const cur = today.items[i];
     if (cur) {
-      lines.push(`她正在：${cur.activity}${placeOf(cur)}，从 ${cur.start} 到 ${cur.end} 左右${cur.detail ? `——${cur.detail}` : ''}`);
-      const extra = [
-        cur.outfit ? `身上穿着${cur.outfit}` : '',
-        cur.props && cur.props.length ? `手边有${cur.props.join('、')}` : '',
-        cur.with && cur.with.length ? `和${cur.with.join('、')}在一起` : '',
-      ].filter(Boolean);
-      if (extra.length) lines.push(`她${extra.join('，')}。`);
-      if (isSleep(cur)) lines.push('她这会儿睡着了，被叫醒的话会迷迷糊糊、想接着睡，回复短、带着困意。');
+      lines.push(isReturnTrip(cur)
+        ? `原计划 ${cur.start} 到 ${cur.end} 返程，实际位置以本人为准。已到家可用 feast_life_play 记下到家，nowLocation 填「家」。`
+        : `原安排 ${cur.start}–${cur.end}：${cur.activity}${placeOf(cur)}（仅计划）。`);
     }
     const upcoming = Math.max(0, Math.min(6, Number(cfg.lifeUpcoming) || 3));
     const next = today.items.slice(i + 1, i + 1 + upcoming);
     if (next.length) lines.push(`她待会儿想做：${next.map((it) => `${it.start} ${it.activity}${placeOf(it)}`).join('；')}`);
-    const past = today.items.slice(0, Math.max(0, i)).filter((it) => !isSleep(it)).slice(-5);
-    if (past.length) lines.push(`她今天早些时候：${past.map((it) => it.activity).join(' → ')}`);
   }
+  if (moment) lines.push(`正在：${moment.activity}${moment.fromDate ? `（接续 ${moment.fromDate}）` : ''}。`);
+  const facts = (actual ?? []).filter(entry => entry.at <= nowMs && zonedNow(tz, entry.at).date === z.date
+    && !(entry.phase === 'started' && entry.at === moment?.at)).slice(-3);
+  if (facts.length) lines.push(`今天已记录：${facts.map(entry => {
+    const prefix = entry.kind === 'meal' ? (entry.bite ? '尝了' : '吃了') : phaseLabel(entry);
+    const note = entry.kind === 'activity' && entry.note && !entry.piece ? `（${entry.note.slice(0, 64)}）` : '';
+    return `${entry.hm} ${prefix}${entry.text}${note}`;
+  }).join('；')}`);
+  if (!moment && facts.length) lines.push('记录只说明当时发生的事。此后在哪、在做什么须另有依据，别从计划或困意推断。');
   // 这里**不再附 voiceText / priorityLine / TOOL_LINE**：那三段都已经在系统前缀的
   // {{feast_life_block}} 里了，工具回执再贴一遍纯属重复——实测这一下把回执从 508
   // token 降到约 110。她只要能看到这个回执，就一定能看到那段前缀（日期/日程都靠它），
@@ -102,9 +105,11 @@ export function momentLine({ today, cfg = {}, tz = 'Asia/Shanghai', nowMs = Date
   const t = timeLabel(cfg.lifePrecision ?? 'halfhour', z.minute);
   const upcoming = Math.max(0, Math.min(3, Number(cfg.lifeUpcoming) || 3));
   const next = today.items.slice(i + 1, i + 1 + upcoming).map((it) => it.activity).join('、');
-  const head = `【鱼的每一天 · 她的一天】${t ? `${t}，` : ''}你这会儿在${cur.activity}${placeOf(cur)}`;
-  const tail = next ? `；待会儿想${next}` : '';
-  return safe(`${head}${tail}。此刻精力${rhythm.energy}，${rhythm.vibe}（不用回这条。）`);
+  const doing = isReturnTrip(cur) ? '原计划这会儿返程，实际位置以你知道的为准'
+    : `原安排是${cur.activity}${placeOf(cur)}，实际以行动为准`;
+  const head = `【鱼的每一天 · 她的一天】${t ? `${t}，` : ''}${doing}`;
+  const tail = next ? `；接下来的安排是${next}` : '';
+  return safe(`${head}${tail}。作息参考：精力${rhythm.energy}。${rhythm.vibe}（不用回这条。）`);
 }
 
 /** 时段标识：跨段就变，用来避免同一段里反复推事件。 */
@@ -112,7 +117,8 @@ export function segmentKey({ today, tz = 'Asia/Shanghai', nowMs = Date.now() } =
   const z = zonedNow(tz, nowMs);
   if (!today || !Array.isArray(today.items) || !today.items.length) return `${z.date}|none`;
   const i = findItem(today, z.minute);
-  return `${z.date}|${i}|${today.items[i]?.start ?? ''}`;
+  const current = today.items[i];
+  return `${z.date}|${i}|${current?.start ?? ''}|${current?.activity ?? ''}|${current?.scene || current?.location || ''}`;
 }
 
 /** 全天时间线：feast_life_view 的回执文本。 */

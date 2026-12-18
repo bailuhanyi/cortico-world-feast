@@ -1,21 +1,24 @@
 # 鱼的每一天 · cortico-world-feast
 
-先给她一天，再给她一桌饭。
+**她有自己的生活，而我也在她的生活里。**
 
-当前版本 `1.1.0`，已通过 Coo 实机验收，准备发布至 npm。完整改动见 [CHANGELOG.md](CHANGELOG.md)，发布步骤见 [PUBLISHING.md](PUBLISHING.md)。
+`2.0.0` · 生活的温度　|　[使用指南](GUIDE.md) · [更新日志](CHANGELOG.md) · [发布说明](PUBLISHING.md)
 
-- **1.0.0：日子有了连续感。** 每日规划与自由时间结合连续作息、精力与情绪节律；824 道菜（28 个菜系组）的九维口味叠加四季与天气，提供温和的饮食均衡洞察。地点来源收敛为 `story | off`，现有生活记录继续沿用。
-- **1.1.0：陪伴更具体，回看更直观。** 5 个暖调明暗双主题面板加入 24h 昼夜分段进度条、此刻徽章与呼吸光环、菜单 2px 主味色带、一起吃饭氛围副标题、14 天饮食热力格和双层九维雷达图（累计口味与近 7 天虚线对比）。记忆留声「她念念不忘的几道」保留喜欢过的菜与原话；快捷邀约胶囊、本地心愿单「想端清单」与今天面板只读穿搭/分类标签，让日常操作更顺手。会话有 `fun_home_room` 时提供无依赖的房间姿势同步引导。
+昨天她读到第 47 页，故事里的灯塔刚刚亮起来。今天打开 Coo，她又坐在地毯上接着读。到了晚上，冰箱上也许多了一张纸条。她给你留了半块蛋糕，连上面那颗樱桃也归你。
 
-工具 `feast_life_style`：列出/预览/按用户明确要求应用「安静 / 日常 / 活跃」三套提醒预设，应用时携带预览的 `revision`。面板与工具共用实现。记录与日程始终分开，不自动完成小事或调用模型；预设只改七项已有提醒设置。当前为 19 个工具、7 个事件、45 项配置（默认值含 `enabled` 共 46 键），5 个面板（今天 / 菜单 / 一起吃饭 / 套餐 / 吃过什么），详细操作见使用指南。
+![今天的小屋和昨天记下的阅读进度](assets/screenshots/2.0.0-today-light.png)
 
-本轮还补齐日期条与按需月历、独立往期阅读、跨面板浏览记忆、仅会话保留的文字草稿，以及就地反馈和稳定局部刷新。浏览偏好按实例隔离；计划、事实、保存结果和读取结果分别说明。UI只读接口不增加模型工具或提醒，详细交互见使用指南。
+打开「今天」就能看看小屋和她手头的事，翻翻手账，或从「今日小桌」挑一餐。想自己选菜，可以去「菜单」。想和她同桌，就打开「一起吃饭」。下次想知道她曾经喜欢哪道菜，去「吃过什么」找找她当时说过的话。
 
-0.10.0 的「今天」是生活首页：当前安排、实际记下的活动与饮食、接下来分开呈现，过去的计划不会自动算成完成。她或主人可以明确留下最多 8 件「还想继续的小事」，跨天保留，写明天时供她选择；完成或放下都要明确操作，不催促。她用 `feast_life_thread` 的 `list/add/done/drop`，主人在首页操作。小事独立保存在 `feast/threads.json`，不随清日程删除。
+[作品与回忆](assets/screenshots/2.0.0-journal-light.png) · [一起吃饭](assets/screenshots/2.0.0-together-light.png) · [菜单](assets/screenshots/2.0.0-menu-light.png) · [吃过什么](assets/screenshots/2.0.0-history-dark.png) · [冰箱上的纸条](assets/screenshots/2.0.0-letter-dark.png)
+
+「今天」把日程、实际经历和接下来的安排分开。双方都可以留下想继续的小事，最多同时保留 8 件。她可以选择接着做或放下。共同约定需要双方答应。小事独立保存在 `feast/threads.json`，清理日程时保留。
+
+当前有 19 个工具、8 个事件和 4 个面板。`feast_life_style` 可以预览「安静 / 日常 / 活跃」三套提醒预设。仅在用户明确要求应用时，携带预览的 `revision` 修改七项已有提醒设置。
 
 记录正常更新时保留一份上次有效内容的 `.bak`。损坏记录在首页显示异常，支持重新读取；有有效备份才显示恢复，恢复前另存原文件为 `.corrupt-时间戳-标识`。主记录损坏时仍能打开首页恢复，吃饭相关写入暂停。等待她写明天超过十分钟后，可以手动重发邀请，原日程保留。
 
-> **只想学会怎么用？** 看 [`GUIDE.md`](GUIDE.md)：三分钟上手、五个面板怎么点、一起吃饭怎么玩、45 项配置（分 6 张卡；默认值含 `enabled` 共 46 键）、常见情况。
+> **只想学会怎么用？** [`GUIDE.md`](GUIDE.md) 里有四个面板的操作说明、用餐流程、配置和常见问题。
 > 这一份 README 讲的是"里面有什么、为什么这么做"。
 
 0.7.0 起她有自己的日子：每晚到点请她自己写明天怎么过，第二天按它过；主人能在「今天」面板看此刻她在哪儿、临时改掉某一段。下面「[她的一天](#她的一天)」一节讲这个。0.7.3 起她会看**真实天气**（默认关：填了你自己城市的名字才提，见下面「天气」一节）。
@@ -24,7 +27,7 @@
 
 | 扩展 | 联动内容 | 开关 |
 | --- | --- | --- |
-| 「鱼的生图包」`cortico-world-imggen` | 写日程时列出衣柜/场景，发图时穿着、地点对得上 | `lifeWardrobeOn` |
+| 「鱼的生图包」`cortico-world-imggen` | 由主对话按需使用已有绘图工具，桌宠自由选择穿搭 | `lifePhotoHint` |
 | 「从0开始的肥鱼大冒险」`cortico-world-fun` | `story` 提供地点与故事建议；会话有 `fun_home_room` 时引导同步房间姿势 | `lifePlaceSource` 控制地点建议；姿势引导以当前会话工具为准 |
 | 「鱼的每一天」（别的扩展反过来用它） | 可在 `lifeFreeMenu` 里手写自由时间的例子 | — |
 
@@ -70,27 +73,26 @@ A specific story starts either after you confirm it in the Outing panel of Adven
 | `feast_skip` | 今天不想吃：跳过剩下的饭点 |
 | `feast_combos` | 看有哪些套餐（一桌菜），每套现配出具体菜名 |
 | `feast_combo` | 自己选套餐（`combo`）、点名 1–12 道菜（`dishes`），或按 `size` / `cuisine` 现配，选一种方式再逐道吃 |
-| `feast_together` | 陪主人一起吃：`invite` 问他要不要一起、`feed` 分他一口、`end` 这顿先收了 |
+| `feast_together` | `invite` 邀请、`feed` 分享一口、`end` 散桌。`look` 查看、`wish` 想吃、`keep` 留食、`bring` 取用、`note` 留纸条 |
 | `feast_life_now` | 此刻在做什么、待会儿想做什么、今天早些时候做过什么 |
 | `feast_life_view` | 看今天 / 明天 / 某一天给自己写下的打算（全天时间线） |
 | `feast_life_plan` | 把明天（或某一天）的打算交回来记下；收到「该想想明天」的事件时用它 |
 | `feast_life_adjust` | 临时改主意：用新的一段盖掉某一段；`activity` 留空 = 不做了 |
-| `feast_life_play` | 记一笔自己做了什么（自己的时间）。**什么都能记，不限于叫醒时给的例子** |
-| `feast_life_thread` | 明确留下想继续的小事，或查看、完成、放下；不从日程推断完成 |
+| `feast_life_play` | 记一笔真实进展，`threadId` 关联小事，`sourceRef` 避免同日留存的同来源记录重复入账 |
+| `feast_life_thread` | 留下想继续的小事，或查看、完成、放下。也可发出邀请、答应或改期。双方确认后才算约定 |
 | `feast_life_skip` | 今天不想被按时叫：跳过剩下的档（随时还是能自己动） |
-| `feast_life_start` | 不用等叫醒，现在就想干点什么时用 |
+| `feast_life_start` | 留空获取建议，填 `activity` 开始或更换居家活动，`threadId` 关联小事。单独填 `destination` 沿用出发和到家的日程同步 |
 | `feast_life_day` | 定今天上不上班、几点吃；只动这两件事，日程正文不动（0.10.0） |
 | `feast_life_style` | `list` 查看安静/日常/活跃提醒预设，`preview` 预览差量；仅按用户明确要求 `apply`，携带预览的 `revision`，只改七项提醒设置 |
 
-**五个面板**（Coo 世界页签里）
+**四个面板**（Coo 世界页签里）
 
-五页统一采用暖调明暗双主题。「今天」用 24h 昼夜条、此刻徽章/呼吸光环和只读穿搭/分类标签呈现状态；「菜单」以 2px 主味色带辅助选菜，可收藏到本地 `wishlist` 并用「想端清单」筛选，收藏本身不端菜、不算吃过；「一起吃饭」提供氛围副标题与快捷邀约胶囊；「套餐」沿用统一卡片样式；「吃过什么」新增记忆留声、14 天饮食热力格和累计/近 7 天双层九维雷达图。热力格与近期对比基于当前可用记录和设备时区，空格不代表当天没吃饭；吃过的口味均值也不等于明确喜欢。
+四页统一采用暖调明暗双主题。「今天」有 24h 昼夜条、活动进度和今日小桌。「菜单」用主味色带辅助选菜，可收藏到本地 `wishlist` 并用「想端清单」筛选。收藏本身不端菜、不算吃过。「一起吃饭」支持快捷邀约。「吃过什么」有记忆留声、14 天饮食热力格和累计与近 7 天的双层九维雷达图。热力格与近期对比基于当前可用记录和设备时区，空格不代表当天没吃饭，吃过的口味均值也不等于明确喜欢。
 
-- **菜单**：左边筛、右边看。筛选是**先选类别、再挑菜系**——选了「汤羹」，菜系下拉就只列汤羹里真有的那几个，不会给你一个按下去必然为空的选项；换类别时对不上的菜系会自动清掉。点一道菜能翻到九维口味条、食材、做法、上桌的样子和整段实吃描写；按钮「端给她」就把这道菜放到她面前。端过来的那道会出现在顶上一条等待条里，右边写着**还剩多久**（每 30 秒自己走一格，到点收走）。菜单页只做选菜和端菜；一起吃饭全部在下面那一页。
-- **一起吃饭**：这一顿单独一页。邀请她、喂她一口、接住她分的一口、记下你在吃什么、散桌都在这里。开席后先给 **6 道随机推荐**，可换一批；每道保留「端进这桌」和「喂她一口」。不合意就切到「全部菜单」，按菜名/食材/口味搜索、按类别和菜系筛选并分页。她那份吃完之后**不会立刻收桌**：空桌会留 `togetherEmptyGraceMin`（默认 15 分钟）等你加菜，宽限用完才散；总时长仍受 `togetherTTLMin`（默认 60 分钟）限制。
-- **套餐**：一桌一桌地端。上面是 8 套内置套餐（四菜一汤、一桌酒席、一个人吃、清爽一餐、按她的口味配、川菜一桌、粤菜一桌、夜宵），每张卡带「换一桌」——预设是**按槽位现配的**，端之前得看得见具体是哪几道，而且**卡上列的这几道就是端过去的那几道**（预览和端用同一颗种子）。下面是攒新的一桌：勾菜、起名字、存下来，下次直接端；勾好了不存也能直接端。整桌端过去之后，等待条会写着还剩几道，`feast_eat` 不带参数就是吃桌上还没吃的那道。
+- **菜单**里有「逛菜单」「推荐套餐」和「我的餐单」。先按类别和菜系筛选，点菜名查看味道档案。可以单点，也可以跨菜系选菜，或把 8 套预设中的一套放进底部选菜栏。展开选菜栏后可以换一道、配齐、保存或上桌。已有餐单继续使用原来的 `combos.json`。等待条会显示桌上剩余的菜和时间。
+- **一起吃饭**。可以约一顿家常饭、工作午餐或下午茶。桌上的菜能直接喂一口或记作自己也在吃。点「再添点什么」可以继续选菜，适合分享的食物可以分着吃。她吃完后空桌默认保留 15 分钟，整顿饭默认最长 60 分钟，也可以随时散桌。
 - **吃过什么**：吃过多少回、今天几回、尝过几道、口味画像（九维均值 + 一句句读出来的判断）、吃得最多的几道、最近几口（主人喂的那一口会单独标出来）、她自己记过的反应。
-- **今天**：她自己写下的这一天。顶部一条「此刻」（现在几点、落在哪一段），下面是今天和明天的时间线——**此刻那一段点亮、过去的压暗**；再往下是「请她写明天」按钮、临时改主意表单，和最近 30 天的往期（点一天展开全天）。详情见下一节。
+- **今天**。先看看海边小屋，点家具能查看相关的纸条、留食或活动进度。收起小屋也能读手账、调日程、配餐和翻看往期。临时切换动作后可以选择「恢复跟随日程」。
 
 ---
 
@@ -125,7 +127,7 @@ A specific story starts either after you confirm it in the Outing panel of Adven
 - **她说想和你一起吃饭（还剩 N 分钟）**：这是**她主动开口**。她那边没有向你发消息的通道，所以她的邀请只是挂在面板上等你回应 + 她自己会跟你说一句；你说「好，一起吃」这顿就开席。这种邀请**一天最多两次**、挂 **20 分钟**没人应就自己收掉——不催、不重发。
 - **正一起吃**：上面写着起头的是谁、多少分钟了，下面能看到你都在吃什么、喂了她几口、她分了你哪一口（带「接过来 / 下次吧」），还有「散桌」。
 
-**喂一口**：在菜单里翻到一道菜、点开详情，按「我也吃这道」是**你自己**也在吃它；「一起吃饭」页里可以填一句「我在吃…」（比如"在啃面包"）。
+在「一起吃饭」的餐桌上，「喂她一口」让她尝一尝，「我也吃这道」记下你自己吃的那份。你也可以直接在「我在吃…」里写一句话。
 
 三条账分得很清楚，别混：
 
@@ -145,7 +147,9 @@ A specific story starts either after you confirm it in the Outing panel of Adven
 
 ## 她的一天
 
-前面那些都是"吃"。这一块是**她怎么过日子**。
+想和她一起看电影，直接在平时的聊天里说。暂停以后，点沙发可以翻看上次记下的进度。她若接着看，今天的小屋和手账也会跟着变。空档的小动作在本地运行，主对话按实际结果记录进展，离线期间不会补写。
+
+手账里的「作品与回忆」收录真实加入过的片刻、已经写好的短作、按行程回执转记的纪念品，以及你手动关联的本地相片。详见 [使用指南](GUIDE.md)。
 
 在 0.7.0 之前，她在鱼的每一天里只有一个时间维度：饭点。剩下的时间是空白的——你问她「你这会儿在干嘛」，她只能按常理推断；晚上十点说「早点睡」，她没有任何可参照的东西。
 
@@ -200,21 +204,22 @@ A specific story starts either after you confirm it in the Outing panel of Adven
 
 “能做的事”清单只用于计划参考，不验证任意工具是否安装或执行成功；写入日程不等于实际完成。
 
-### 「此刻在做什么」为什么分三层
+### 主对话怎样知道「此刻在做什么」
 
 Cortico 的 `envPromptVars()` **只在前缀重建时重算**，不是每轮请求。把「此刻」放进去，她会一整天以为自己还在早上那件事里。
 
-所以拆成三层，各管各的时机：
+主对话可以从以下几处了解近况。
 
 | 层 | 载体 | 变多快 | 管什么 |
 | --- | --- | --- | --- |
 | **低频** | `{{feast_life_block}}`（进系统前缀） | 一天一两次 | 今天是什么日子、全天打算、**傍晚之后**附上明天的 |
 | **中频** | `feast.life.moment` 事件 | 换一件事才一次 | 时段切换时搭车推一句「这会儿在…」 |
+| **随消息** | `feast.life.fact` 事件 | 本段有记录变化，或相隔至少 20 分钟再聊 | 区分确认过的地点、进行中活动和过去的经历。使用宿主 `piggyback`，不主动唤醒 |
 | **按需** | `feast_life_now` 工具 | 她自己问 | 精确到半小时的「此刻」+ 待会儿想做的 + 今天早些时候 |
 
 时段事件走 `debounce` 投递（不打断她），**睡觉时段不推**，同一段里不重复推。饭点事件的正文也顺带一句「你这会儿本来在…」，把两条线缝上。
 
-**工具回执里不重复前缀的内容。** `feast_life_now` 只讲事实（现在几点、在哪段、待会儿、早些时候），**不附**「怎么把这些带进聊天」「正事优先」「工具用法」——那三段已经在系统前缀里了，回执再贴一遍纯属重复。这一条把回执从 508 token 压到 **86**（约省 83%），有测试钉着（`nowText 不重复系统前缀里已有的说话方式`）。
+`feast_life_now` 分开列出原安排、当前活动和真实记录，地点确认带上当时的时间。回执省去系统前缀中已有的说话方式和通用工具说明。宿主缺少 `pushDeferred` 时仍可用这个工具核实近况。
 
 ### 会花多少 token / 上下文
 
@@ -322,35 +327,17 @@ Cortico 的 `envPromptVars()` **只在前缀重建时重算**，不是每轮请�
 
 面板**不复用** `momentLine()`——那是给模型看的事件正文，末尾带着「不用特意跟主人汇报」，显示给主人就是一句写给 AI 的话。服务端 `list` 因此返回结构化数据（`nowItem` / `nowMinute` / `nowHm` / `mealSlots` / `eatenToday`），句由面板自己拼。
 
-### 鱼的生图包联动（0.7.1）
+### 活动进度和生活记录
 
-和鱼的生图包（`cortico-world-imggen`）各跑各的，不调对方工具（World 契约不允许），只靠两件事：
+「今天」的小屋、手账和 `feast_life_now` 共用当前活动。日程保留原安排，活动开始才记下时间。主对话可关联同一件小事，接续之前的真实进度。具体体验和开关见 [使用指南](GUIDE.md#她自己的时间)。
 
-1. **共享素材库的文件约定**：双方都读 `<数据目录>/imggen-library/`，feast 扫每个条目的 `entry.json`，拿到人物、衣柜、场景、道具和穿搭习惯。带 mtime 缓存（没变就不重扫）；`lifeWardrobeDir` 留空时默认使用 `<数据目录>/imggen-library`，如需自定义路径请手动填写，不再自动读取 imggen 的 `libraryRoot`。
-2. **提示词里各写一句指向对方**：feast 在 `{{feast_life_block}}` 加一句「想发图时穿着地点按日程来」，imggen 在他们的 ENV_PROMPT 加反向一句。
-
-**自动补 outfit** 的优先级（模型没填时才补）：
-
-```
-① 模型自己填的（能对上库就归一成正名，对不上保留原词）
-② 情境穿搭 outfitByContext（她显式配的「睡前→睡衣」习惯）
-③ 情境默认（内置常识表，库里 find 到才用）
-④ 延续上一段（睡觉那段不延续、不硬猜）
-⑤ 场景默认（场景条目的 defaultOutfit）
-⑥ 她的 defaultOutfit（人物条目里的，最后兜底）
-```
-
-**情境穿搭排在延续前面**：situation 是她自己写的强信号。起床段 carry 睡衣对，但上班段 carry 成睡衣就荒谬。
-
-**读不到就静默降级**：目录不存在、坏 JSON、散图条目、四类全空——一律返回空库，联动那部分省掉，绝不抛错（抛错会把整个 World 卸载），也绝不影响她的一天。库不存在那个 outfit **保留原词**，交给 imggen 的 `findEntries` 做包含匹配。
-
-每段补完会留一个 `outfitSource`（`model` / `context` / `situation-default` / `carry` / `scene` / `default`），落盘也留着——0.7.2 补的，以前 `cleanItem` 不认这个字段，标完一落盘就没了，排错时分不清「她写的」和「自动补的」。
+可选的配图提醒只提供一句建议。主对话自行选择是否使用会话内可用的绘图工具。插件不扫描素材库、不自动补服饰，也不在后台请求生图。旧日程里的穿着和 `outfitSource` 照常保留。
 
 ### 界限
 
-- `scene` / `outfit` / `props` 是**日程里的文本字段**，0.7.1 起会跟鱼的生图包的素材库联动：库里有正名就归一、模型没填 `outfit` 时按习惯补（见「[鱼的生图包联动](#鱼的生图包联动0-7-1)」）。库读不到就退回纯文本，不做库里没有的校验。
+- `scene` / `outfit` / `props` 是日程里的可选文本字段，按提交的内容保留。
 - 日程存 `<数据目录>/feast/life/YYYY-MM-DD.json`，一天一个文件，`tmp → rename` 原子写（断电不会留半个 JSON）。
-- **清「吃过的记录」不动日程，清「她的一天」也不动 `state.json` / `combos.json`**——存储页因此是三项。
+- 清「吃过的记录」保留日程，清「她的一天」保留饮食记录和自选餐单。各清理项的范围见 [使用指南](GUIDE.md)。
 - 关掉 `lifeEnabled` 时，`envPromptVars()` 返回 `{ feast_life_block: '' }` 而**不是 `null`**：`null` 会把整份 `ENV_PROMPT`（连饭点说明）一起省略。
 - 这个方法**永不抛错**（契约里抛错会把整个 World 卸载），全程 `try/catch` 兜住。
 
@@ -379,7 +366,7 @@ Cortico 的 `envPromptVars()` **只在前缀重建时重算**，不是每轮请�
 - 应用 15:00 才打开这种：一天一档都没叫过的话，补最近过去的那一顿，不让一整天白过
 - 上一顿挂太久（2 小时）就放掉，但**同一拍还会看下一档**——午饭没吃不该把晚饭一起吞掉
 
-配置项（`worlds.feast.*`，全是热改）：配置卡 45 项，`DEFAULTS` 含宿主管理的 `enabled` 共 46 键。若你在 WebUI 改过 `ENV_PROMPT.md`，升级不会自动合并，详见 [提示词覆盖说明](GUIDE.md#改过提示词的人必看)。
+`worlds.feast.*` 分成 7 张配置卡，共 48 项。`DEFAULTS` 含宿主管理的 `enabled` 共 49 键。若你在 WebUI 改过 `ENV_PROMPT.md`，升级不会自动合并，详见 [提示词覆盖说明](GUIDE.md#改过提示词的人必看)。
 
 | 键 | 默认 | 说明 |
 | --- | --- | --- |
@@ -409,7 +396,7 @@ Cortico 的 `envPromptVars()` **只在前缀重建时重算**，不是每轮请�
 | `lifeUpcoming` | `1` | 「她待会儿想做」最多列几件 |
 | `lifeTomorrowAfter` | `18:00` | 过了这个点，系统前缀里附上明天的打算（一天只变一次，不打穿前缀缓存） |
 | `lifeMomentEvents` | `false` | 开启后时段切换时搭车推一句（debounce、睡觉不推）；回应时可按会话工具同步房间姿势 |
-| `lifePhotoHint` | `false` | **配图提醒**（0.15.0）：开着时，自由时间叫醒和饭点提醒末尾多一行 📸，按此刻的穿着/场景/道具提示可以生一张图。关着时正文与以前一字不差 |
+| `lifePhotoHint` | `false` | 在自由时间和饭点提醒中提示可以使用已有绘图工具 |
 | `lifeWorkStyle` | `commute` | 工作日怎么上班：`commute` 传统通勤（默认，与旧版一致）；`wfh` 居家轻办公，工作日不再排通勤。只影响**之后新挑**的日型，已写好的居家日切回也不改判。固定日型优先于这一项 |
 | `lifeDayType` | 空 | 固定日型：留空按工作日/周末加权挑；填 `workday` / `restday` / `outing` / `homebody` / `overtime` / `slacking` / `wfh` 就固定用它（固定日型优先于上班方式） |
 | `lifeVoiceOn` | `true` | 附上「怎么把这些带进聊天」那段说话方式 |
@@ -423,12 +410,15 @@ Cortico 的 `envPromptVars()` **只在前缀重建时重算**，不是每轮请�
 | `lifeFreeMenu` | 4 条通用说法 | 叫醒时贴给她的菜单。**默认不点名任何别的扩展的工具**；要用具体工具自己填 |
 | `lifeFreeAskReport` | `false` | 做完要不要提醒她跟主人说一句，默认不要求报备 |
 | `lifePlaceSource` | `off` | 有效选项为 `story` / `off`：前者提供肥鱼大冒险地点与故事建议，来源不可用时不回退；后者不自动添加，保留手写内容。需要提示时请在设置里切为 `story`；旧版仅 `lifeStoryOn === true` 迁移为 `story`，其余迁移为 `off`，已有选择保留 |
-| `lifeWardrobeOn` | `true` | **生图联动总开关**：扫素材库、列给她、自动补穿着、提示词互指 |
-| `lifeWardrobeDir` | 空 | 素材库目录。留空默认使用 `<数据目录>/imggen-library`；如需自定义路径请手动填写 |
-| `lifeWardrobeAutoOutfit` | `true` | 自动补 outfit（情境穿搭 > 情境默认 > 延续上一段 > 场景默认 > 默认服饰） |
+| `lifeWardrobeOn` | `true` | 配图提醒开启时也允许在对话背景中提示 |
+| `lifeWardrobeDir` | 空 | 兼容旧配置，不读取目录 |
+| `lifeWardrobeAutoOutfit` | `true` | 兼容旧配置，穿搭自由选择 |
 | `weatherEnabled` | `false` | **天气开关**。默认关：关着不联网、也不提天气 |
 | `weatherCity` | 空 | **你自己的城市名**，中文即可（「上海」「贵阳」）。留空 = 不提天气。不自动探测 IP、不内置城市表、不用填经纬度 |
 | `weatherRefreshMin` | `30` | 多久刷新一次天气（分钟） |
+| `cottageEnabled` | `true` | 显示海边小屋 |
+| `cottageMotion` | `true` | 小屋走动与动态光效 |
+| `cottageTempActivityMin` | `45` | 临时活动自动恢复的分钟数 |
 
 端来的那道**剩多久是看得见的**：`feast.feed` 的气泡写清到几点为止（"11:35 端的 → 12:05 之前吃掉都算数"），吃的时候回执里也补一句还剩多少，菜单面板的等待条右边有一行自己会走的倒计时。端一整桌时（`feast.table`）等待条改写成「还剩 3 / 5 道」并列出还没吃的那几道。一起吃饭那条通道是 `feast.together`，`meta.kind` 分清是哪件事（邀请 / 喂一口 / 你自己在吃什么 / 回应她的回喂 / 散桌）。她的日子走 `feast.life.plan`（每晚请她写明天）和 `feast.life.moment`（换一件事时搭的短事件）。
 
@@ -449,12 +439,14 @@ Cortico 的 `envPromptVars()` **只在前缀重建时重算**，不是每轮请�
 
 ## 装
 
+群测压缩包解压后，按随包的「群测说明」在 Coo 的扩展界面从本机目录安装。以下脚本只随开发源码提供。
+
 ```powershell
 # 先完全退出 Coo
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -CooRoot "C:\Users\asus\Coopanion"
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -CooRoot "$HOME\Coopanion"
 
 # 只看会做什么，不写文件
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -CooRoot "C:\Users\asus\Coopanion" -DryRun
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -CooRoot "$HOME\Coopanion" -DryRun
 ```
 
 脚本做的事：校验目录 → 确认 Coo 没在跑 → 备份 `extensions\package.json` 和 `companion\config.json` → 复制到 `data\extensions\vendor\cortico-world-feast` → 在 `node_modules` 下建 junction → 登记 `file:` 依赖 → 在 config 里补 `worlds.feast`（**只补缺键，已有值保留**）→ 写回自检（无 BOM、可解析）。
@@ -473,8 +465,10 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -CooRoot "C:\Users\asus\C
 
 ## 卸
 
+群测版请用 Coo 的扩展管理界面停用或切换来源。以下仅适用于源码脚本安装。
+
 ```powershell
-$ext = "C:\Users\asus\Coopanion\data\extensions"
+$ext = Join-Path $HOME 'Coopanion\data\extensions'
 cmd /c rmdir "$ext\node_modules\cortico-world-feast"
 Remove-Item "$ext\vendor\cortico-world-feast" -Recurse -Force
 ```
@@ -507,7 +501,7 @@ Remove-Item "$ext\vendor\cortico-world-feast" -Recurse -Force
 ```powershell
 node tools/validate-dishes.mjs   # 校验菜品库（字段、九维、类别、套话、菜系与文件名一致、全库 id 唯一）
 node tools/check-file.mjs sichuan # 只校验一个文件（写菜时自己查，不用等全库跑完）
-node tools/repair-dishes.mjs     # 修一批已知跑偏（可重复跑）
+node tools/build-webui.mjs --check
 node tools/selfcheck.mjs         # 复刻 Coo 的干装载检查（装之前先过这一关）
 node tools/publish-check.mjs --online  # 市场收录口径 + npm 包名占用
 node tools/check-install.mjs     # 核对 install.ps1 的默认值与 DEFAULTS 一致、且带 BOM
@@ -554,7 +548,7 @@ src/life/plan.js    请她自己写明天：事件正文 + normalizePlan 校验
 src/life/index.js   统一出口
 src/ENV_PROMPT.md   进提示词的说明（末尾一行 {{feast_life_block}}）
 src/data/*.json     28 组菜品数据
-dist/webui.js       浏览器端面板（menu / combo / history / today）
+dist/webui.js       浏览器端面板（today / menu / together / history）
 ```
 
 状态落在 `<dataDir>/feast/state.json`。跨天只清饭点那一层（`fired` / `pending` / `skippedDay`），`eaten` / `reactions` / `counts` / `together` 留着——她不会因为过了零点就忘了自己爱吃麻婆豆腐，也不会忘了昨天你们一起吃过一顿。自定义套餐在 `<dataDir>/feast/combos.json`，那是你写的内容。她的日子在 `<dataDir>/feast/life/YYYY-MM-DD.json`，**三份互不牵连**（清任何一份都不动另外两份）。

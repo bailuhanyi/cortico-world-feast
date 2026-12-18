@@ -87,9 +87,80 @@ export function cottageCloneLayout(items) {
 }
 
 export function cottageStripLayout(items) {
-  return (Array.isArray(items) ? items : []).map(({ id, x, y, width, height }, i) => ({
+  const seen = new Set();
+  return (Array.isArray(items) ? items : []).filter((it) => {
+    if (!COTTAGE_DEFAULT_MAP[it?.id] || seen.has(it.id)) return false;
+    seen.add(it.id); return true;
+  }).map(({ id, x, y, width, height }, i) => ({
     id, x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height), zIndex: i + 1,
   }));
+}
+
+/** Ephemeral scene geometry only; never part of the saved furniture layout. */
+export function cottageResolveTraceBoxes(traces, items, opts = {}) {
+  const furniture = Array.isArray(items) ? items : [], boxes = [], counts = new Map();
+  const overlap = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x))
+    * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  const ctrl = !opts.hideController && furniture.find(it => it.id === 'controller');
+  const obstacle = ctrl ? { x: ctrl.x - 4, y: ctrl.y - 4, w: ctrl.width + 8, h: ctrl.height + 8 } : null;
+  const bounds = COTTAGE_CANVAS_SPEC.roomBounds;
+  for (const trace of Array.isArray(traces) ? traces : []) {
+    if (!trace) continue;
+    const anchorId = trace.furnitureId, kind = trace.kind;
+    const it = furniture.find(item => item.id === anchorId);
+    if (!it && anchorId !== 'window') continue;
+    const tableDish = anchorId === 'coffee-table' && (kind === 'plate' || kind === 'food');
+    const key = `${anchorId}:${tableDish ? 'plate' : kind}`, index = counts.get(key) || 0;
+    counts.set(key, index + 1);
+    let rx, ry, vw, vh, baseWidth;
+    if (anchorId === 'kitchenette') {
+      if (kind === 'note') [rx, ry, vw, vh] = [0.28, 0.40, 28, 26];
+      else if (kind === 'food') [rx, ry, vw, vh] = [0.62, 0.34, 34, 30];
+      baseWidth = 175;
+    } else if (anchorId === 'kitchen-wall-shelf') {
+      if (kind === 'note') [rx, ry, vw, vh] = [0.28, 0.56, 26, 24];
+      else if (kind === 'food') [rx, ry, vw, vh] = [0.68, 0.50, 30, 26];
+      baseWidth = 122;
+    } else if (anchorId === 'coffee-table') {
+      if (kind === 'note') [rx, ry, vw, vh] = [0.24, 0.54, 26, 24];
+      else if (tableDish && index < 3) [rx, ry, vw, vh] = [...[[0.28, 0.28], [0.56, 0.56], [0.74, 0.36]][index], 30, 22];
+      else if (kind === 'cup') [rx, ry, vw, vh] = [0.76, 0.54, 20, 22];
+      baseWidth = 96;
+    } else if (anchorId === 'bookshelf' && (kind === 'book' || kind === 'bookmark')) {
+      [rx, ry, vw, vh, baseWidth] = [0.64, 0.78, 30, 22, 115];
+    } else if (anchorId === 'window' && kind === 'sketch') {
+      [vw, vh] = [38, 29];
+    } else if (anchorId === 'window' && kind === 'note') [vw, vh] = [26, 24];
+    if (!vw) continue;
+    const scale = baseWidth ? Math.max(0.7, Math.min(1.5, it.width / baseWidth)) : 1;
+    const w = vw * scale, h = vh * scale;
+    let cx = anchorId === 'window' ? 358 : it.x + it.width * rx;
+    let cy = anchorId === 'window' ? 390 : it.y + it.height * ry;
+    if (kind === 'sketch') { cx = 407; cy = 374; }
+    if (anchorId === 'kitchenette' && kind === 'food' && index) cx += Math.ceil(index / 2) * (index % 2 ? -24 : 24) * scale;
+    if (anchorId === 'coffee-table') {
+      const placed = boxes.filter(box => box.anchorId === anchorId);
+      const candidates = [
+        [rx, ry], [0.22, 0.52], [0.24, 0.26], [0.76, 0.56], [0.48, 0.60], [0.20, 0.38],
+        [0.22, 0.74], [0.52, 0.74], [0.80, 0.74], [0.14, 0.44], [0.86, 0.44],
+        [0.22, 0.82], [0.52, 0.82], [0.80, 0.82],
+      ]
+        .map(([sx, sy]) => ({ x: it.x + it.width * sx - w / 2, y: it.y + it.height * sy - h / 2, w, h }))
+        .filter(box => !obstacle || overlap(box, obstacle) === 0);
+      // No safe table space: retain the text entry instead of covering the controller.
+      if (!candidates.length) continue;
+      const score = box => placed.reduce((area, other) => area + overlap(box, other), 0);
+      const best = candidates.reduce((a, b) => score(b) < score(a) ? b : a);
+      cx = best.x + w / 2; cy = best.y + h / 2;
+    }
+    const hitW = Math.max(w + 10, 36), hitH = Math.max(h + 10, 36);
+    const hitX = Math.max(bounds.minX, Math.min(bounds.maxX, cx - hitW / 2));
+    const hitY = Math.max(bounds.minY, Math.min(bounds.maxY, cy - hitH / 2));
+    boxes.push({ trace, anchorId, drawAfter: anchorId, x: cx - w / 2, y: cy - h / 2, w, h,
+      hitX, hitY, hitW: Math.max(0, Math.min(bounds.maxX, cx + hitW / 2) - hitX),
+      hitH: Math.max(0, Math.min(bounds.maxY, cy + hitH / 2) - hitY), zOrder: it?.zIndex ?? 0 });
+  }
+  return boxes;
 }
 
 export function cottageLinkedChildren(items, parentId) {

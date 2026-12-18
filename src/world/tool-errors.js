@@ -100,7 +100,7 @@ async function threadFailure(world, out) {
     const active = state.items.filter((item) => item.status === 'active').slice(0, 8);
     current = { available: true, active: active.map((item) => `[${item.id}] ${short(item.text)}`), activeCount: active.length, limit: 8,
       actions: ['list', 'add', 'done', 'drop'], textFormat: 'text 必须是 1–120 字的非空字符串' };
-    nextActions = active.length
+    nextActions = active.some(item => item.meeting) ? [call('feast_life_thread', { action: 'list' })] : active.length
       ? [call('feast_life_thread', { action: 'done', id: active[0].id }), call('feast_life_thread', { action: 'drop', id: active[0].id })]
       : [call('feast_life_thread', { action: 'add', text: '周末想去河边走走' })];
   } catch (error) {
@@ -132,6 +132,12 @@ export async function modelToolFailure(world, name, args, out) {
   if (out.current) return out;
   if (out.saved === true) return receipt(out, '操作已保存，但推送失败。', { saved: true }, [{ action: 'chat', text: '请直接说明，不要重复提交。' }]);
   if (name === 'feast_life_style') return styleFailure(world, args, JSON.parse(out.text));
+  if (name === 'feast_together' && ['look', 'wish', 'keep', 'bring', 'note'].includes(args?.action)) {
+    return receipt(out, out.text, {}, [call(name, { action: 'look' })]);
+  }
+  if (name === 'feast_life_thread' && ['propose', 'agree', 'move'].includes(args?.action)) {
+    return receipt(out, out.text, {}, [call(name, { action: 'list' })]);
+  }
   if (!name.startsWith('feast_life_')) {
     if (world.lib && (!world.stateLoaded || ['feast_eat', 'feast_taste', 'feast_reaction', 'feast_combo', 'feast_together'].includes(name))) return foodToolFailure(world, name, args, out.text, out);
     return out;

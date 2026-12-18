@@ -18,7 +18,7 @@ import { dirname, join } from 'node:path';
 import { tempDir, test, report } from './harness.mjs';
 import { FeastWorld, FEAST_TOOL_DECLS } from '../src/world.js';
 import { feastDefinition } from '../src/definition.js';
-import { DEFAULTS, EVENT_LIFE_FREE, EVENT_LIFE_MOMENT, EVENT_LIFE_PLAN, EVENT_MEAL } from '../src/config.js';
+import { DEFAULTS, EVENT_LIFE_FACT, EVENT_LIFE_FREE, EVENT_LIFE_MOMENT, EVENT_LIFE_PLAN, EVENT_MEAL } from '../src/config.js';
 import { addDays, dateLabel, listDays, parseSlots, playPath, readDay, readPlay, templateDay, writeDay } from '../src/life/index.js';
 import { clearWardrobeCache } from '../src/life/wardrobe.js';
 
@@ -546,14 +546,14 @@ test('时段事件：lifeMomentEvents 关掉就一条都不推', async () => {
   await world.stop();
 });
 
-test('饭点事件里带上「你这会儿本来在…」，睡觉时不带', async () => {
+test('饭点事件里保留原安排，睡觉时不带', async () => {
   // 12:00 是模板上班日的午饭点；11:30 那一档的饭点提醒正文该提到正在做什么。
   const clock = { t: Date.parse(`${DAY}T11:35:00+08:00`) };
   const { world, runTick, events } = await makeWorld({ now: () => clock.t });
   await runTick();
   const meal = events.find((e) => e.type === 'feast.meal');
   assert.ok(meal, '到饭点没叫');
-  assert.ok(meal.text.includes('本来在'), `饭点事件里没带「本来在…」：${meal.text.slice(0, 160)}`);
+  assert.match(meal.text, /原安排是上班/);
   await world.stop();
 
   // 半夜那个点：她本来在睡觉，就不该说这句。
@@ -564,7 +564,7 @@ test('饭点事件里带上「你这会儿本来在…」，睡觉时不带', as
   });
   await tick2();
   const meal2 = e2.find((e) => e.type === 'feast.meal');
-  if (meal2) assert.ok(!meal2.text.includes('本来在'), '睡着的时候还说「本来在做什么」');
+  if (meal2) assert.doesNotMatch(meal2.text, /原安排是/);
   await w2.stop();
 });
 
@@ -748,12 +748,13 @@ test('describe 与 tools() 一致：每个工具都在自描述里，且都配�
 
   // 事件同理：describe 声明的类型必须是 config 里的常量，不能手写字符串。
   const eventTypes = feastDefinition.describe.events.map((e) => e.type);
-  for (const t of [EVENT_LIFE_PLAN, EVENT_LIFE_MOMENT]) {
+  for (const t of [EVENT_LIFE_PLAN, EVENT_LIFE_MOMENT, EVENT_LIFE_FACT]) {
     assert.ok(eventTypes.includes(t), `describe 缺事件 ${t}`);
   }
   for (const e of feastDefinition.describe.events) {
     assert.ok(e.description?.zh && e.description?.en, `${e.type} 缺中英说明`);
-    assert.ok(['flush', 'debounce'].includes(e.trigger), `${e.type} 的 trigger 不对：${e.trigger}`);
+    if (e.type === EVENT_LIFE_FACT) assert.equal(e.trigger, 'piggyback');
+    else assert.ok(['flush', 'debounce'].includes(e.trigger), `${e.type} 的 trigger 不对：${e.trigger}`);
   }
   await world.stop();
 });
@@ -1143,6 +1144,273 @@ test('自由时间：记账落盘、回执不把清单当任务，记了几件�
   await world.stop();
 });
 
+const eveningTime = (hm) => Date.parse(`${DAY}T${hm}:00+08:00`);
+const planAt = (day, hm) => day.items.find((item) => item.start <= hm && item.end > hm);
+const todayPanel = (world) => world.webUi('zh').invoke('today', 'list', []);
+
+async function outingWorld() {
+  const clock = { now: eveningTime('15:00') };
+  const cfg = { mealReminder: false, lifeFreeSlots: '18:30', lifeMomentEvents: true, cottageEnabled: true };
+  const setup = await makeWorld({ now: () => clock.now, cfg });
+  const result = await setup.tools.feast_life_plan({
+    date: DAY, dayType: 'restday', work: false, mealSlots: ['18:40'],
+    items: [
+      { start: '00:00', end: '14:40', activity: '在家' },
+      { start: '14:40', end: '16:20', activity: '出门散散步', location: '街道', category: 'personal' },
+      { start: '16:20', end: '17:30', activity: '去书店', location: '书店', category: 'personal' },
+      { start: '17:30', end: '18:40', activity: '慢慢往家走', scene: '街道', outfit: '外套', category: 'personal' },
+      { start: '18:40', end: '19:30', activity: '晚饭', location: '家', category: 'meal' },
+      { start: '19:30', end: '24:00', activity: '在家玩游戏' },
+    ],
+  });
+  assert.ok(!result.failed, result.text);
+  return { ...setup, clock, cfg };
+}
+
+async function gamingWorld() {
+  const clock = { now: eveningTime('20:38') + 17_000 };
+  const cfg = { lifePlaceSource: 'story', lifeMomentEvents: true, cottageEnabled: true, mealReminder: false };
+  const setup = await makeWorld({ cfg, now: () => clock.now });
+  const plan = await setup.tools.feast_life_plan({
+    date: DAY, dayType: 'restday', work: false, mealSlots: ['18:40'],
+    items: [
+      { start: '00:00', end: '08:00', activity: '睡觉', category: 'sleep' },
+      { start: '08:00', end: '18:40', activity: '上课', category: 'personal' },
+      { start: '18:40', end: '19:30', activity: '晚饭', category: 'meal' },
+      { start: '19:30', end: '21:30', activity: '打游戏', location: '家', scene: '书房', outfit: '睡衣', category: 'personal' },
+      { start: '21:30', end: '24:00', activity: '窝着放松', location: '家' },
+    ],
+  });
+  assert.ok(!plan.failed, plan.text);
+  return { ...setup, cfg, clock };
+}
+
+test('确定去折角巷就改当段，三秒后回家，原安排和当日唯一一笔手账均保留', async () => {
+  const { world, tools, clock, cfg, dataDir, lifeEvents, runTick } = await gamingWorld();
+  try {
+    const before = await todayPanel(world);
+    assert.equal(before.nowItem.activity, '打游戏');
+    assert.match((await tools.feast_life_now({})).text, /feast_life_start.*destination.*fun_go/);
+    await tools.feast_life_start({ mood: '考虑去折角巷' });
+    assert.deepEqual((await todayPanel(world)).today, before.today);
+    clock.now += 3_000;
+    const start = await tools.feast_life_start({ destination: ' 折角巷 ' });
+    assert.ok(!start.failed, start.text);
+    assert.match(start.text, /20:38–21:30 出门（折角巷）/);
+    const outside = await todayPanel(world);
+    assert.equal(outside.nowItem.activity, '出门');
+    assert.equal(outside.nowItem.location, '折角巷');
+    assert.equal(outside.nowItem.scene, undefined);
+    assert.equal(outside.nowItem.outfit, undefined);
+    assert.equal(outside.cottage.state.away, true);
+    assert.deepEqual(outside.actual, []);
+    assert.deepEqual(outside.upcoming, before.upcoming);
+    assert.equal(planAt(outside.today, '20:37').activity, '打游戏');
+    assert.match((await tools.feast_life_now({})).text, /原安排.*出门（折角巷）/);
+    assert.equal((await tools.feast_life_start({ destination: '折角巷' })).unchanged, true);
+    assert.deepEqual((await todayPanel(world)).today, outside.today);
+    clock.now += 3_000;
+    const entry = { activity: '出门转了趟折角巷', nowLocation: '家', sourceRef: 'outing-one' };
+    assert.ok(!(await tools.feast_life_play(entry)).failed);
+    assert.equal((await tools.feast_life_play(entry)).deduped, true);
+    const home = await todayPanel(world);
+    assert.equal(home.nowItem.activity, '在家');
+    assert.equal(home.cottage.state.away, false);
+    assert.deepEqual(home.upcoming, before.upcoming);
+    assert.equal(home.actual.length, 1);
+    assert.match(home.today.changes.at(-2).note, /出门（折角巷）/);
+    assert.match(home.today.changes.at(-1).note, /改成在家/);
+    const events = lifeEvents(EVENT_LIFE_MOMENT);
+    assert.match(events.at(-2).text, /折角巷/);
+    assert.match(events.at(-1).text, /在家/);
+    await runTick();
+    assert.equal(lifeEvents(EVENT_LIFE_MOMENT).length, events.length);
+  } finally { await world.stop(); }
+  const restarted = await makeWorld({ cfg, dataDir, now: () => clock.now });
+  try {
+    const home = await todayPanel(restarted.world);
+    assert.equal(home.nowItem.activity, '在家');
+    assert.equal(home.actual.length, 1);
+  } finally { await restarted.world.stop(); }
+});
+
+test('大冒险批量出游未先改计划时，实际开始执行才预览，回家只记一次', async () => {
+  const { world, tools, dataDir, clock } = await gamingWorld();
+  try {
+    const day = await readDay(dataDir, DAY);
+    const tap = world.outputTap();
+    const run = (...running) => world.onRunPhase({ state: 'tools', running });
+    const signal = (name, args, status = 'completed') => ({
+      type: 'response.output_item.done',
+      item: { type: 'function_call', name, status, call_id: 'call_' + name, arguments: JSON.stringify(args) },
+    });
+    const go = signal('fun_go', { place: '折角巷', steps: 3 });
+    assert.equal(tap.externalizes(go), false);
+    tap.onEvent(signal('fun_places', {}));
+    run('fun_places');
+    run();
+    tap.onEvent(go);
+    assert.equal((await todayPanel(world)).nowItem.activity, '打游戏');
+    clock.now += 3_000;
+    run('fun_go');
+    run();
+    const outside = await todayPanel(world);
+    assert.equal(outside.nowItem.activity, '准备出门');
+    assert.equal(outside.nowItem.location, '折角巷');
+    assert.equal(outside.cottage.state.away, true);
+    assert.deepEqual(outside.actual, []);
+    assert.match((await tools.feast_life_now({})).text, /准备出门（折角巷）/);
+    assert.match((await tools.feast_life_view({})).text, /准备出门（折角巷）/);
+    assert.deepEqual(await readDay(dataDir, DAY), day);
+    clock.now += 3_000;
+    run('fun_home');
+    run();
+    assert.equal((await todayPanel(world)).nowItem.returnTrip, true);
+    clock.now += 2_000;
+    await tools.feast_life_play({ activity: '逛了折角巷', nowLocation: '家', sourceRef: 'trip' });
+    assert.equal((await todayPanel(world)).nowItem.activity, '在家');
+    world.onTurnEnded();
+    assert.equal((await todayPanel(world)).actual.length, 1);
+    assert.equal((await readDay(dataDir, DAY)).changes.length, day.changes.length + 1);
+  } finally { await world.stop(); }
+});
+
+test('查询、无效调用、自动回家、取消和关闭联动不会留下外出日程或手账', async () => {
+  const { world, tools, dataDir } = await gamingWorld();
+  try {
+    const day = await readDay(dataDir, DAY);
+    const tap = world.outputTap();
+    const run = (args, status = 'completed') => {
+      tap.onEvent({ type: 'response.output_item.done', item: {
+        type: 'function_call', status, name: 'fun_go', call_id: 'go', arguments: args,
+      } });
+      world.onRunPhase({ state: 'tools', running: ['fun_go'] });
+      world.onRunPhase({ state: 'tools', running: [] });
+    };
+    run('{"place":"折角巷"}', 'incomplete');
+    for (const args of ['{}', '{', '{"place":"折角巷","steps":9}', '{"place":"折角巷","autoHome":true}']) {
+      run(args);
+      assert.equal((await todayPanel(world)).nowItem.activity, '打游戏');
+    }
+    run('{"place":"临时地点"}');
+    tap.onAbort('aborted');
+    assert.equal((await todayPanel(world)).nowItem.activity, '打游戏');
+    run('{"place":"未找到的地点"}');
+    world.onTurnEnded();
+    assert.equal((await todayPanel(world)).nowItem.activity, '打游戏');
+    world.cfg.lifePlaceSource = 'off';
+    assert.equal(world.outputTap(), undefined);
+    assert.doesNotMatch((await tools.feast_life_now({})).text, /fun_go/);
+    assert.deepEqual(await readDay(dataDir, DAY), day);
+    assert.equal((await todayPanel(world)).actual.length, 0);
+  } finally { await world.stop(); }
+});
+
+test('出发不挤占睡眠、忙时或用餐，支持自定义地点和不记账回家', async () => {
+  const { world, tools, dataDir, clock } = await gamingWorld();
+  try {
+    const before = await readDay(dataDir, DAY);
+    for (const destination of ['', null, 1, '  ', '地方\n分行', '街'.repeat(31)]) {
+      assert.equal((await tools.feast_life_start({ destination })).failed, true);
+    }
+    for (const hm of ['07:15', '10:30', '19:00']) {
+      clock.now = eveningTime(hm);
+      assert.equal((await tools.feast_life_start({ destination: '折角巷' })).failed, true);
+    }
+    assert.deepEqual(await readDay(dataDir, DAY), before);
+    clock.now = eveningTime('20:38');
+    await tools.feast_life_start({ destination: '月亮邮局' });
+    assert.equal((await todayPanel(world)).cottage.state.away, true);
+    clock.now = eveningTime('20:52');
+    await tools.feast_life_start({ destination: '家' });
+    const after = await todayPanel(world);
+    assert.equal(after.nowItem.activity, '在家');
+    assert.equal(after.cottage.state.away, false);
+    assert.equal(planAt(after.today, '20:45').location, '月亮邮局');
+    assert.deepEqual(after.actual, []);
+    assert.deepEqual(after.today.mealSlots, before.mealSlots);
+  } finally { await world.stop(); }
+});
+
+test('外出记账同步当段，明确到家后自由时间、日程和小屋都不再显示返程', async () => {
+  const { world, tools, clock, runTick, lifeEvents, dataDir, cfg } = await outingWorld();
+  try {
+    const visit = await tools.feast_life_play({ activity: '去猫咖', note: '给猫喂了猫条。', sourceRef: 'cafe' });
+    assert.ok(!visit.failed, visit.text);
+    const outside = await todayPanel(world);
+    assert.equal(outside.nowItem.activity, '去猫咖');
+    assert.equal(outside.nowItem.location, '猫咖');
+    assert.equal(outside.cottage.state.away, true);
+    assert.equal(planAt(outside.today, '14:59').activity, '出门散散步');
+    clock.now = eveningTime('18:30');
+    await runTick();
+    const prompt = lifeEvents(EVENT_LIFE_FREE).at(-1).text;
+    assert.match(prompt, /已到家|已经到家/);
+    assert.doesNotMatch(prompt, /本来在慢慢往家走|你这会儿在慢慢往家走/);
+    const arrived = await tools.feast_life_play({ activity: '从猫咖回来了', nowLocation: '家', sourceRef: 'arrival' });
+    assert.ok(!arrived.failed, arrived.text);
+    const day = await readDay(dataDir, DAY);
+    const current = planAt(day, '18:30');
+    assert.equal(current.start, '18:30');
+    assert.equal(current.end, '18:40');
+    assert.equal(current.location, '家');
+    assert.equal(current.scene, undefined);
+    assert.equal(current.outfit, undefined);
+    assert.equal(planAt(day, '18:29').activity, '慢慢往家走');
+    assert.equal(planAt(day, '18:40').activity, '晚饭');
+    assert.deepEqual(day.mealSlots, ['18:40']);
+    assert.match((await tools.feast_life_now({})).text, /原安排.*在家[\s\S]*从猫咖回来了/);
+    const today = await todayPanel(world);
+    assert.equal(today.nowItem.location, '家');
+    assert.equal(today.cottage.state.away, false);
+    assert.equal((await readPlay(dataDir, DAY)).done.length, 2);
+  } finally { await world.stop(); }
+  const day = await readDay(dataDir, DAY);
+  const resumed = await makeWorld({ now: () => clock.now, dataDir, cfg });
+  try {
+    assert.equal((await todayPanel(resumed.world)).nowItem.location, '家');
+    const repeat = await resumed.tools.feast_life_play({ activity: '去猫咖', sourceRef: 'cafe' });
+    assert.equal(repeat.deduped, true);
+    assert.deepEqual(await readDay(dataDir, DAY), day);
+  } finally { await resumed.world.stop(); }
+});
+
+test('提前到家衔接紧随的返程，保留晚饭；未到家、打算回家和普通记账不替她改计划', async () => {
+  const { world, tools, clock, dataDir } = await outingWorld();
+  try {
+    clock.now = eveningTime('17:10');
+    const before = await readDay(dataDir, DAY);
+    for (const note of ['还没到家', '等会儿就到家了', '朋友已经到家了', '在小说里，主角已经到家了。']) {
+      await tools.feast_life_play({ activity: '翻了两页书', note });
+    }
+    await tools.feast_life_play({ activity: '从猫咖还没到家' });
+    assert.deepEqual(await readDay(dataDir, DAY), before);
+    await tools.feast_life_play({ activity: '去猫咖', note: '看完猫就回来了，已经到家了。' });
+    const updated = await readDay(dataDir, DAY);
+    assert.equal(planAt(updated, '17:10').location, '家');
+    assert.equal(planAt(updated, '18:30').location, '家');
+    assert.equal(planAt(updated, '18:40').activity, '晚饭');
+    clock.now = eveningTime('18:41');
+    await tools.feast_life_play({ activity: '到家了', nowLocation: '家' });
+    assert.equal((await todayPanel(world)).nowItem.activity, '晚饭');
+  } finally { await world.stop(); }
+});
+
+test('在外用餐这段提前到家只调整紧随的返程，不改两餐与下一次外出', async () => {
+  const { world, tools, clock, dataDir } = await outingWorld();
+  try {
+    await tools.feast_life_adjust({ start: '16:20', end: '17:30', category: 'meal', activity: '找家馆子好好吃一顿' });
+    await tools.feast_life_adjust({ start: '19:30', end: '20:00', category: 'personal', activity: '去超市' });
+    clock.now = eveningTime('16:55');
+    await tools.feast_life_play({ activity: '我早从猫咖回来了' });
+    const updated = await readDay(dataDir, DAY);
+    assert.equal(planAt(updated, '16:55').activity, '找家馆子好好吃一顿');
+    assert.equal(planAt(updated, '18:30').location, '家');
+    assert.equal(planAt(updated, '18:40').activity, '晚饭');
+    assert.equal(planAt(updated, '19:30').activity, '去超市');
+  } finally { await world.stop(); }
+});
+
 test('自由时间：sourceRef 为可选字符串，运行时与自描述参数一致', async () => {
   const { world } = await makeWorld();
   try {
@@ -1282,7 +1550,7 @@ test('自由时间：忙着时默认不叫（面板留痕），开了 lifeFreeBu
   await on.runTick();
   const ev = on.lifeEvents(EVENT_LIFE_FREE)[0];
   assert.ok(ev, '开了「忙着的时候也叫」却没叫');
-  assert.ok(ev.text.includes('这会儿你在上班'), ev.text.slice(0, 60));
+  assert.match(ev.text, /原安排是上班/);
   assert.ok(!ev.text.includes('你自己的时间'), '忙时报备不能说「这是你的时间」');
   assert.ok(!ev.text.includes('出去转转'), '忙时不该贴出门的例子');
   await on.world.stop();
@@ -1396,7 +1664,7 @@ test('自由时间：日程改过之后，叫醒事件跟着新安排走（不�
   await runTick();
   const ev = lifeEvents(EVENT_LIFE_FREE);
   assert.equal(ev.length, 1, '改成自由段之后还是没叫');
-  assert.ok(ev[0].text.includes('你现在在家'), `没带上新安排：${ev[0].text.split('\n')[1]}`);
+  assert.match(ev[0].text, /日程原本安排：自己的时间（家）/);
   await world.stop();
 });
 
@@ -1488,34 +1756,32 @@ async function makeImggenLib(dataDir) {
   await mk('scenes', '卧室', { name: '卧室', aliases: [], tags: [] });
 }
 
-test('联动：库非空时 envPromptVars 带指向鱼的生图包的一句', async () => {
+test('联动：已有素材库也不读取角色或指定绘图工具', async () => {
   clearWardrobeCache();
   const { world, runTick } = await makeWorld();
   await makeImggenLib(world.dataDir);
-  await runTick(); // 拨一拍让 #lifeEnsure 刷新 wardrobe 快照（envPromptVars 同步读它）
+  await runTick();
   const vars = world.envPromptVars();
-  assert.ok(vars.feast_life_block.includes('imggen_draw outfits/scene/props/situation 填日程名'), '前缀里要有指向句');
-  assert.ok(vars.feast_life_block.includes('青'), '指向句带人物名');
+  assert.doesNotMatch(vars.feast_life_block, /imggen_draw|青|已有绘图工具/);
+  world.cfg.lifePhotoHint = true;
+  assert.match(world.envPromptVars().feast_life_block, /已有绘图工具/);
   await world.stop();
 });
 
-test('联动：请她写明天的事件正文里列出素材库', async () => {
+test('联动：请她写明天的事件不列素材库或指定穿搭', async () => {
   clearWardrobeCache();
   const clock = { t: NIGHT };
-  // 先建 dataDir + 库，再 makeWorld：start() 里就会 #lifeEnsure 推 plan，
-  // 必须那时库已就绪，否则 plan 正文（start 时推的那条）不带库。
   const dataDir = await tempDir('lifew-lib-', TMP_ROOT);
   await makeImggenLib(dataDir);
   const { world, lifeEvents } = await makeWorld({ now: () => clock.t, dataDir });
   const plan = lifeEvents(EVENT_LIFE_PLAN).at(-1);
   assert.ok(plan, '该推了一条 plan 事件');
-  assert.ok(plan.text.includes('睡衣'), 'plan 正文列出衣柜');
-  assert.ok(plan.text.includes('卧室'), 'plan 正文列出场景');
-  assert.ok(plan.text.includes('睡前→睡衣'), 'plan 正文列出情境穿搭');
+  assert.doesNotMatch(plan.text, /睡衣|卧室|睡前→睡衣/);
+  assert.match(plan.text, /穿搭随你/);
   await world.stop();
 });
 
-test('联动：交回日程后自动补 outfit 并落盘（不覆盖她自己填的）', async () => {
+test('联动：只保留交回日程中的明确穿着，缺失时不再自动补', async () => {
   clearWardrobeCache();
   const { world, tools, dataDir, runTick } = await makeWorld();
   await makeImggenLib(dataDir);
@@ -1534,10 +1800,10 @@ test('联动：交回日程后自动补 outfit 并落盘（不覆盖她自己填
   });
   const day = await readDay(dataDir, tomorrow);
   assert.ok(day, '交回的日程该落盘');
-  assert.equal(day.items[0].outfit, '睡衣', '睡前段补睡衣（context）');
-  assert.equal(day.items[1].outfit, '睡衣', '刚睡醒段补睡衣（context）');
+  assert.equal(day.items[0].outfit, undefined);
+  assert.equal(day.items[1].outfit, undefined);
   assert.equal(day.items[2].outfit, '运动服', '模型填的不覆盖');
-  assert.equal(day.items[3].outfit, '睡衣', '睡前段补睡衣（context）');
+  assert.equal(day.items[3].outfit, undefined);
   await world.stop();
 });
 
@@ -1588,7 +1854,7 @@ test('联动：库读不到时静默降级，日程照常、前缀不炸', async
   await world.stop();
 });
 
-test('联动：imggen 的 libraryRoot 不生效，自定义目录须在本包手填', async () => {
+test('联动：外部和本包的旧衣柜路径都不再影响生活提示', async () => {
   clearWardrobeCache();
   // 造一个独立 parent：config.json 在 parent/，dataDir 在 parent/data，
   // 库建在 parent/自定义库/ 下（不是默认的 parent/data/imggen-library）。
@@ -1620,8 +1886,7 @@ test('联动：imggen 的 libraryRoot 不生效，自定义目录须在本包手
   const { world, runTick } = await makeWorld({ dataDir, cfg: { lifeWardrobeDir: customLib } });
   await runTick();
   const vars = world.envPromptVars();
-  assert.ok(vars.feast_life_block.includes('imggen_draw outfits/scene/props/situation 填日程名'), '库在自定义路径下也读到了 → 前缀带指向句');
-  assert.ok(vars.feast_life_block.includes('青'), '指向句带人物名');
+  assert.doesNotMatch(vars.feast_life_block, /imggen_draw|女仆裙|青/);
   await world.stop();
 });
 
@@ -2425,7 +2690,9 @@ test('节律贯通工具、时段/自由事件和只读面板，查询不改写�
     const panel = await world.webUi().invoke('today', 'list', []);
     assert.deepEqual(now.rhythm, panel.rhythm);
     assert.equal(now.rhythm.actualCount, 1);
-    assert.match(now.text, /精力平稳.*开心/);
+    assert.match(now.text, /精力平稳/);
+    assert.doesNotMatch(now.rhythm.vibe, /开心/);
+    assert.ok(panel.actual.some(item => item.note === '很开心'));
     const start = await tools.feast_life_start({});
     assert.deepEqual(start.rhythm, now.rhythm);
     assert.ok(start.text.includes('  - 我手写的吉他时间  '));

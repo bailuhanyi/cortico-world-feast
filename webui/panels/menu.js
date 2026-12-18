@@ -2,6 +2,10 @@ import { el, option, tasteRows, tasteTags, tasteRadar, block, withPlace, line, v
 import { insightTags, sceneFilters } from '../insights.js';
 import { INSIGHT_CSS, VISUAL_CSS } from '../styles.js';
 import { flavorBand } from '../shared.js';
+import { createMealTray } from '../meal-tray.js';
+import { createMenuSets } from './combos.js';
+import { DAY_DINING_CSS } from '../day-dining-styles.js';
+import { keepDishFold, foodRow, pantryFold } from '../household.js';
 export const menuPanel = {
   async mount(ctx) {
     const t = tableFor(ctx.language);
@@ -11,7 +15,7 @@ export const menuPanel = {
     const root = ctx.root;
     root.classList.add('feast');
     const style = el('style');
-    style.textContent = INSIGHT_CSS + CSS + VISUAL_CSS;
+    style.textContent = INSIGHT_CSS + CSS + VISUAL_CSS + DAY_DINING_CSS;
     root.appendChild(style);
 
     const memory = await viewMemory(ctx, 'menu');
@@ -24,6 +28,13 @@ export const menuPanel = {
     }
     if (sceneFilters(ctx.language).some(([value]) => value === browse.filter?.quickFilter)) filter.quickFilter = browse.filter.quickFilter;
     const state = { filter, cuisines: [], categories: [], categoryCuisines: {}, wishlist: [], detail: typeof browse.detailId === 'string' ? browse.detailId : null, pending: null, together: null, last: null, recommendations: null };
+    const english = ctx.language === 'en';
+    if (typeof drafts.wishQuery === 'string') {
+      state.filter = { query: drafts.wishQuery };
+      drafts.menuPage = 'browse';
+      state.detail = null;
+      delete drafts.wishQuery;
+    }
     let shownCount = Math.max(MENU_PAGE, Math.floor(Number(browse.shownCount) || MENU_PAGE));
     let listScroll = browse.listScroll && typeof browse.listScroll === 'object' ? { ...browse.listScroll } : {};
     let anchorDishId = typeof browse.anchorDishId === 'string' ? browse.anchorDishId : null;
@@ -32,6 +43,8 @@ export const menuPanel = {
     let listSeq = 0;
     let detailSeq = 0;
     let recommendSeq = 0;
+    let filtersOpen = false;
+    let morePicks = false;
     let searchTimer = null;
     let composing = false;
     let pendingBox = null;
@@ -46,9 +59,29 @@ export const menuPanel = {
     root.appendChild(feedback);
     root.appendChild(updating);
     const wrap = el('div', 'feast-menu-page');
-    const view = el('div');
-    wrap.appendChild(view);
+    const view = el('section');
+    const waiting = el('div', 'feast-menu-waiting');
+    state.page = 'browse';
+    const tray = createMealTray(ctx, {
+      drafts, state, view, alive, load, report,
+      onSaved: (card) => sets.saved(card),
+      syncSets: () => sets.lockActions(),
+    });
+    const sets = createMenuSets(ctx, { view, state, drafts, tray, alive, changePage, updateTable });
+    wrap.append(sets.tabs, waiting, sets.status, view, sets.pages.presets, sets.pages.custom, tray.tray);
     root.appendChild(wrap);
+    const positions = drafts.menuPositions ??= {};
+    function changePage(key) {
+      const owner = scrollOwner();
+      positions[state.page] = owner.scrollTop || 0;
+      captureList();
+      state.page = key;
+      return () => {
+        owner.scrollTop = positions[key] ?? 0;
+        if (key === 'browse' && !state.detail) restoreList();
+      };
+    }
+    sets.start();
 
     // 浏览位置可落盘；自由文字只留在共享会话对象里，回执也不写入 browse。
     function scrollOwner() {
@@ -60,7 +93,7 @@ export const menuPanel = {
       return root;
     }
     function captureList() {
-      if (state.detail) return;
+      if (!state.last || state.detail || state.page !== 'browse') return;
       const owner = scrollOwner();
       listScrollOwner = owner;
       listScroll = { top: Number(owner.scrollTop) || viewScrollTop(root, wrap) };
@@ -77,6 +110,7 @@ export const menuPanel = {
       try { memory.saveBrowse(next)?.catch?.(() => {}); } catch { /* 浏览状态存储不可阻断菜单操作。 */ }
     }
     function restoreList(focusCard = false) {
+      if (state.page !== 'browse') return;
       const card = Array.from(view.querySelectorAll('.feast-card')).find((node) => node.getAttribute('data-dish-id') === anchorDishId);
       if (focusCard && card) card.focus({ preventScroll: true });
       const owner = listScrollOwner ?? scrollOwner();
@@ -126,7 +160,7 @@ export const menuPanel = {
     const loadFocus = () => {
       const f = focusSave;
       focusSave = null;
-      if (!f || !alive()) return;
+      if (!f || !alive() || state.page !== 'browse') return;
       const node = f.kind === 'card' ? Array.from(view.querySelectorAll('.feast-card')).find((card) => card.getAttribute('data-dish-id') === f.id)
         : f.kind === 'control' ? Array.from(view.querySelectorAll('[data-menu-control]')).find((control) => control.getAttribute('data-menu-control') === f.key)
           ?? (f.key === 'more' ? Array.from(view.querySelectorAll('.feast-card')).at(-1) : null)
@@ -154,6 +188,12 @@ export const menuPanel = {
       let result;
       try {
         result = await ctx.invoke(method, snapshot);
+        if (result?.saved) {
+          state.pending = result.pending ?? null;
+          report(result.message || t.uiSavedRefreshFailed, true);
+          await load({ report: false });
+          return false;
+        }
         if (result?.ok !== true) {
           report(result?.message ?? t.sayNo, true);
           return false;
@@ -165,8 +205,21 @@ export const menuPanel = {
         if (alive() && button) button.disabled = false;
       }
       if (!alive()) return true;
-      report(result?.message ?? t.sayOk);
+      report(method === 'home' && english ? t.uiActionDone : result?.message ?? t.sayOk);
       return true;
+    }
+
+    let savingFood = false;
+    async function saveFood(payload, button) {
+      if (savingFood || tray.locked() || !alive()) return;
+      savingFood = true;
+      const detail = state.detail;
+      try {
+        await act('home', [payload], button);
+        if (!alive()) return;
+        if (!await load({ report: false })) { report(t.uiRefreshFailed, true, () => load()); return; }
+        if (detail && state.detail === detail) await openDetail(detail, { restore: true });
+      } finally { savingFood = false; }
     }
 
     function syncWishlistButtons() {
@@ -239,6 +292,7 @@ export const menuPanel = {
     }
 
     function changeFilter() {
+      morePicks = false;
       clearTimeout(searchTimer);
       searchTimer = null;
       ++detailSeq;
@@ -267,13 +321,14 @@ export const menuPanel = {
         state.cuisines = data.cuisines ?? [];
         state.categories = data.categories ?? [];
         state.categoryCuisines = data.categoryCuisines ?? {};
-        state.pending = data.pending ?? null;
         if (Array.isArray(data.wishlist)) {
           state.wishlist = [...data.wishlist];
           wishlistReadPending = false;
         }
         state.last = data;
-        if (state.recommendations === null) {
+        updateTable(data.pending ?? null);
+        sets.render();
+        if (state.recommendations === null && !filterSnapshot.query) {
           const recommendationToken = ++recommendSeq;
           try {
             const result = await ctx.invoke('recommend', [filterSnapshot]);
@@ -302,8 +357,8 @@ export const menuPanel = {
     function render(data, opts = {}) {
       if (!alive() || state.detail) return;
       saveFocus();
+      filtersOpen = view.querySelector('.feast-menu-filters')?.open ?? filtersOpen;
       view.replaceChildren();
-      pendingBox = null;
       searchNode = null;
 
       const wrap = view;
@@ -394,18 +449,21 @@ export const menuPanel = {
       };
       bar.appendChild(dice);
       wrap.appendChild(bar);
+      wrap.appendChild(pantryFold(data.home?.foods, english, saveFood, drafts));
 
       const shortcuts = el('div', 'feast-menu-shortcuts');
+      const activeLabels = [];
       shortcuts.setAttribute('aria-label', t.menuFilterGroup);
       for (const [quick, label] of [['all', t.quickAll], ['liked', t.quickLiked], ['untried', t.quickUntried], ['recent', t.quickRecent], ['wishlist', wishes.filter]]) {
         const button = el('button', (state.filter.quick || 'all') === quick ? 'is-on' : null, label);
         button.setAttribute('aria-pressed', String((state.filter.quick || 'all') === quick));
         button.setAttribute('data-menu-control', `quick-${quick}`);
+        if (quick !== 'all' && state.filter.quick === quick) activeLabels.push(label);
         button.onclick = () => { state.filter.quick = quick; changeFilter(); };
         shortcuts.appendChild(button);
       }
-      wrap.appendChild(shortcuts);
-      if (state.filter.quick === 'wishlist') wrap.appendChild(el('h2', 'feast-block-t', wishes.title));
+      const filterSet = el('div', 'feast-filter-set');
+      filterSet.append(el('span', null, ctx.language === 'en' ? 'History' : '按记录'), shortcuts);
 
       const scenes = el('div', 'feast-scene-filters');
       scenes.setAttribute('role', 'group');
@@ -414,17 +472,37 @@ export const menuPanel = {
         const button = el('button', null, label);
         button.setAttribute('aria-pressed', String((state.filter.quickFilter ?? '') === value));
         button.setAttribute('data-menu-control', `scene-${value || 'all'}`);
+        if (value && state.filter.quickFilter === value) activeLabels.push(label);
         button.onclick = () => { state.filter.quickFilter = value; changeFilter(); };
         scenes.appendChild(button);
       }
-      wrap.appendChild(scenes);
+      filterSet.append(el('span', null, ctx.language === 'en' ? 'Mood' : '按口味'), scenes);
+      const filters = el('details', 'feast-menu-filters');
+      filters.open = filtersOpen;
+      const filterHeading = el('summary', null, [english ? 'Filters' : '筛选', ...activeLabels].join(' · '));
+      filterHeading.setAttribute('data-menu-control', 'filters');
+      filters.append(filterHeading, filterSet);
+      const filterRow = el('div', 'feast-filter-row');
+      filterRow.appendChild(filters);
+      if (activeLabels.length || state.filter.category || state.filter.cuisine) {
+        const reset = el('button', 'feast-reset-filters', english ? 'Clear filters' : '清除筛选');
+        reset.type = 'button';
+        reset.onclick = () => {
+          state.filter = state.filter.query ? { query: state.filter.query } : {};
+          filterHeading.focus({ preventScroll: true });
+          changeFilter();
+        };
+        filterRow.appendChild(reset);
+      }
+      wrap.appendChild(filterRow);
+      if (state.filter.quick === 'wishlist') wrap.appendChild(el('h2', 'feast-block-t', wishes.title));
 
       const discovery = el('section', 'feast-menu-discover');
       discovery.setAttribute('aria-label', t.discover);
       const discoverHead = el('div', 'feast-menu-discover-head');
       discoverHead.appendChild(el('h2', 'feast-block-t', t.discover));
-      discoverHead.appendChild(el('div', 'feast-note', t.discoverHint));
-      const discover = el('button', 'feast-btn-primary', t.rerollMenu);
+      const discover = el('button', 'feast-reroll', t.rerollMenu);
+      discover.setAttribute('data-menu-control', 'reroll');
       discover.onclick = async () => {
         if (!alive()) return;
         const seq = ++recommendSeq;
@@ -457,42 +535,29 @@ export const menuPanel = {
           const recommendation = flavorBand(el('div', 'feast-block'), dish);
           const choice = el('button', 'feast-chip', dish.name + ' · ' + dish.cuisine);
           choice.onclick = () => void openDetail(dish.id);
-          recommendation.append(choice, tasteTags(dish, t), insightTags(dish, ctx.language), wishlistButton(dish), quickServe(dish));
+          const actions = el('div', 'feast-pick-actions');
+          actions.append(wishlistButton(dish), tray.toggleButton(dish), quickServe(dish));
+          recommendation.append(choice, tasteTags(dish, t), insightTags(dish, ctx.language), actions);
           picks.appendChild(recommendation);
+        }
+        if (picks.children.length > 1) {
+          const expand = el('button', 'feast-more-picks');
+          expand.type = 'button';
+          expand.setAttribute('data-menu-control', 'more-picks');
+          const showPicks = () => {
+            expand.textContent = morePicks ? (english ? 'Show one' : '收起') : (english ? 'Show more' : '多看几道');
+            expand.setAttribute('aria-expanded', String(morePicks));
+            if (morePicks) picks.classList.remove('is-single');
+            else picks.classList.add('is-single');
+            [...picks.children].forEach((card, index) => { card.hidden = !morePicks && index > 0; });
+          };
+          expand.onclick = () => { morePicks = !morePicks; showPicks(); };
+          showPicks();
+          discoverHead.appendChild(expand);
         }
         discovery.appendChild(picks);
       }
-      wrap.appendChild(discovery);
-
-      // 端过来还没吃的那道：右侧写着还剩多久，自己会走。端错了能就地收回来。
-      if (state.pending) {
-        const p = state.pending;
-        const strip = el('div', 'feast-strip');
-        strip.appendChild(el('b', null, `🍽 ${p.name ?? (p.isTable ? t.comboTable : '')}`));
-        strip.appendChild(el('span', 'feast-dim', `${t.pending} · ${t.pendingHint}`));
-        const left = el('span', 'feast-left', t.pendingLeft(remainMin(p)));
-        const back = el('button', null, t.retract);
-        back.onclick = async () => {
-          if (!alive()) return;
-          const name = p.name ?? '';
-          back.disabled = true;
-          try {
-            const r = await ctx.invoke('retract', []);
-            if (!alive()) return;
-            if (!r?.ok) { report(r?.message ?? t.retractNone, true); return; }
-            report(r.message ?? t.retracted(name));
-          } catch (err) {
-            report(t.failed(err?.message ?? err), true);
-            return;
-          } finally { if (alive()) back.disabled = false; }
-          const refreshed = await load({ report: false });
-          if (alive() && !refreshed) report(t.uiSavedRefreshFailed, true, () => load());
-        };
-        strip.appendChild(back);
-        strip.appendChild(left);
-        pendingBox = { el: left, p };
-        wrap.appendChild(strip);
-      }
+      if (!state.filter.query && state.filter.quick !== 'wishlist' && data.items.length) wrap.appendChild(discovery);
 
       // 紧凑行首屏只画 MENU_PAGE 道：长库按需展开；详情仍保留食材、做法、标签与实吃描写。
       const total = data.items.length;
@@ -526,7 +591,9 @@ export const menuPanel = {
         card.appendChild(main);
         if (!(state.filter.quick === 'untried' && !d.eaten)) card.appendChild(el('span', 'feast-menu-eaten', t.eatenTimes(d.eaten)));
         card.onclick = () => openDetail(d.id);
-        entry.append(card, wishlistButton(d), quickServe(d));
+        const actions = el('div', 'feast-pick-actions');
+        actions.append(wishlistButton(d), tray.toggleButton(d), quickServe(d));
+        entry.append(card, actions);
         list.appendChild(entry);
       }
       wrap.appendChild(list);
@@ -550,11 +617,44 @@ export const menuPanel = {
       restoreList(opts.focusCard);
     }
 
+    function updateTable(pending) {
+      if (!alive()) return;
+      state.pending = pending;
+      tray.render();
+      pendingBox = null;
+      waiting.replaceChildren();
+      if (!pending) return;
+      const strip = el('div', 'feast-strip');
+      strip.appendChild(el('b', null, `🍽 ${pending.tableName || pending.name || t.comboTable}`));
+      if (pending.isTable && pending.left?.length) {
+        strip.append(el('span', 'feast-dim', t.comboLeft(pending.remaining, pending.total)), el('span', null, pending.left.join(' · ')));
+      } else strip.appendChild(el('span', 'feast-dim', `${t.pending} · ${t.pendingHint}`));
+      const left = el('span', 'feast-left', t.pendingLeft(remainMin(pending)));
+      const back = el('button', null, t.retract);
+      back.onclick = async () => {
+        if (!alive() || back.disabled || tray.locked()) return;
+        back.disabled = true;
+        try {
+          const result = await ctx.invoke('retract', []);
+          if (!alive()) return;
+          if (!result?.ok) { report(result?.message ?? t.retractNone, true); return; }
+          report(result.message ?? t.retracted(pending.name ?? ''));
+          if (!await load({ report: false })) report(t.uiSavedRefreshFailed, true, () => load());
+        } catch (err) {
+          report(t.failed(err?.message ?? err), true);
+        } finally { if (alive()) back.disabled = false; }
+      };
+      strip.append(back, left);
+      pendingBox = { el: left, p: pending };
+      waiting.appendChild(strip);
+    }
+
     function quickServe(dish) {
       const button = el('button', 'feast-btn-primary feast-quick-serve', t.serve);
+      button.disabled = tray.locked();
       button.setAttribute('aria-label', `${t.serve}: ${dish.name}`);
       button.onclick = async () => {
-        if (!alive() || button.disabled) return;
+        if (!alive() || button.disabled || tray.locked()) return;
         captureList();
         if (!await act('feed', [dish.id], button)) return;
         button.disabled = true;
@@ -618,7 +718,7 @@ export const menuPanel = {
       } finally {
         if (alive() && seq === detailSeq) busy(false);
       }
-      state.pending = data.pending ?? null;
+      updateTable(data.pending ?? null);
       if (wishlistToken === wishlistVersion && !wishlistWriting && !wishlistReadPending && Array.isArray(data.wishlist)) {
         state.wishlist = [...data.wishlist];
       }
@@ -635,9 +735,10 @@ export const menuPanel = {
       left.appendChild(el('div', 'feast-detail-m',
         [d.alias, `${d.cuisine} · ${d.category}`, d.region, t.eatenTimes(d.eaten)].filter(Boolean).join(' · ')));
       head.appendChild(left);
-      const serve = el('button', 'feast-btn-primary', t.serve);
+      const serve = el('button', 'feast-btn-primary feast-detail-serve', t.serve);
+      serve.disabled = tray.locked();
       serve.onclick = async () => {
-        if (!alive()) return;
+        if (!alive() || tray.locked()) return;
         const dishId = d.id;
         const dishName = d.name;
         const detailToken = detailSeq;
@@ -646,7 +747,7 @@ export const menuPanel = {
         let result;
         try {
           result = await ctx.invoke('feed', [dishId]);
-          if (!result?.ok) { report(result?.message ?? t.sayNo, true); return; }
+          if (!result?.ok && !result?.saved) { report(result?.message ?? t.sayNo, true); return; }
         } catch (err) {
           report(t.failed(err?.message ?? err), true);
           return;
@@ -655,13 +756,17 @@ export const menuPanel = {
         }
         if (!alive()) return;
         state.pending = result.pending ?? null;
-        report(t.uiServeWaiting(result.dish?.name ?? dishName));
+        if (result.saved) report(result.message || t.uiSavedRefreshFailed, true);
+        else report(t.uiServeWaiting(result.dish?.name ?? dishName));
         if (detailToken === detailSeq && state.detail === dishId) await backToList();
         const refreshed = await load({ report: false });
         if (alive() && !refreshed) report(t.uiSavedRefreshFailed, true, () => load());
       };
-      head.append(wishlistButton(d), serve);
+      head.append(wishlistButton(d), tray.toggleButton(d), serve);
       box.appendChild(head);
+      const saved = state.last?.home?.foods?.find(food => food.dish === d.id);
+      const table = state.pending?.leftItems?.some(dish => dish.id === d.id) ? state.pending : null;
+      box.appendChild(saved ? foodRow(saved, english, saveFood) : keepDishFold(d, english, saveFood, table));
 
       if (d.serving) box.appendChild(block(t.servingLabel, d.serving));
       box.appendChild(block(t.taste, tasteRows(d.taste)));
@@ -683,7 +788,6 @@ export const menuPanel = {
         box.appendChild(block(t.tags, tags));
       }
       if (!alive() || seq !== detailSeq || state.detail !== id) return false;
-      pendingBox = null;
       searchNode = null;
       view.replaceChildren(box);
       return true;
@@ -695,20 +799,39 @@ export const menuPanel = {
     await load({ focusCard: restoreCardFocus });
     if (alive() && restoredDetail && state.detail === restoredDetail) await openDetail(restoredDetail, { restore: true });
 
+    let checkingTable = false;
+    async function checkTable() {
+      if (checkingTable || tray.locked() || !state.pending || composing || searchTimer) return;
+      const previous = state.pending;
+      checkingTable = true;
+      try {
+        const result = await ctx.invoke('pending', []);
+        if (!alive() || state.pending !== previous || tray.locked() || !result || !('pending' in result)) return;
+        if (JSON.stringify(result.pending) !== JSON.stringify(previous)) await load({ report: false });
+      } catch {
+        if (alive() && state.pending === previous) report(t.uiRefreshFailed, true, () => load());
+      } finally {
+        checkingTable = false;
+      }
+    }
     const ticker = alive() ? ctx.interval?.(() => {
       if (!alive()) return;
       if (pendingBox) {
         const left = remainMin(pendingBox.p);
-        if (left > 0) pendingBox.el.textContent = t.pendingLeft(left);
+        if (left > 0) {
+          pendingBox.el.textContent = t.pendingLeft(left);
+          void checkTable();
+        }
         else {
           pendingBox.el.textContent = t.pendingGone;
           void load();
         }
-      }
+      } else if (state.pending) void checkTable();
     }, 30_000) : null;
 
     return { dispose() {
       if (disposed) return;
+      positions[state.page] = scrollOwner().scrollTop || 0;
       captureList();
       persist();
       disposed = true;

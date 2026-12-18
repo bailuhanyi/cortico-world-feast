@@ -15,3 +15,4 @@ export * from './funlink.js';
 export * from './storylink.js';
 export * from './threads.js';
 export * from './rhythm.js';
+export * from './journal.js';

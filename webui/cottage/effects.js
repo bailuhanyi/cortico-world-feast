@@ -7,6 +7,14 @@ const COTTAGE_SKY = {
   night: [[0, '#0c1738'], [0.66, '#1a2e5e'], [1, '#122144']],
 };
 const COTTAGE_GLAZE = { morning: 'rgba(255,198,166,0.24)', dusk: 'rgba(245,134,66,0.38)', night: 'rgba(18,28,78,0.62)' };
+const COTTAGE_LIGHT_REF = {
+  'wall-fairy-lights': [412, 91],
+  'floor-lamp': [58, 158],
+  nightstand: [75, 94],
+  television: [102, 119],
+  'game-console': [40, 28],
+};
+const COTTAGE_BREATH_ACTS = new Set(['sleeping', 'idle', 'watching', 'looking_outside']);
 
 function cottageImgReady(img) { return Boolean(img && img.complete && img.naturalWidth > 0); }
 
@@ -30,6 +38,74 @@ export function cottageNormalizeWeather(value) {
   if (v === 'rain' || v === 'rainy') return 'rain';
   if (v === 'snow' || v === 'snowy') return 'snow';
   return v === 'cloudy' ? 'cloudy' : 'sun';
+}
+
+export function cottagePageTurnProgress(nowSec, motion = true) {
+  if (!motion || !Number.isFinite(nowSec)) return 0;
+  const period = 5.4, dur = 0.65;
+  const phase = ((nowSec % period) + period) % period;
+  if (phase < period - dur) return 0;
+  return Math.max(0, Math.min(1, (phase - (period - dur)) / dur));
+}
+
+export function cottageBreathOffset(activity, nowSec, tempo = 1, motion = true) {
+  if (!motion || !COTTAGE_BREATH_ACTS.has(activity) || !Number.isFinite(nowSec)) return 0;
+  const t = Number.isFinite(Number(tempo)) && Number(tempo) > 0 ? Math.max(0.5, Math.min(2, Number(tempo))) : 1;
+  const speed = activity === 'sleeping' ? 1.15 : 1.55;
+  return Math.sin(nowSec * speed * t) * 1.1;
+}
+
+export function cottageSunPosition(minute) {
+  const fraction = Math.max(0, Math.min(1, ((Number.isFinite(minute) ? minute : 720) - 360) / 720));
+  return { shift: Math.round(126 * (fraction - 0.5)), reach: Math.round(54 * Math.abs(fraction * 2 - 1)),
+    intensity: 0.38 + 0.62 * Math.sin(Math.PI * fraction) };
+}
+
+export function cottageDrawDaylight(context, environment, seconds, motion) {
+  const { timeOfDay, windowWeather, minute } = environment;
+  if (timeOfDay === 'night') return;
+  const sunny = cottageNormalizeWeather(windowWeather) === 'sun';
+  const { shift, reach, intensity } = cottageSunPosition(minute);
+  context.save();
+  const light = context.createLinearGradient(355, 388, 555 + shift, 531 + reach);
+  light.addColorStop(0, sunny ? 'rgba(255,245,201,.04)' : 'rgba(152,188,217,.13)');
+  light.addColorStop(0.58, sunny ? `rgba(255,246,191,${0.27 * intensity})` : 'rgba(152,188,217,.06)');
+  light.addColorStop(1, 'rgba(255,240,205,0)');
+  context.fillStyle = light;
+  context.beginPath();
+  context.moveTo(292, 403); context.lineTo(424, 368);
+  context.lineTo(660 + shift, 505 + reach); context.lineTo(470 + shift, 599 + reach);
+  context.closePath(); context.fill();
+  if (sunny && motion) {
+    for (let index = 0; index < 12; index++) {
+      const age = (index * 0.317 + seconds / (9 + index % 5)) % 1;
+      const left = 328 + index * 13 + Math.sin(seconds * 0.59 + index * 2) * 8 + shift * 0.25;
+      const top = 418 + (index * 41 % 95) - 64 * age;
+      context.fillStyle = `rgba(255,255,225,${0.72 * Math.sin(age * Math.PI)})`;
+      context.beginPath(); context.arc(left, top, 0.85 + index % 3 * 0.32, 0, Math.PI * 2); context.fill();
+    }
+  }
+  context.restore();
+}
+
+export function cottageDrawCurtain(context, seconds, weather) {
+  const sway = Math.sin(seconds * 0.93) * 2.3 + Math.sin(seconds * 1.67) * 0.8;
+  const wind = weather === 'rain' ? 0.55 : 1;
+  context.save();
+  for (const [left, top, length, side] of [[284, 371, 72, 1], [451, 317, 66, -1]]) {
+    context.save(); context.translate(left, top);
+    const hem = side * (4.8 + wind * sway);
+    context.fillStyle = 'rgba(255,252,235,.40)';
+    context.beginPath(); context.moveTo(0, 0);
+    context.quadraticCurveTo(side * 10, length * 0.43, hem + 14 * side, length);
+    context.quadraticCurveTo(hem + 7 * side, length + 5, hem - 5 * side, length);
+    context.quadraticCurveTo(-side * 6, length * 0.6, 0, 0); context.fill();
+    context.strokeStyle = 'rgba(255,255,249,.63)'; context.lineWidth = 1.5;
+    context.beginPath(); context.moveTo(2 * side, 6);
+    context.quadraticCurveTo(3 * side, length * 0.7, hem + 5 * side, length); context.stroke();
+    context.restore();
+  }
+  context.restore();
 }
 
 export function cottageDrawWindowLayer(wctx, { timeOfDay = 'day', windowWeather = 'sun', sunnyImg = null, maskImg = null, nowSec = 0 } = {}) {
@@ -70,15 +146,47 @@ export function cottageDrawWindowLayer(wctx, { timeOfDay = 'day', windowWeather 
       wctx.arc(cx, cy - 3 * sc, 13 * sc, 0, Math.PI * 2); wctx.arc(cx + 13 * sc, cy + 2 * sc, 10 * sc, 0, Math.PI * 2); wctx.fill();
     }
   } else if (weather === 'rain') {
-    wctx.fillStyle = timeOfDay === 'night' ? 'rgba(34,48,88,0.48)' : 'rgba(114,136,174,0.46)'; wctx.fillRect(x, y, w, h);
-    wctx.strokeStyle = 'rgba(214,232,255,0.62)'; wctx.lineWidth = 1.4; wctx.lineCap = 'round'; wctx.beginPath();
-    for (let i = 0; i < 18; i++) {
+    if (timeOfDay === 'night') {
+      const ng = wctx.createLinearGradient(0, y, 0, y + h);
+      ng.addColorStop(0, 'rgba(18,34,74,0.54)'); ng.addColorStop(1, 'rgba(32,58,108,0.44)');
+      wctx.fillStyle = ng; wctx.fillRect(x, y, w, h);
+      wctx.strokeStyle = 'rgba(148,198,255,0.26)'; wctx.lineWidth = 5; wctx.strokeRect(x + 2, y + 2, w - 4, h - 4);
+      wctx.strokeStyle = 'rgba(164,206,255,0.34)'; wctx.lineWidth = 0.9; wctx.lineCap = 'round'; wctx.beginPath();
+      for (let i = 0; i < 16; i++) {
+        const rx = x + ((((i * 29 - nowSec * 22) % w) + w) % w), ry = y - 10 + ((i * 23 + nowSec * (116 + (i % 3) * 18)) % (h + 20));
+        wctx.moveTo(rx, ry); wctx.lineTo(rx - 3.2, ry + 11);
+      }
+      wctx.stroke();
+    } else {
+      wctx.fillStyle = 'rgba(114,136,174,0.46)'; wctx.fillRect(x, y, w, h);
+    }
+    wctx.strokeStyle = timeOfDay === 'night' ? 'rgba(198,228,255,0.70)' : 'rgba(214,232,255,0.62)';
+    wctx.lineWidth = timeOfDay === 'night' ? 1.35 : 1.4; wctx.lineCap = 'round'; wctx.beginPath();
+    const streakCount = timeOfDay === 'night' ? 22 : 18;
+    for (let i = 0; i < streakCount; i++) {
       const rx = x + ((((i * 37 - nowSec * 28) % w) + w) % w), ry = y - 12 + ((i * 29 + nowSec * (148 + (i % 3) * 24)) % (h + 24));
       wctx.moveTo(rx, ry); wctx.lineTo(rx - 4.5, ry + 14);
     }
-    wctx.stroke(); wctx.fillStyle = 'rgba(226,240,255,0.34)';
-    for (let i = 0; i < 7; i++) {
-      wctx.beginPath(); wctx.ellipse(x + 16 + ((i * 23) % (w - 32)), y + 18 + ((i * 31 + nowSec * 2.4) % (h - 32)), 1.8, 3, 0, 0, Math.PI * 2); wctx.fill();
+    wctx.stroke();
+    const dropCount = timeOfDay === 'night' ? 9 : 7;
+    for (let i = 0; i < dropCount; i++) {
+      const dx = x + 16 + ((i * 23) % (w - 32)), dy = y + 18 + ((i * 31 + nowSec * 2.4) % (h - 32));
+      wctx.fillStyle = timeOfDay === 'night' ? 'rgba(212,236,255,0.44)' : 'rgba(226,240,255,0.34)';
+      wctx.beginPath(); wctx.ellipse(dx, dy, 1.8, 3, 0, 0, Math.PI * 2); wctx.fill();
+      if (timeOfDay === 'night') {
+        wctx.fillStyle = 'rgba(242,250,255,0.58)';
+        wctx.beginPath(); wctx.arc(dx - 0.5, dy - 1, 0.7, 0, Math.PI * 2); wctx.fill();
+      }
+    }
+    for (let index = 0; index < 17; index++) {
+      const age = (nowSec / (6.5 + index % 6) + index * 0.37) % 1;
+      const left = x + 4 + index * 47 % 149 + Math.sin(age * 8 + index) * 1.35;
+      const top = y + 8 + index * 31 % 63 + age * age * 110;
+      const size = 1.1 + index % 4 * 0.38;
+      wctx.fillStyle = `rgba(214,240,255,${Math.sin(age * Math.PI) * 0.62})`;
+      wctx.beginPath(); wctx.ellipse(left, top, size, size * (1 + age), 0, 0, Math.PI * 2); wctx.fill();
+      wctx.fillStyle = 'rgba(255,255,255,.68)';
+      wctx.fillRect(left - 0.8, top - 0.8, 1, 1);
     }
   } else if (weather === 'snow') {
     wctx.fillStyle = timeOfDay === 'night' ? 'rgba(54,74,116,0.42)' : 'rgba(182,212,240,0.36)'; wctx.fillRect(x, y, w, h);
@@ -103,46 +211,67 @@ export function cottageDrawWindowLayer(wctx, { timeOfDay = 'day', windowWeather 
   wctx.restore();
 }
 
-export function cottageDrawInteriorLighting(sctx, { timeOfDay = 'day', lampsOn = false, tvOn = false, consoleOn = false, items = [], nowSec = 0 } = {}) {
+export function cottageDrawInteriorLighting(sctx, { timeOfDay = 'day', windowWeather = 'sun', lampsOn = false, tvOn = false, consoleOn = false, items = [], nowSec = 0 } = {}) {
+  const weather = cottageNormalizeWeather(windowWeather), rainyNight = timeOfDay === 'night' && weather === 'rain';
   sctx.save();
   if (timeOfDay === 'morning' || timeOfDay === 'dusk' || timeOfDay === 'night') {
     sctx.globalCompositeOperation = 'source-atop';
     if (timeOfDay === 'dusk') {
       const dg = sctx.createLinearGradient(260, 220, 1100, 680);
       dg.addColorStop(0, 'rgba(240,148,92,0.22)'); dg.addColorStop(1, 'rgba(98,66,128,0.16)'); sctx.fillStyle = dg;
-    } else sctx.fillStyle = timeOfDay === 'morning' ? 'rgba(255,222,186,0.10)' : 'rgba(26,38,86,0.42)';
+    } else sctx.fillStyle = timeOfDay === 'morning' ? 'rgba(255,222,186,0.10)' : (rainyNight ? 'rgba(18,32,74,0.32)' : 'rgba(24,36,82,0.30)');
     sctx.fillRect(0, 0, COTTAGE_W, COTTAGE_H);
+    if (rainyNight) {
+      const wg = sctx.createLinearGradient(310, 320, 580, 540);
+      wg.addColorStop(0, 'rgba(116,176,248,0.22)'); wg.addColorStop(0.55, 'rgba(88,148,228,0.10)'); wg.addColorStop(1, 'rgba(68,120,204,0)');
+      sctx.fillStyle = wg; sctx.beginPath();
+      sctx.moveTo(286, 388); sctx.lineTo(434, 342); sctx.lineTo(612, 496); sctx.lineTo(416, 564);
+      sctx.closePath(); sctx.fill();
+      cottageGlow(sctx, 360, 396, 128, 'rgba(122,182,255,0.16)', 'rgba(84,142,224,0.05)');
+    }
     sctx.globalCompositeOperation = 'source-over';
   }
   if (lampsOn || tvOn || consoleOn) {
     const find = (id) => (Array.isArray(items) ? items.find((it) => it && it.id === id) : null);
     const box = (it) => [it.x || 0, it.y || 0, it.w ?? it.width ?? 0, it.h ?? it.height ?? 0];
+    const scaleOf = (id, w, h) => {
+      const ref = COTTAGE_LIGHT_REF[id];
+      if (!ref || !w || !h) return 1;
+      return Math.max(0.5, Math.min(1.8, ((w / ref[0]) + (h / ref[1])) * 0.5));
+    };
     sctx.globalCompositeOperation = 'screen';
     if (lampsOn) {
       const fairy = find('wall-fairy-lights'), lamp = find('floor-lamp'), stand = find('nightstand');
       if (fairy) {
-        const [x, y, w, h] = box(fairy);
+        const [x, y, w, h] = box(fairy), sc = scaleOf('wall-fairy-lights', w, h), warm = rainyNight ? 0.62 : 0.56;
         for (let i = 0; i < 6; i++) {
           const t = i / 5, fl = 0.84 + 0.16 * Math.sin(nowSec * 3.1 + i * 1.4);
-          cottageGlow(sctx, x + w * (0.1 + t * 0.8), y + h * (0.42 + Math.sin(t * Math.PI) * 0.22), 16, `rgba(255,224,132,${(0.56 * fl).toFixed(3)})`, `rgba(255,196,96,${(0.18 * fl).toFixed(3)})`);
+          cottageGlow(sctx, x + w * (0.1 + t * 0.8), y + h * (0.42 + Math.sin(t * Math.PI) * 0.22), 16 * sc, `rgba(255,222,126,${(warm * fl).toFixed(3)})`, `rgba(255,192,92,${(0.20 * fl).toFixed(3)})`);
         }
       }
-      if (lamp) { const [x, y, w, h] = box(lamp); cottageGlow(sctx, x + w * 0.5, y + h * 0.24, 135, 'rgba(255,206,126,0.46)', 'rgba(255,182,92,0.15)'); }
-      if (stand) { const [x, y, w, h] = box(stand); cottageGlow(sctx, x + w * 0.5, y + h * 0.35, 75, 'rgba(255,212,142,0.40)', 'rgba(255,186,108,0.14)'); }
+      if (lamp) {
+        const [x, y, w, h] = box(lamp), sc = scaleOf('floor-lamp', w, h);
+        cottageGlow(sctx, x + w * 0.5, y + h * 0.24, (rainyNight ? 155 : 138) * sc, rainyNight ? 'rgba(255,204,116,0.52)' : 'rgba(255,206,126,0.46)', rainyNight ? 'rgba(255,176,84,0.19)' : 'rgba(255,182,92,0.15)');
+        cottageGlow(sctx, x + w * 0.5, y + h * 0.90, 74 * sc, rainyNight ? 'rgba(255,208,128,0.22)' : 'rgba(255,212,142,0.15)', 'rgba(255,184,102,0.04)');
+      }
+      if (stand) {
+        const [x, y, w, h] = box(stand), sc = scaleOf('nightstand', w, h);
+        cottageGlow(sctx, x + w * 0.5, y + h * 0.35, (rainyNight ? 86 : 76) * sc, rainyNight ? 'rgba(255,210,132,0.46)' : 'rgba(255,212,142,0.40)', rainyNight ? 'rgba(255,182,100,0.17)' : 'rgba(255,186,108,0.14)');
+      }
     }
     if (tvOn) {
       const tv = find('television');
       if (tv) {
-        const [x, y, w, h] = box(tv), cx = x + w * 0.62, cy = y + h * 0.36, fl = 0.88 + 0.12 * Math.sin(nowSec * 6.4) * Math.cos(nowSec * 2.7);
-        cottageGlow(sctx, cx + 8, cy - 8, 120, `rgba(145,232,255,${(0.44 * fl).toFixed(3)})`, `rgba(92,196,245,${(0.15 * fl).toFixed(3)})`, cx - 10, cy + 8);
+        const [x, y, w, h] = box(tv), sc = scaleOf('television', w, h), cx = x + w * 0.62, cy = y + h * 0.36, fl = 0.88 + 0.12 * Math.sin(nowSec * 6.4) * Math.cos(nowSec * 2.7);
+        cottageGlow(sctx, cx + 8 * sc, cy - 8 * sc, 120 * sc, `rgba(145,232,255,${(0.44 * fl).toFixed(3)})`, `rgba(92,196,245,${(0.15 * fl).toFixed(3)})`, cx - 10 * sc, cy + 8 * sc);
       }
     }
     if (consoleOn) {
       const con = find('game-console');
       if (con) {
-        const [x, y, w, h] = box(con), cx = x + w * 0.32, cy = y + h * 0.58;
-        cottageGlow(sctx, cx, cy, 11, 'rgba(112,255,222,0.44)', 'rgba(84,235,204,0.14)');
-        sctx.fillStyle = 'rgba(164,255,234,0.96)'; sctx.beginPath(); sctx.arc(cx, cy, 4.5, 0, Math.PI * 2); sctx.fill();
+        const [x, y, w, h] = box(con), sc = scaleOf('game-console', w, h), cx = x + w * 0.32, cy = y + h * 0.58;
+        cottageGlow(sctx, cx, cy, 11 * sc, 'rgba(112,255,222,0.44)', 'rgba(84,235,204,0.14)');
+        sctx.fillStyle = 'rgba(164,255,234,0.96)'; sctx.beginPath(); sctx.arc(cx, cy, Math.max(2.5, 4.5 * sc), 0, Math.PI * 2); sctx.fill();
       }
     }
     sctx.globalCompositeOperation = 'source-over';

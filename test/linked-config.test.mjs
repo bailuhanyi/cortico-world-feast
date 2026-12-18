@@ -53,11 +53,11 @@ for (const [label, cfg, raw, expected] of [
     const readFile = fsPromises.readFile;
     const readFileSync = fs.readFileSync;
     fsPromises.readFile = async (path, ...args) => {
-      if (basename(String(path)) === 'config.json') reads.push(String(path));
+      if (basename(String(path)) === 'config.json' || String(path).includes(defaultLib) || String(path).includes(foreignLib)) reads.push(String(path));
       return readFile(path, ...args);
     };
     fs.readFileSync = (path, ...args) => {
-      if (basename(String(path)) === 'config.json') reads.push(String(path));
+      if (basename(String(path)) === 'config.json' || String(path).includes(defaultLib) || String(path).includes(foreignLib)) reads.push(String(path));
       return readFileSync(path, ...args);
     };
     syncBuiltinESMExports();
@@ -96,7 +96,7 @@ for (const [label, cfg, raw, expected] of [
         for (const { text } of [plan, reminder, tool, panelEvent]) assert.doesNotMatch(text, /\b(?:fun_|story_)\w*|可选故事协作/);
       }
       const vars = world.envPromptVars();
-      assert.ok(vars.feast_life_block.includes('本包默认人物'));
+      assert.ok(!vars.feast_life_block.includes('本包默认人物'));
       assert.ok(!vars.feast_life_block.includes('外部配置人物'));
       assert.doesNotMatch(JSON.stringify(vars), /fun_story_|可选故事协作/);
     } finally {

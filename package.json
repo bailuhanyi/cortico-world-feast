@@ -1,7 +1,7 @@
 {
   "name": "cortico-world-feast",
-  "version": "1.5.0",
-  "description": "有建议发 issues，或者加群 1136924318。鱼的每一天 · 2.5D 分层海边小屋「鱼的家」+ 每日作息节律 + 824 道九维口味菜品与 5 个双主题面板，支持可选生图/冒险联动，独立可用。",
+  "version": "2.0.0",
+  "description": "有建议发 issues，或者加群 1136924318。给桌宠一间海边小屋，和她一起吃饭、翻手账。昨天没读完的书，今天接着读。你回来得晚，她也许还给你留了半块蛋糕。",
   "license": "MIT",
   "author": "青",
   "repository": {
@@ -57,11 +57,12 @@
   },
   "cortico": {
     "screenshots": [
-      "assets/screenshots/1.1.0-today-light-wide.png",
-      "assets/screenshots/1.1.0-menu-light-wide.png",
-      "assets/screenshots/1.1.0-together-dark-wide.png",
-      "assets/screenshots/1.1.0-history-dark-wide.png",
-      "assets/screenshots/1.1.0-combo-light-wide.png"
+      "assets/screenshots/2.0.0-today-light.png",
+      "assets/screenshots/2.0.0-journal-light.png",
+      "assets/screenshots/2.0.0-together-light.png",
+      "assets/screenshots/2.0.0-menu-light.png",
+      "assets/screenshots/2.0.0-history-dark.png",
+      "assets/screenshots/2.0.0-letter-dark.png"
     ],
     "kind": "world",
     "api": 6,
@@ -72,11 +73,11 @@
     "locales": {
       "zh": {
         "displayName": "鱼的每一天",
-        "description": "有建议发 issues，或者加群 1136924318。\n\n先给她一天，再给她一桌饭，还有一间面朝大海的小屋。v1.5.0 在「今天」面板内置 2.5D 分层海边小屋「鱼的家」：16 件可拖拽缩放家具与原版 Q 版立绘，自动跟随今日日程、晨昼昏夜、晴雨雪窗景、四档精力节律与喜欢食物反馈变化；支持临时切换活动、轻陪伴互动、安全走廊走动、深色底板、自定义素材/旧版大冒险房间导入，并可一键折叠收起或在设置页热关闭（不加载素材、零额外提示词开销）。\n\n生活引擎每天请她用已配置的模型规划明天，也留出自由时间；连续作息与情绪节律让日子有前后呼应，`feast_life_thread` 留住跨天想继续的小事，`feast_life_style` 可预览并按用户要求应用安静、日常、活跃三套提醒预设。计划和实际记录分开，小事不会自动完成。\n\n桌上有 824 道菜（28 个菜系组），每道都有九维口味、香气、口感、余韵与实吃描写。四季与天气温和叠加，饮食均衡洞察提供轻量建议；记忆留声「她念念不忘的几道」留住喜欢过的菜与原话，本地心愿单「想端清单」收好下次想端的菜。8 套内置套餐（含甜品饮品）支持整桌直吃或逐道品尝，「一起吃饭」支持快捷邀约胶囊、互相喂一口和记录你在吃什么。\n\n5 个暖调明暗双主题面板：今天 / 菜单 / 一起吃饭 / 套餐 / 吃过什么。24h 昼夜分段进度条、此刻状态徽章与呼吸光环、只读穿搭/分类标签、同顿聚合手账，让今天更有生活感；菜单主味色带、一起吃饭氛围副标题、14 天饮食热力格和双层九维雷达图（累计口味与近 7 天虚线对比），让选菜与回看更直观。\n\n可选联动「鱼的生图包」（cortico-world-imggen）的衣柜与场景，以及「从0开始的肥鱼大冒险」（cortico-world-fun）的地点与故事；不装也 100% 独立可用。会话存在 `fun_home_room` 时，主对话开启/切换活动或回应 `feast.life.moment` 时可顺手同步房间姿势与简短备注；同一活动不重复调，没有工具就跳过，不增加插件依赖。故事须明确开始，经历须明确记账。"
+        "description": "有建议发 issues，或者加群 1136924318。\n\n她有自己的生活，而我也在她的生活里。\n\n昨天，她把书签夹在第 47 页，故事里的灯塔刚刚亮起来。今天再打开 Coo，她又坐在地毯上，接着往下读。\n\n到了晚上，海边的小屋亮了灯。冰箱上多了一张纸条。\n\n「蛋糕给你留了一半。上面那颗樱桃也归你。」\n\n在「今天」，你可以看看她正在做什么，和她商量晚上的安排，也可以翻翻手账，读她写下的小诗，给这一天添张照片。她可以临时改主意，没做成的事就留在计划里。\n\n打开「菜单」，从 824 道菜里挑几样，或是直接端上今天推荐的一桌。在「一起吃饭」里，你喂她一口蛋挞，她也许会把草莓大福分给你。下次想不起她喜欢哪道菜，翻开「吃过什么」，还能找到她当时说过的话。\n\n不用签到，也没有哪项数值等着你照顾。她什么时候想留纸条、想和你分享什么，由 Coo 主对话决定。\n\n支持明暗主题和中英文。可独立使用，也可与「鱼的生图包」「从0开始的肥鱼大冒险」联动。"
       },
       "en": {
         "displayName": "Fish Every Day",
-        "description": "Suggestions or issues are welcome via GitHub Issues or QQ group 1136924318.\n\nFirst a day of her own, then a table of food — and now a seaside cottage of her own. v1.5.0 brings Fish's Cottage (a lightweight 2.5D layered Canvas room with 16 arrangeable furniture items and original Q-chibi sprites) into the Today panel. It stays in sync with her schedule, time-of-day lighting, sunny/cloudy/rainy/snowy window views, four-tier energy rhythm and recent food reactions; supports temporary activities, gentle companion moments, corridor walking, dark backdrop, custom art/legacy room import, collapsible header bar and hot-toggleable `cottageEnabled` with zero extra prompt or tool overhead.\n\nThe life engine uses your configured model to plan each day and leave room for free time. Continuous daily routines and emotional rhythms connect one day to the next; `feast_life_thread` keeps little things she wants to continue across days, while `feast_life_style` previews and applies Quiet, Daily or Lively reminder presets only at the user's request. Plans stay separate from actual records, and threads never complete themselves.\n\nExplore 824 dishes across 28 cuisine groups, each with nine-axis flavour, aroma, texture, aftertaste and an eating description. Gentle seasonal and weather influences combine with dietary balance insights. Food memories bring back dishes she liked and her own words; a local wishlist keeps dishes you want to serve later. Choose from 8 built-in set meals (with dessert and drink) or save your own table, serve or eat a whole table in one step, and share a meal through quick invitation chips, feeding each other a bite and recording what you are eating.\n\nFive warm-toned panels in light and dark themes: Today / Menu / Eat Together / Set Meals / History. A 24-hour day-and-night progress bar, current-state badge with a breathing halo, read-only outfit/category tags and grouped meal journals make her day easier to follow. Dominant-flavour colour strips, inviting meal subtitles, a 14-day food heatmap and a two-layer nine-axis radar chart comparing accumulated taste with the last 7 days in a dashed outline enrich browsing and reflection.\n\nOptional integrations connect the wardrobe and scenes of Fish Image Studio (cortico-world-imggen) and the places and stories of Adventures of Fat Fish from Scratch (cortico-world-fun). The extension remains 100% independently usable without either. If `fun_home_room` is available in the current session, guidance suggests syncing the room pose and a brief note when an activity starts or changes in conversation, or when responding to `feast.life.moment`. Continuing the same activity does not require another call; unavailable tools are simply skipped, with no added plugin dependency. Stories require an explicit start, and experiences require explicit recording."
+        "description": "Send feedback through GitHub Issues or join QQ group 1136924318.\n\nShe has a life of her own, and I’m part of it.\n\nYesterday she slipped a bookmark between the pages just as the lighthouse came on. Today you open Coo and find her back on the rug, picking up where she left off on page 47.\n\nBy evening, the lights are on in the seaside cottage. There’s a note on the fridge.\n\n“I saved you half the cake. The cherry on top is yours, too.”\n\nOpen Today to see what she’s up to, make plans for the evening, or leaf through her journal. Read a poem she wrote and add a photo of your own. She can change her mind. A plan only becomes a memory when it actually happens.\n\nReady to eat together? Pick a few of the 824 dishes on the Menu, or try a suggested meal. Offer her a bite of egg tart and she might share her strawberry mochi. When you can’t remember which dish she loved, look back through History and find her own words.\n\nThere are no daily check-ins or meters to manage. She decides what to share and when to leave a note through your regular Coo chat.\n\nAvailable in English and Chinese, with light and dark themes. Works on its own or with Fish Image Studio and Adventures of Fat Fish from Scratch."
       }
     },
     "tags": [

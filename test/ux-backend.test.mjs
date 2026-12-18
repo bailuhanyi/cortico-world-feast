@@ -37,7 +37,7 @@ test('all panels expose stable path-free viewState and today exposes calendar', 
   try {
     const beforeFiles = await Promise.all([bytes(s.world.stateFile()), bytes(join(s.dataDir, 'feast', 'life', '2026-11-19.json'))]);
     const beforeEvents = s.events.length;
-    const states = await Promise.all(['today', 'menu', 'combo', 'history'].map((panel) => invoke(s.ui, panel, 'viewState')));
+    const states = await Promise.all(['today', 'menu', 'together', 'history'].map((panel) => invoke(s.ui, panel, 'viewState')));
     for (const state of states) {
       assert.deepEqual(Object.keys(state).sort(), ['date', 'ok', 'scope', 'timezone']);
       assert.equal(state.ok, true);
@@ -105,7 +105,7 @@ test('corrupt state does not block viewState and does not write on UI context re
   const before = await bytes(stateFile);
   const s = await makeWorld({ dataDir });
   try {
-    for (const panel of ['today', 'menu', 'combo', 'history']) {
+    for (const panel of ['today', 'menu', 'together', 'history']) {
       assert.equal(ok(await invoke(s.ui, panel, 'viewState')).ok, true);
     }
     assert.equal(await bytes(stateFile), before);
@@ -188,6 +188,118 @@ test('scope is stable after restart and normalized absolute directory spelling',
   const b = await makeWorld({ dataDir: join(a.dataDir, '..', a.dataDir.split(/[\\/]/).at(-1), '.') });
   try { assert.equal(ok(await invoke(b.ui, 'today', 'viewState')).scope, first); }
   finally { await b.world.stop(); }
+});
+
+test('今日配餐稳定、换菜遵守类别、预览无写入，摆桌只按已确认的顺序', async () => {
+  const setup = await makeWorld();
+  const { ui, world, events } = setup;
+  try {
+    const stateBefore = await bytes(world.stateFile());
+    const beforeEvents = events.length;
+    const idea = (await invoke(ui, 'today', 'list')).mealIdea;
+    assert.deepEqual((await invoke(ui, 'today', 'list')).mealIdea, idea);
+    assert.equal(idea.items.length, 3);
+    assert.equal(new Set(idea.items.map((dish) => dish.category)).size, 3);
+    const ids = idea.items.map((dish) => dish.id);
+    const other = ok(await invoke(ui, 'today', 'pairMeal', [{ dishes: ids.slice(1), swap: ids[0], exclude: ids }]));
+    assert.equal(other.items.length, 1);
+    assert.equal(other.items[0].category, idea.items[0].category);
+    assert.ok(!ids.includes(other.items[0].id));
+    const sides = ok(await invoke(ui, 'menu', 'pairMeal', [{ dishes: ['mapo-tofu'] }]));
+    assert.equal(sides.items.length, 2);
+    assert.ok(sides.items.every((dish) => !['热菜', '凉菜'].includes(dish.category)));
+    for (const dishes of [[], [ids[0], ids[0]], [...ids, 'invalid'], [''], [null], Array(13).fill('mapo-tofu')]) {
+      assert.equal((await invoke(ui, 'menu', 'serveSelection', [{ dishes }])).ok, false);
+    }
+    assert.equal((await invoke(ui, 'today', 'serveSelection', [{ dishes: ids, date: '2026-11-18' }])).stale, true);
+    assert.equal(await bytes(world.stateFile()), stateBefore);
+    assert.equal(events.length, beforeEvents);
+    for (const panel of ui.panels.filter((entry) => ['today', 'menu'].includes(entry.id))) {
+      assert.ok(panel.getMethods.includes('pairMeal'));
+      assert.ok(!panel.getMethods.includes('serveSelection'));
+    }
+    const dishes = [other.items[0].id, ...ids.slice(1)];
+    const results = await Promise.all(['today', 'menu'].map((panel) => invoke(ui, panel, 'serveSelection', [{ dishes, date: '2026-11-19' }])));
+    assert.equal(results.filter((result) => result.ok).length, 1);
+    assert.equal(results.filter((result) => result.stale).length, 1);
+    const after = await invoke(ui, 'today', 'list');
+    assert.equal(after.mealIdea, null);
+    assert.deepEqual(after.pending.leftItems.map((item) => item.id), dishes);
+    assert.deepEqual(after.actual, []);
+    assert.equal(events.length, beforeEvents + 1);
+    assert.deepEqual(events.at(-1).meta.ids, dishes);
+  } finally { await world.stop(); }
+});
+
+test('同桌加菜保留她的自选来源，重启后仍可分清，不能再喂已吃掉的那道', async () => {
+  const setup = await makeWorld();
+  const { ui, world, tools, dataDir } = setup;
+  try {
+    const table = await tools.feast_combo({ dishes: ['mapo-tofu', 'creme-brulee'] });
+    assert.equal(table.failed, undefined, table.text);
+    ok(await invoke(ui, 'together', 'invite'));
+    const first = (await invoke(ui, 'menu', 'pending')).pending;
+    assert.equal((await invoke(ui, 'together', 'feed', ['mapo-tofu'])).ok, false);
+    const next = ok(await invoke(ui, 'together', 'feed', ['tonkotsu-ramen'])).pending;
+    assert.deepEqual(next.leftItems.map((item) => item.id), [...first.leftItems.map((item) => item.id), 'tonkotsu-ramen']);
+    assert.deepEqual((await invoke(ui, 'today', 'list')).actual, []);
+  } finally { await world.stop(); }
+  const resumed = await makeWorld({ dataDir });
+  try {
+    const pending = (await invoke(resumed.ui, 'menu', 'pending')).pending;
+    const source = { fromTable: true, at: pending.at };
+    const eaten = await resumed.tools.feast_eat({ dish: 'mapo-tofu' });
+    assert.equal(eaten.failed, undefined, eaten.text);
+    const count = resumed.events.length;
+    assert.equal((await invoke(resumed.ui, 'together', 'bite', ['mapo-tofu', source])).stale, true);
+    assert.equal((await invoke(resumed.ui, 'together', 'take', [{ id: 'mapo-tofu' }, source])).stale, true);
+    assert.equal(resumed.events.length, count);
+    await resumed.tools.feast_eat({ dish: 'tonkotsu-ramen' });
+    const snapshot = await invoke(resumed.ui, 'today', 'list');
+    assert.deepEqual(snapshot.eatenToday.map((entry) => entry.by), ['self', 'owner']);
+    assert.equal(snapshot.actual[0].table, pending.tableName);
+    assert.equal(snapshot.actual[1].table, pending.tableName);
+    assert.deepEqual(snapshot.pending.leftItems.map((dish) => dish.id), ['creme-brulee']);
+  } finally { await resumed.world.stop(); }
+});
+
+test('单道留桌不受其它食物影响，过期后拒绝旧的同桌操作', async () => {
+  const { ui, world, clock, tools } = await makeWorld();
+  try {
+    ok(await invoke(ui, 'together', 'invite'));
+    const result = ok(await invoke(ui, 'menu', 'serveSelection', [{ dishes: ['mapo-tofu'] }]));
+    await tools.feast_eat({ dish: 'creme-brulee' });
+    assert.equal((await invoke(ui, 'menu', 'pending')).pending.id, 'mapo-tofu');
+    clock.t += (result.pending.ttlMin + 1) * 60_000;
+    const out = await invoke(ui, 'together', 'bite', ['mapo-tofu', { at: result.pending.at, fromTable: true }]);
+    assert.equal(out.stale, true);
+    const today = await invoke(ui, 'today', 'list');
+    assert.equal(today.actual.length, 1);
+    assert.equal(today.pending, null);
+    assert.equal(today.mealIdea.items.length, 3);
+  } finally { await world.stop(); }
+});
+
+test('菜单单点和拼桌只追加未上桌的菜，旧快照和重复菜均不发送', async () => {
+  const { ui, world, tools, events } = await makeWorld();
+  try {
+    const first = ok(await invoke(ui, 'menu', 'feed', ['mapo-tofu'])).pending;
+    const second = ok(await invoke(ui, 'menu', 'feed', ['creme-brulee'])).pending;
+    const key = (pending) => ({ at: pending.at, ids: pending.leftItems.map((dish) => dish.id) });
+    assert.deepEqual(key(second).ids, ['mapo-tofu', 'creme-brulee']);
+    const before = events.length;
+    const dishes = ['tonkotsu-ramen', 'dongpo-pork'];
+    const send = (pending, selection) => invoke(ui, 'menu', 'serveSelection', [{ dishes: selection, appendTo: key(pending) }]);
+    assert.equal((await send(first, dishes)).stale, true);
+    assert.equal((await send(second, ['mapo-tofu'])).ok, false);
+    assert.equal(events.length, before);
+    const served = ok(await send(second, dishes)).pending;
+    assert.deepEqual(key(served).ids, [...key(second).ids, ...dishes]);
+    assert.deepEqual(events.at(-1).meta.ids, dishes);
+    await tools.feast_eat({ dish: 'mapo-tofu' });
+    assert.equal((await send(served, ['mapo-tofu'])).stale, true);
+    assert.deepEqual(key((await invoke(ui, 'menu', 'pending')).pending).ids, ['creme-brulee', ...dishes]);
+  } finally { await world.stop(); }
 });
 
 await report();

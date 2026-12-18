@@ -1,18 +1,20 @@
 import { classifyItem } from './kind.js';
 import { parseClock, zonedNow } from './time.js';
+import { mealTotals } from '../meal-summary.js';
+import { dayIn } from '../state.js';
 
 const entries = (value) => Array.isArray(value) ? value.filter((entry) => entry && typeof entry === 'object') : [];
 const count = (value) => Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
 const activityOf = (entry) => ({ ...entry, activity: entry.activity ?? entry.text ?? '' });
 
-export function lifeRhythm({ today, tz = 'Asia/Shanghai', nowMs = 0, actual = [], todayMeals = [], todayReactions = [], threads = {} } = {}) {
+export function lifeRhythm({ today, tz = 'Asia/Shanghai', nowMs = 0, actual = [], moment, todayMeals = [], shared = [], todayReactions = [], threads = {} } = {}) {
   const now = Number.isFinite(nowMs) && Math.abs(nowMs) <= 8_640_000_000_000_000 ? nowMs : 0;
   let zone = tz;
   let local;
   try { local = zonedNow(zone, now); }
   catch { zone = 'Asia/Shanghai'; local = zonedNow(zone, now); }
   const onDate = (at) => Number.isFinite(at) && at <= now && Math.abs(at) <= 8_640_000_000_000_000
-    && zonedNow(zone, at).date === local.date;
+    && dayIn(zone, at) === local.date;
   const recorded = (value) => entries(value).filter((entry) => onDate(entry.at)).sort((left, right) => left.at - right.at);
   const day = today?.date && today.date !== local.date ? null : today;
   const type = typeof day?.dayType === 'string' ? day.dayType : day?.dayType?.id ?? day?.dayType?.name ?? '';
@@ -33,15 +35,7 @@ export function lifeRhythm({ today, tz = 'Asia/Shanghai', nowMs = 0, actual = []
     .sort((left, right) => left.from - right.from);
   const current = items.find((item) => item.from <= minute && minute < item.to);
   const activities = recorded(actual).filter((entry) => entry.kind !== 'meal');
-  const meals = recorded(todayMeals).filter((entry) => entry.bite !== true);
-  let mealCount = 0;
-  let mealStart = -Infinity;
-  for (const meal of meals) {
-    if (meal.at - mealStart >= 90 * 60_000) {
-      mealCount++;
-      mealStart = meal.at;
-    }
-  }
+  const mealCount = mealTotals(todayMeals, shared, at => dayIn(zone, at), local.date, local.date, now).meals;
   const recent = (entry, hours = 2) => entry && now - entry.at <= hours * 3_600_000;
   const lastActivity = activities.at(-1);
   const lastReaction = recorded(todayReactions).at(-1);
@@ -63,24 +57,16 @@ export function lifeRhythm({ today, tz = 'Asia/Shanghai', nowMs = 0, actual = []
   const disappointed = recent(lastReaction) && lastReaction.liked === false;
   const enjoyable = recent(lastActivity) && !/不喜欢|不开心|不愉快|不满足|没意思/.test(lastActivity.note ?? '')
     && /喜欢|开心|愉快|满足|很有意思/.test(lastActivity.note ?? '');
-  const fed = recent(meals.at(-1), 3);
-  const sleepy = phase === 'lateNight' || classifyItem(current) === 'asleep';
+  const fed = entries(todayMeals).some(entry => entry.bite !== true && recent(entry, 3) && onDate(entry.at));
+  const sleepy = moment?.pose === 'sleeping' || phase === 'lateNight' || classifyItem(current) === 'asleep';
   const energy = sleepy ? '犯困' : tired ? '有点累' : fed && (pleased || enjoyable) && !disappointed ? '饱满' : '平稳';
   const threadItems = entries(threads?.items ?? threads);
   const completed = threadItems.filter((item) => item.status === 'done' && onDate(item.updatedAt)).length || count(threads?.done);
   const active = threadItems.filter((item) => item.status === 'active').length || count(threads?.active);
-  let vibe = sleepy ? (lateNight ? '夜已经很深了，手边的事还带着一点余兴，也慢慢有了困意。' : '这会儿带着困意，周围也像安静了下来。')
-    : tired ? '这一阵节奏有些紧，心里想给自己留一点喘息的空隙。'
-    : disappointed ? '刚才那一口没太合心意，想换一点轻松的心情。'
-    : pleased ? '刚才吃到合心意的味道，心情也跟着暖了一点。'
-    : enjoyable ? '刚做过喜欢的事，那一点开心还留在心里。'
-    : completed ? '有件惦记的小事落了定，心里松快了一点。'
-    : fed ? '刚吃过东西，心里安稳了一点，想慢慢接着过。'
-    : home ? '在家的节奏松紧相间，手边的事可以一点点接着做。'
-    : work ? '今天跟着手边的安排走，心里也留着一点自己的念头。'
-    : '今天的节奏舒展着，想给随手的小兴致留一点空白。';
-  if (!sleepy && !tired && !pleased && !disappointed && !enjoyable && !completed && !fed && active) {
-    vibe = '心里还放着几件小事，什么时候想起，再慢慢接上也好。';
-  }
+  const vibe = disappointed ? '最近一次口味反馈为不喜欢。'
+    : pleased ? '最近一次口味反馈为喜欢。'
+    : completed ? `今天完成了 ${completed} 件小事。`
+    : active ? `还有 ${active} 件小事可以接着做。`
+    : fed ? '近三小时有用餐记录。' : '';
   return { phase, phaseLabel, energy, vibe, lateNight: Boolean(lateNight), mealCount, actualCount: activities.length };
 }

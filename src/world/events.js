@@ -1,9 +1,9 @@
 import { unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readThreads, threadHint } from '../life/threads.js';
+import { recentChoices } from '../life/album.js';
 import { DEFAULTS, EVENT_LIFE_FREE, EVENT_LIFE_MOMENT, EVENT_LIFE_PLAN, EVENT_MEAL, text } from '../config.js';
 import { addDays, doingsFor, envBlock, freeEventText, photoHintLine, markFreeNudged, markFreeSkipped, momentLine, parseClock, parseDoings, parseSlots, pendingDay, planEventText, planFreeTick, readDay, recentSummary, segmentKey, templateDay, linkedMenu, storyLinkOn, writeDay, writePlay, zonedNow } from '../life/index.js';
-import { enrichItems, wardrobeText } from '../life/wardrobe.js';
 import { pickFew, tasteProfile, terseLine } from '../dishes.js';
 import { EMPTY_WEATHER, fetchWeather, weatherFreeHint, weatherPickHint, weatherShort } from '../weather.js';
 import { eatenTodayText, lastEaten, markNudged, planTick, servedStillFresh } from '../state.js';
@@ -32,7 +32,11 @@ export const eventsMethods = {
         ...(this.weatherFetch ? { fetchImpl: this.weatherFetch } : {}),
       });
       // 只在成功时覆盖；失败保留上一次的有效快照，免得网络一抖天气就没了。
-      if (snap && snap.ok) this.weather = snap;
+      if (snap && snap.ok) {
+        this.weather = snap;
+        this.weatherVerifiedAt = now;
+        this.weatherVerifiedCity = this.cfg.weatherCity;
+      }
       else if (!this.weather?.ok) this.weather = EMPTY_WEATHER;
     } catch {
       // fetchWeather 契约上不抛，这层只是保险：绝不让天气把 tick 带崩。
@@ -42,10 +46,10 @@ export const eventsMethods = {
   async tick() {
     if (!this.started || !this.state) return;
     this.syncHotCfg?.();
-    if (this.cfg?.enabled === false) return;
     const now = this.now();
+    if (this.cfg?.enabled === false) { this.resetMoments(now); return; }
     // 主状态损坏期间保留恢复入口，不运行可能写回空记录的饭点流程。
-    if (!this.stateLoaded) return;
+    if (!this.stateLoaded) { this.resetMoments(now); return; }
     // 天气在每拍最前面刷（内部按 weatherRefreshMin 节流，不会真的一拍一次请求）。
     // 单独兜住，天气出问题不该连饭点也不叫了。
     try {
@@ -55,8 +59,10 @@ export const eventsMethods = {
     }
     // 「她的一天」必须在饭点判定之前跑：非饭点那一拍会 return，不能把它跳过去。
     // 单独兜住异常，日程出问题不该连饭点也不叫了。
+    let lifeReady = false;
     try {
       await this.lifeEnsure(now);
+      lifeReady = this.lifeOn();
       await this.lifeMoment(now);
       await this.freeTick(now);
     } catch (err) {
@@ -64,12 +70,18 @@ export const eventsMethods = {
     }
     // 一起吃饭这一顿到点也自己散（面板没开着也得散）。
     await this.togetherSettle();
+    try {
+      if (this.started && lifeReady) await this.momentTick(now);
+      else this.resetMoments(now);
+    } catch (err) {
+      this.host?.log?.warn?.('鱼的每一天：这次居家活动未开始', { err: msg(err) });
+    }
 
     // 收摊可能已经提交新状态；饭点从这份最新快照计算。
     const state = this.stateDraft();
     const before = JSON.stringify(state);
     servedStillFresh(state, now, this.cfgNumber('ownerFeedTTL', 1, 240));
-    const plan = planTick(state, this.cfg, now, this.timezone, this.ownMealSlots());
+    const plan = planTick(state, this.cfg, now, this.timezone, this.ownMealSlots(), this.startupMeal);
     if (plan.action === 'none') {
       if (JSON.stringify(state) !== before) await this.save(state);
       return;
@@ -82,15 +94,17 @@ export const eventsMethods = {
       return;
     }
 
+    const previous = this.state;
     try {
-      await this.pushMeal(plan, state);
+      await this.pushMeal(plan, state, async () => {
+        markNudged(state, now, plan.slot, plan.action === 'retry');
+        await this.save(state);
+      });
     } catch (err) {
-      // 发不出去就不记账，下一拍再试。
+      if (this.state === state) await this.save(previous);
       this.host?.log?.warn?.('鱼的每一天：叫饭失败', { err: msg(err) });
       return;
     }
-    markNudged(state, now, plan.slot, plan.action === 'retry');
-    await this.save(state);
     this.host?.log?.info?.('鱼的每一天：叫饭', {
       slot: plan.slot,
       retry: plan.action === 'retry',
@@ -98,13 +112,17 @@ export const eventsMethods = {
     });
   },
 
-  async pushMeal(plan, state = this.state) {
+  async pushMeal(plan, state = this.state, beforeDelivery) {
     const host = this.host;
     if (!host?.pushEvent) throw new Error('宿主没有 pushEvent');
     const now = this.now();
 
+    const { hm, minute } = zonedNow(this.timezone, now);
+    const catchup = plan.action === 'fire' && (plan.catchup || minute > parseClock(plan.slot));
     const head = plan.action === 'retry'
       ? `【鱼的每一天 · 再问一句】${plan.slot} 那顿你还没吃。`
+      : catchup
+      ? `【鱼的每一天 · 现在 ${hm}】补提醒原定 ${plan.slot} 的这一顿。如果已经吃过就不用再吃。`
       : `【鱼的每一天 · ${plan.slot}】到饭点了。不是主人找你，也不是待办，是你自己该吃了。`;
 
     const lines = [head, `今天已经吃过：${eatenTodayText(state, this.timezone, now)}。`];
@@ -114,8 +132,17 @@ export const eventsMethods = {
     // 融合点：饭点本来就在她的一天里，顺带说清她这会儿原本在做什么。
     const life = this.lifeNowBrief(now);
     if (life) lines.push(life);
-    // 配图提醒：默认关；开着时按此刻日程里的穿着/场景给一句，没有就退回通用说法。
-    if (this.cfg?.lifePhotoHint === true) lines.push(photoHintLine(this.lifeNow(now).item));
+    if (state.home?.foods?.length || state.home?.wish) {
+      const home = this.homeView(now, state);
+      const saved = home.foods.filter(food => !food.onTable && food.recipient !== 'owner').slice(0, 2);
+      if (saved.length) lines.push(`家里还留有${saved.map(food => food.name).join('、')}。想取用可先用 feast_together look 核对，bring 取出后再决定。`);
+      if (home.wish) lines.push(`之前想吃「${home.wish.text}」，也可以换主意。`);
+    }
+    if (this.meetingState?.items.some(item => item.meeting && item.status === 'active') && this.lifeOn()) {
+      const cue = await this.meetingOpportunity(now);
+      if (cue) lines.push(cue);
+    }
+    if (this.cfg?.lifePhotoHint === true) lines.push(photoHintLine());
     lines.push('这顿吃套餐还是单点几道，按胃口慢慢挑。');
     lines.push(this.mealOriginHint());
 
@@ -157,34 +184,30 @@ export const eventsMethods = {
     tail.push('不想吃就 feast_skip，今天剩下的饭点就不再叫你了。');
     lines.push(tail.join(''));
 
-    const result = await host.pushEvent({
+    const event = {
       type: EVENT_MEAL,
       source: this.id,
       senderKey: 'feast-meal',
       origin: 'internal',
       ts: new Date(now).toISOString(),
       text: lines.join('\n'),
-      meta: { slot: plan.slot, retry: plan.action === 'retry', catchup: plan.catchup === true },
-    }, { deliver: true, trigger: 'flush' });
+      meta: { slot: plan.slot, retry: plan.action === 'retry', catchup },
+    };
+    await beforeDelivery?.();
+    const result = await host.pushEvent(event, { deliver: true, trigger: 'flush' });
     if (result === false || result?.ok === false) throw new Error(result?.message || '宿主未确认饭点推送成功');
   },
 
   async lifeEnsure(now) {
     if (!this.lifeOn()) return;
-    // 先刷新素材库快照：envBlock / planEventText / enrichItems 都读它。缓存命中时只 stat。
-    await this.refreshWardrobe();
     const z = zonedNow(this.timezone, now);
     const today = await readDay(this.dataDir, z.date);
     if (!today || today.source === 'pending' || !today.items.length) {
-      let filled = templateDay(z.date, {
+      const filled = templateDay(z.date, {
         types: this.lifeDayTypes(),
         dayTypeId: this.pickLifeDayType(z.date, await this.workBlocked(z.date, now)).id, now,
         by: 'catch-up', maxItems: this.lifeMaxItems(),
       });
-      // 模板日程也补 outfit（库非空时）——否则模板兜底的日子永远没穿着，联动断在兜底上。
-      if (this.wardrobeOn() && this.wardrobeAutoOutfit()) {
-        filled = { ...filled, items: enrichItems(filled.items, this.wardrobe) };
-      }
       await writeDay(this.dataDir, filled);
       this.lifeToday = filled;
     } else {
@@ -217,7 +240,6 @@ export const eventsMethods = {
     if (!host?.pushEvent) throw new Error('宿主没有 pushEvent');
     const recent = await recentSummary(this.dataDir, fromDate, 3);
     const slots = typeof this.cfg?.mealSlots === 'string' ? this.cfg.mealSlots : DEFAULTS.mealSlots;
-    const wardrobe = this.wardrobeOn() ? wardrobeText(this.wardrobe) : '';
     // 主人按日型备的「能做的事」：留空就是空数组，那段整段不出现。
     const doings = doingsFor(parseDoings(this.cfg?.lifeDoings), type);
     // 写日程的地点联动不依赖自由时间提醒。
@@ -225,6 +247,18 @@ export const eventsMethods = {
     let threads = { items: [] };
     try { threads = await readThreads(this.dataDir); continuation = threadHint(threads); }
     catch (err) { host.log?.warn?.('鱼的每一天：小事记录未读到，邀请仍正常发送', { err: msg(err) }); }
+    const plans = threads.items.filter(item => item.status === 'active' && item.meeting?.confirmed && item.meeting.when.startsWith(`${date} `));
+    if (plans.length) continuation += `\n双方约过：${plans.map(item => `${item.meeting.when.slice(11)} ${item.text}`).join('、')}。保留原安排，冲突时再商量，尚未赴约。`;
+    try {
+      if (threads.items.some(item => item.status === 'active' && !item.meeting)) {
+        const records = await this.linkedProgress(await this.freePlay(now), threads, now);
+        const prior = records.find(record => record.lastNote);
+        if (prior) continuation += `\n[${prior.thread.id}] ${prior.lastNote.date} 记到「${prior.lastNote.text.slice(0, 64)}」。留点空闲，到时再决定。`;
+      } else if (!plans.length) {
+        const [pattern] = await recentChoices(this.dataDir, now, this.timezone);
+        if (pattern) continuation += `\n近两周有${pattern.days}天记过「${pattern.title}」，只作参考。`;
+      }
+    } catch (err) { host.log?.warn?.('鱼的每一天：未读到近期进度', { err: msg(err) }); }
     const rhythm = await this.lifeRhythm(now, { threads });
     const result = await host.pushEvent({
       type: EVENT_LIFE_PLAN,
@@ -233,7 +267,7 @@ export const eventsMethods = {
       origin: 'internal',
       ts: new Date(now).toISOString(),
       text: [planEventText({
-        date, type, recent, mealSlots: slots, wardrobe, doings, rewrite, noWork, rhythm,
+        date, type, recent, mealSlots: slots, doings, rewrite, noWork, rhythm,
         storyOn: storyLinkOn(this.cfg),
         mealByHer: this.cfg?.mealSlotsByHer !== false && this.lifeOn(),
       }), continuation].filter(Boolean).join('\n\n'),
@@ -332,13 +366,14 @@ export const eventsMethods = {
         : String(DEFAULTS.lifeFreeMenu);
       menu = linkedMenu(rawMenu, this.cfg);
     }
+    const opportunity = kind === 'free' ? await this.meetingOpportunity(now) : '';
     const result = await host.pushEvent({
       type: EVENT_LIFE_FREE,
       source: this.id,
       senderKey: 'feast-life-free',
       origin: 'internal',
       ts: new Date(now).toISOString(),
-      text: freeEventText({
+      text: [freeEventText({
         slot: plan.slot,
         kind,
         play,
@@ -353,7 +388,7 @@ export const eventsMethods = {
         // 天气：出门那句提醒跟着真实天气走，取不到就整段不出现。忙着的时候不提出门。
         weatherShort: kind === 'busy' ? '' : weatherShort(this.weather),
         weatherHint: kind === 'busy' ? '' : weatherFreeHint(this.weather?.ok ? this.weather.kind : null),
-      }),
+      }), kind === 'free' ? await this.choiceHint(now, play) : '', opportunity].filter(Boolean).join('\n'),
       meta: { slot: plan.slot, kind, done: play.done.length },
     }, { deliver: true, trigger: 'flush' });
     if (result === false || result?.ok === false) throw new Error(result?.message || '宿主未确认自由时间推送成功');

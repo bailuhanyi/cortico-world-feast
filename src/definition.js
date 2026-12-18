@@ -3,7 +3,7 @@
  * create() 必须保持纯：不读状态文件、不建目录、不启动定时器。
  */
 import {
-  DEFAULTS, EVENT_FEED, EVENT_LIFE_FREE, EVENT_LIFE_MOMENT, EVENT_LIFE_PLAN, EVENT_MEAL, EVENT_TABLE,
+  DEFAULTS, EVENT_FEED, EVENT_LIFE_FACT, EVENT_LIFE_FREE, EVENT_LIFE_MOMENT, EVENT_LIFE_PLAN, EVENT_MEAL, EVENT_TABLE,
   EVENT_TOGETHER, ID, LABEL,
 } from './config.js';
 import { FEAST_TOOL_DECLS, FeastWorld } from './world.js';
@@ -43,8 +43,8 @@ const TOOL_SUMMARIES = {
     en: 'Choose a meal for yourself: select a combo, name dishes, or generate by size/cuisine. Eat each dish with feast_eat.',
   },
   feast_together: {
-    zh: '陪主人一起吃：问他要不要一起、分他一口、这顿先收了。',
-    en: 'Eat together: ask the owner to share a meal, offer him a bite, or close the meal.',
+    zh: '邀约、分一口或散桌，也可以记下想吃的、留食物、取出或写纸条。',
+    en: 'Share a meal, offer a bite, save a craving, set food aside, bring it out or leave a note.',
   },
   feast_life_now: {
     zh: '查她此刻在做什么、待会儿想做什么、今天早些时候做过什么。',
@@ -63,20 +63,20 @@ const TOOL_SUMMARIES = {
     en: 'Change her mind: cover a stretch of the day with something else.',
   },
   feast_life_play: {
-    zh: '记一笔自己刚做完的事；可传 sourceRef 对当日仍保留的同来源记录防重。',
-    en: 'Log something she just did; optional sourceRef deduplicates retained records from the same source today.',
+    zh: '记真实经历。threadId 关联小事，sourceRef 当日防重。phase 确认继续、暂停或结束本次，piece 可留短作原文或实得纪念品。',
+    en: 'Log an experience. Link threadId or deduplicate with sourceRef today. Use phase for a live session and piece for original writing or a received souvenir.',
   },
   feast_life_thread: {
-    zh: '留下以后还想继续的小事，或明确标为完成、放下；不自动把计划算作完成。',
-    en: 'Keep a small intention to continue later, or explicitly mark it done or dropped. Plans never count as completion.',
+    zh: '记小事、提议、答应或改期。约定需要双方确认，实际完成后再记录。',
+    en: 'Keep intentions, make invitations, accept or reschedule. Both sides must agree. Record completion only after it happens.',
   },
   feast_life_skip: {
     zh: '今天不想玩了：跳过剩下的「自己的时间」，今天不再按时叫（随时能自己动）。',
     en: 'Skip the rest of today\'s own-time wake-ups; she can still do anything on her own.',
   },
   feast_life_start: {
-    zh: '不用等叫醒：现在就想干点什么时，用它拿一份例子和记账办法。',
-    en: 'Start without waiting for a wake-up: hands her example ideas and how to log it.',
+    zh: '留空获取建议。居家时填写 activity 开始或换活动，threadId 可接续小事。出发或到家只传 destination 调整安排。',
+    en: 'Omit arguments for ideas. Set activity to begin or change a home activity, optionally continuing a threadId. Use destination alone to update a departure or return plan.',
   },
   feast_life_style: {
     zh: '预览并按用户要求应用安静、日常或多一点互动的生活提醒设置。',
@@ -114,6 +114,8 @@ export const feastDefinition = {
     persist: typeof ctx.persist === 'function' ? (patch) => ctx.persist(patch) : null,
     // 天气联网可注入（dry-mount / 测试用）；宿主正常挂载时不传，走全局 fetch。
     weatherFetch: typeof ctx.weatherFetch === 'function' ? ctx.weatherFetch : null,
+    // 可选外部藏品只读提供方（仅当宿主公开接口显式传入时启用，默认 null 零副作用）。
+    readCollectibles: typeof ctx.readCollectibles === 'function' ? ctx.readCollectibles : null,
   }),
   /** 自描述：可能出现的全部工具与事件，不进提示词。 */
   describe: {
@@ -158,6 +160,14 @@ export const feastDefinition = {
           en: 'Nightly ask for the day she wants to have tomorrow: date, day type, recent days, meal slots, and the "things she can actually do" list the owner prepared (when configured), then she replies with feast_life_plan and a 00:00–24:00 JSON. Internal origin — her own day, not a task from the owner. Can be switched off entirely in config; a placeholder prevents duplicate asks. An owner-requested fill-free invitation uses meta.reason=fill-free and asks for optional feast_life_adjust replies limited to listed slots with the request id.',
         },
         trigger: 'flush',
+      },
+      {
+        type: EVENT_LIFE_FACT,
+        description: {
+          zh: '已有会话收到新消息时，按需附上本段的实吃或活动记录，区分正在做和做过的事。不会自行唤醒。',
+          en: 'A short update about recorded meals or activities delivered with an existing conversation. It never wakes the companion.',
+        },
+        trigger: 'piggyback',
       },
       {
         type: EVENT_LIFE_MOMENT,

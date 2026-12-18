@@ -20,6 +20,7 @@ export const EVENT_TOGETHER = 'feast.together';
 export const EVENT_LIFE_PLAN = 'feast.life.plan';
 /** 0.7.0：时段切换时搭车补一句「这会儿在做什么」。 */
 export const EVENT_LIFE_MOMENT = 'feast.life.moment';
+export const EVENT_LIFE_FACT = 'feast.life.fact';
 /** 0.7.0：到她自己的时间——叫醒她，让她挑一件事做。 */
 export const EVENT_LIFE_FREE = 'feast.life.free';
 
@@ -126,11 +127,8 @@ export const DEFAULTS = Object.freeze({
   /** null preserves old switches when hosts pre-merge defaults; runtime resolves the source before persisting it. */
   lifePlaceSource: null,
   // ---- 生图工作室联动（0.7.1）----
-  /** 联动总开关：扫素材库、列给 Coo、自动补 outfit、注入指向句。关掉=纯文本日程，不碰库。 */
   lifeWardrobeOn: true,
-  /** 素材库目录；留空 = 用默认路径 <数据目录>/imggen-library（和生图工作室默认一致）。 */
   lifeWardrobeDir: '',
-  /** 自动补 outfit：模型没填时按「情境穿搭 > 情境默认 > 延续上一段 > 场景默认 > 默认服饰」补。关掉只列库不补。 */
   lifeWardrobeAutoOutfit: true,
   // ---- 天气（0.7.3）----
   /** 总开关。默认关：不填城市就不提天气，也就不向任何第三方发请求。 */
@@ -221,7 +219,7 @@ const ZH = {
     lifeMomentEvents: '换事情时补一句',
     lifeMomentEventsDesc: '时段切换时搭车推一条很轻的事件（默认关闭以减少唤醒）；打开后 debounce、不打断、睡觉时不推。',
     lifePhotoHint: '顺便提醒可以配图',
-    lifePhotoHintDesc: '开启后，自由时间叫醒和饭点提醒末尾多一行 📸：按此刻的穿着、场景、道具提醒她可以生一张图。默认关闭，关着时正文与以前一字不差。',
+    lifePhotoHintDesc: '在已有的自由时间和饭点提醒中轻声提示可以画下这一刻。默认关闭，穿搭由她自己决定。',
     lifeWorkStyle: '工作日上班方式',
     lifeWorkStyleDesc: 'commute（默认）= 传统通勤；wfh = 居家轻办公，只影响新挑选的工作日日型。已写好的居家轻办公日不会因切回 commute 改判；固定日型优先于上班方式。',
     lifeDayType: '固定日型',
@@ -235,7 +233,7 @@ const ZH = {
     lifeDoings: '她能做的事（按日型填）',
     lifeDoingsDesc: '按日型给写明日日程备选，选不选都行。用实际配置的名称或 ID 开节（如「休息日：」），每行一件。匹配到非空专属候选时，取代首节前的通用兜底。留空则由她自己想。工具只在当前会话确实提供时使用。',
     lifeFreeEnabled: '她自己的时间',
-    lifeFreeEnabledDesc: '自由时间总开关。关掉后不再按点叫醒她，工具和面板照旧可用（想自己开始随时能开始）。',
+    lifeFreeEnabledDesc: '开启后，居家空档可以安静地开始小事。关闭后暂停本地自主活动和定时邀请，仍可通过对话或面板主动开始。',
     lifeFreeSlots: '几点的档',
     lifeFreeSlotsDesc: '24 小时制 HH:MM，逗号分隔。默认每天 21:00 提醒一次；档数就是一天最多叫几次。日程说睡觉就不叫；忙时按下面的开关处理。留空 = 不叫（工具和面板照样能用）。',
     lifeFreeGraceMin: '档位容错',
@@ -248,12 +246,12 @@ const ZH = {
     lifeFreeAskReportDesc: '开启时，叫醒和记账回执都会提醒她「跟主人说一句你刚才玩了什么」。',
     lifePlaceSource: '地点与故事来源（默认关闭）',
     lifePlaceSourceDesc: '默认关闭（off），不自动追加地点与故事提示。装有「从0开始的肥鱼大冒险」并需要计划与自由时间邀请的地点与故事提示时，请在此手动切为 story。手写内容保留，工具是否可用以当前会话为准。',
-    lifeWardrobeOn: '生图联动',
-    lifeWardrobeOnDesc: '扫鱼的生图包的素材库（<数据目录>/imggen-library），写日程时列出衣柜/场景/道具和穿搭习惯，模型没填 outfit 时按习惯自动补，并在提示词里加一句指向鱼的生图包。关掉=纯文本日程，不碰库、不联动。库读不到时自动静默降级，不影响她的一天。',
-    lifeWardrobeDir: '素材库目录（可手动指定）',
-    lifeWardrobeDirDesc: '留空默认使用 <dataDir>/imggen-library。如需指向生图工作室的自定义素材库目录，请在此手动填写路径。',
-    lifeWardrobeAutoOutfit: '自动补穿着',
-    lifeWardrobeAutoOutfitDesc: '模型没写 outfit 时按这个顺序补：情境穿搭（睡前→睡衣这种她自己配的）> 情境默认（内置常识表，库里找得到才用）> 延续上一段（睡觉那段不延续、不硬猜）> 场景默认 > 她的默认服饰。关掉=只列库不补，写成什么就是什么。',
+    lifeWardrobeOn: '在对话背景中提示自由绘画',
+    lifeWardrobeOnDesc: '开启配图提醒后，允许在对话背景中也提示可用已有绘图工具。不会读取素材库或自动搭配服饰。',
+    lifeWardrobeDir: '旧版素材库目录',
+    lifeWardrobeDirDesc: '保留旧设置，当前版本不读取该目录。',
+    lifeWardrobeAutoOutfit: '旧版自动补穿着',
+    lifeWardrobeAutoOutfitDesc: '仅保留旧值。新日程按她自己的选择记录穿搭。',
     weatherEnabled: '让她知道外面的天气',
     weatherEnabledDesc: '开之前先填下面的城市。开启后按点取真实天气，写进她的背景、饭点候选和「自己的时间」那句提醒里；大太阳偏清爽口、下雨偏热乎的。没填城市、联网失败、接口没数据时一律「不提天气」——宁可不说，也绝不按季节编一个，免得外面大太阳她却说下雨。关掉=完全不联网、不提天气。',
     weatherCity: '你所在的城市',
@@ -261,7 +259,7 @@ const ZH = {
     weatherRefreshMin: '多久看一次天气',
     weatherRefreshMinDesc: '隔多少分钟重取一次真实天气。30 分钟足够，改小没有意义还费接口。取不到就沿用上一次的；一次都没取到就一直不提天气。',
     cottageEnabled: '启用「鱼的家」分层小屋',
-    cottageEnabledDesc: '在「今天」面板顶部展示 Q 版海边分层小屋，跟随日程与生活节律自主活动并支持家具布置与陪伴互动。关闭后不加载小屋素材与画布，原有日程、饮食和记录功能照常使用。',
+    cottageEnabledDesc: '在「今天」顶部展示海边小屋，跟随日程和实际活动变化。可以布置家具、查看留食、翻阅手账。关闭后不加载小屋素材与画布，日程、饮食和记录功能照常使用。',
     cottageMotion: '小屋走动与动态光效',
     cottageMotionDesc: '开启时，小鱼会在家具之间平滑走动并保留轻柔呼吸与窗外雨雪微动；关闭（或系统开启减少动态效果）时仅在状态变化时静态重绘，更省 CPU。',
     cottageTempActivityMin: '临时活动自动恢复时间',
@@ -269,11 +267,11 @@ const ZH = {
   },
   storage: {
     label: '吃过的记录',
-    note: '清掉之后她不记得吃过什么、口味画像也会重来，正在一起吃的这一顿也会收摊（喂过的口、主人吃的那份都清了）。菜品库和主人攒的套餐都不受影响。',
+    note: '清空实吃记录、同桌片段和口味画像，结束这顿饭。已留的食物、纸条、菜品库和保存的餐单都会保留。',
     combosLabel: '主人攒的套餐',
-    combosNote: '这是主人自己攒的桌。清掉之后套餐面板只剩内置的那几套；她吃过的记录不受影响。',
+    combosNote: '清空「菜单」里的「我的餐单」。推荐套餐和她吃过的记录都会保留。',
     lifeLabel: '她的一天',
-    lifeNote: '清掉之后今天和往期的日程、她写过的标题和心情都会重来；吃过的记录、口味画像和主人攒的套餐都不受影响。',
+    lifeNote: '清掉全部日程和活动记录，包括短作、纪念品转记及陪伴记录。相片副本仍保留，可在「作品与回忆」移除。饮食记录、口味和套餐不受影响。',
     cottageLabel: '鱼的家布置与心愿',
     cottageNote: '清掉之后家具恢复默认 16 件布置，房间备注、心愿和导入的自定义图片会一并清掉；吃过的记录、套餐与日程都不受影响。',
   },
@@ -351,7 +349,7 @@ const EN = {
     lifeMomentEvents: 'Nudge on a switch',
     lifeMomentEventsDesc: 'A very light debounced event on activity changes; off by default to reduce wakeups. When on, it never fires while asleep.',
     lifePhotoHint: 'Add a photo nudge',
-    lifePhotoHintDesc: 'When on, free-time wake-ups and meal prompts end with one 📸 line suggesting she could generate a picture from her current outfit, scene and props. Off by default; while off the text is byte-for-byte unchanged.',
+    lifePhotoHintDesc: 'Optionally suggest drawing the moment during existing meal and free-time nudges. Outfits are her choice.',
     lifeWorkStyle: 'Work-from-home style',
     lifeWorkStyleDesc: 'commute (default) keeps the traditional commute. wfh only affects newly picked workday types. Existing work-from-home days are not reclassified when switching back to commute; a fixed day type takes priority.',
     lifeDayType: 'Fixed day type',
@@ -365,7 +363,7 @@ const EN = {
     lifeDoings: 'Things she can actually do (by day type)',
     lifeDoingsDesc: 'Optional ideas for planning tomorrow, grouped by day type. Use the configured name or ID as a heading (for example, "Rest day:"), then one idea per line. A matching non-empty section replaces the fallback above the first heading. Leave blank to let her choose her own ideas. Use tools only when available in the current session.',
     lifeFreeEnabled: 'Her own time',
-    lifeFreeEnabledDesc: 'Master switch for her own time. Off: no scheduled wake-ups; the tools and the panel still work (she can always start something herself).',
+    lifeFreeEnabledDesc: 'Allow quiet local activities during free time at home. Turning this off pauses these and scheduled nudges. Chat and panel actions remain available.',
     lifeFreeSlots: 'Wake-up slots',
     lifeFreeSlotsDesc: '24-hour HH:MM, comma separated. Default is one reminder at 21:00; the number of slots is the daily maximum. Never while asleep; busy periods follow the switch below. Blank = never wake her (tools and panel still work).',
     lifeFreeGraceMin: 'Slot grace',
@@ -378,12 +376,12 @@ const EN = {
     lifeFreeAskReportDesc: 'When on, both the wake-up and the logging receipt remind her to say one sentence about what she just did.',
     lifePlaceSource: 'Place and story source (off by default)',
     lifePlaceSourceDesc: 'Off by default: no automatic place or story hints. If Adventures of Fat Fish from Scratch is installed and you want place and story hints for plans and free time, manually select story here. Handwritten text is preserved; tool availability depends on the current session.',
-    lifeWardrobeOn: 'Image-gen link',
-    lifeWardrobeOnDesc: 'Scans the image-gen studio library (<dataDir>/imggen-library), lists wardrobe/scene/props and outfit habits when she writes her day, auto-fills outfit from habits when the model leaves it blank, and adds one line in the prompt pointing at the studio. Off = plain-text schedule, no library, no link. Degrades silently when the library is missing; her day is never affected.',
-    lifeWardrobeDir: 'Library root (manual override)',
-    lifeWardrobeDirDesc: 'Leave blank to use <dataDir>/imggen-library. To use a custom directory from the image-gen studio, enter that path here manually.',
-    lifeWardrobeAutoOutfit: 'Auto-fill outfit',
-    lifeWardrobeAutoOutfitDesc: 'When the model omits outfit, fill it in this order: context habit (bedtime→pyjamas, the habits she wrote) > situation default (built-in common sense, only when the wardrobe has that outfit) > carry the previous slot (never carried into sleep, never guessed there) > scene default > her default outfit. Off = list the library but do not fill; whatever she wrote stays.',
+    lifeWardrobeOn: 'Mention drawing in chat context',
+    lifeWardrobeOnDesc: 'With photo hints enabled, also mention available drawing tools in chat context. No asset scanning or automatic outfits.',
+    lifeWardrobeDir: 'Legacy library folder',
+    lifeWardrobeDirDesc: 'Preserved for compatibility. This folder is no longer read.',
+    lifeWardrobeAutoOutfit: 'Legacy automatic outfits',
+    lifeWardrobeAutoOutfitDesc: 'Old value preserved. New plans use her own outfit choices.',
     weatherEnabled: 'Let her know the weather',
     weatherEnabledDesc: 'Fill in your city below before turning this on. When on, real weather goes into her background note, meal candidates and the own-time nudge: hot/sunny leans towards cool dishes, rainy/cold towards warm ones. No city, no network, or no data means she simply never mentions the weather — better silent than invented, so she never says it is raining under a clear sky. Off = no network calls at all, no weather.',
     weatherCity: 'Your city',
@@ -391,7 +389,7 @@ const EN = {
     weatherRefreshMin: 'Weather refresh interval',
     weatherRefreshMinDesc: 'How often to re-fetch real weather, in minutes. 30 is plenty; lower only wastes the API. A failure keeps the last snapshot; if none ever succeeded, weather stays unmentioned.',
     cottageEnabled: 'Enable Fish Cottage',
-    cottageEnabledDesc: 'Show the 2.5D layered seaside cottage at the top of the Today panel, synced with her schedule and life rhythm with furniture placement and companion play. Turning it off skips loading cottage assets and canvas while keeping schedules, meals and records intact.',
+    cottageEnabledDesc: 'Show the seaside cottage at the top of Today. It follows her schedule and current activities. Arrange furniture, check saved food or browse the journal. Turning it off skips loading cottage assets and canvas while keeping schedules, meals and records intact.',
     cottageMotion: 'Cottage motion and ambient effects',
     cottageMotionDesc: 'When on, she walks smoothly between furniture with gentle idle motion and window weather; when off (or with reduced motion), the canvas only redraws on state changes to save CPU.',
     cottageTempActivityMin: 'Temporary activity auto-return',
@@ -399,11 +397,11 @@ const EN = {
   },
   storage: {
     label: 'Eating history',
-    note: 'Clearing this erases what she has eaten and the taste profile, and closes any shared meal in progress (the bites and your own food go too). The dish library and your saved set meals are untouched.',
+    note: 'Clears eating history, shared meals and the taste profile, and ends the current meal. Saved food, notes, dishes and set meals are kept.',
     combosLabel: 'Your saved set meals',
     combosNote: 'Set meals you put together yourself. Clearing this leaves only the built-in sets; her eating history is untouched.',
     lifeLabel: 'Her day',
-    lifeNote: 'Clearing this erases today and all past days, including titles and moods she wrote. Eating history, taste profile and your saved set meals are untouched.',
+    lifeNote: 'Clears schedules and activity logs, including writing, souvenir notes and shared activities. Photo copies stay in Moments until removed. Eating history, tastes and saved meals are kept.',
     cottageLabel: 'Fish Cottage layout & notes',
     cottageNote: 'Clearing this resets the 16 furniture pieces to default and clears cottage notes, wishes, and imported custom art. Eating history, set meals, and schedules are untouched.',
   },
@@ -859,17 +857,15 @@ export function configGroup(language = 'zh') {
 export function panelText(language = 'zh') {
   if (language === 'en') {
     return {
-      menu: { title: 'Menu', description: 'Browse dishes, read a full flavour profile, put one on her table, or share a meal with her.' },
+      menu: { title: 'Menu', description: 'Browse dishes, try a suggested set, or save your own meal to serve again.' },
       together: { title: 'Eating together', description: 'The shared meal: invite her, feed her a bite, log what you are eating, add one more dish, and close the table when you are done.' },
-      combo: { title: 'Set meals', description: 'Serve a whole table: a ready-made set, or pick a few dishes and save your own.' },
       history: { title: 'What she ate', description: 'What she has eaten, and the taste profile that has accumulated.' },
       today: { title: 'Today', description: 'Her life at a glance: plans, logged activities, what comes next, small intentions, and record recovery.' },
     };
   }
   return {
-    menu: { title: '菜单', description: '翻菜品、看完整的味道档案，端起一道放到她面前，或者和她一起吃一顿。' },
+    menu: { title: '菜单', description: '逛菜单、挑推荐套餐，或把喜欢的搭配存进我的餐单。' },
     together: { title: '一起吃饭', description: '这一顿：邀请她、喂她一口、记下你在吃什么、再来一道，吃完了再散桌。' },
-    combo: { title: '套餐', description: '一桌一桌地端：现成的套餐，或者勾几道自己攒一桌存下来。' },
     history: { title: '吃过什么', description: '她吃过的东西，以及攒出来的口味画像。' },
     today: { title: '今天', description: '生活首页：此刻的安排、实际留下的事、接下来和还想继续的小事；记录异常也在这里恢复。' },
   };
